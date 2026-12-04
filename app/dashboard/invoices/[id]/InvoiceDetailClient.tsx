@@ -20,6 +20,10 @@ import InvoicePrintSheets from "./InvoicePrintSheets";
 export type InvoiceDetailItem = {
   id: string;
   product_id: string | null;
+  part_code: string | null;
+  part_name: string | null;
+  unit: string | null;
+  remark: string | null;
   products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
   qty: number;
   invoice_item_id: string;

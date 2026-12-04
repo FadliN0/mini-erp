@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Alert';
 
 export default function AddUserClient() {
   const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const toast = useToast();
   // Ubah default ke 'admin' huruf kecil
@@ -17,7 +18,7 @@ export default function AddUserClient() {
     setLoading(true);
 
     // Memanggil fungsi dari server, PASTIKAN MENGIRIM ROLE JUGA
-    const result = await createStaffAccount(username, password, role);
+    const result = await createStaffAccount(username, password, role, fullName);
 
     if (result.success) {
       toast.success(
@@ -25,6 +26,7 @@ export default function AddUserClient() {
         'Sukses'
       );
       setUsername('');
+      setFullName('');
       setPassword('');
     } else {
       toast.error(`Gagal membuat akun: ${result.error}`, 'Error');
@@ -63,6 +65,22 @@ export default function AddUserClient() {
                 className="w-full border-2 border-gray-200 p-3 rounded-xl mt-1 outline-none focus:border-blue-500 transition-colors font-medium text-gray-800"
                 placeholder="contoh: Budi.admin"
               />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">
+                Nama Lengkap (Muncul di Tanda Tangan Dokumen)
+              </label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full border-2 border-gray-200 p-3 rounded-xl mt-1 outline-none focus:border-blue-500 transition-colors font-medium text-gray-800"
+                placeholder="contoh: Fatin"
+              />
+              <p className="text-[11px] text-gray-400 mt-1">
+                Nama ini tersimpan sebagai Quote by di Quotation dan Dibuat oleh di Surat Jalan yang dibuat akun ini.
+              </p>
             </div>
             <div>
               <label className="text-xs font-bold text-gray-500 uppercase">

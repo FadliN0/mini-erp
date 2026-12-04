@@ -9,10 +9,13 @@ export async function createStaffAccount(
   username: string,
   password: string,
   role: string,
+  fullName: string,
 ) {
   try {
     await requireAtasan();
     const cleanUsername = username.trim().toLowerCase();
+    const cleanFullName = fullName.trim();
+    if (!cleanFullName) throw new Error('Nama lengkap wajib diisi (dipakai untuk tanda tangan dokumen)');
     const email = usernameToEmail(username);
 
     const supabaseAdmin = createAdminClient();
@@ -35,6 +38,7 @@ export async function createStaffAccount(
       .upsert({
         id: authData.user.id,
         username: cleanUsername,
+        full_name: cleanFullName,
         role,
       });
       if (profileError) 

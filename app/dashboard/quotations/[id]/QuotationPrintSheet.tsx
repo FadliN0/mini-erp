@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import Image from "next/image";
 import type { Tables } from "@/lib/database.types";
 import type { QuotationItemWithProduct } from "./QuotationDetailClient";
@@ -40,6 +41,7 @@ type QuotationPrintSheetProps = {
   totalPages: number;
   subTotal: number;
   discountAmount: number;
+  signatureUrl?: string | null;
 };
 
 // Lembar cetak surat penawaran (multi-halaman A4). Dipisah dari
@@ -52,6 +54,7 @@ export default function QuotationPrintSheet({
   totalPages,
   subTotal,
   discountAmount,
+  signatureUrl,
 }: QuotationPrintSheetProps) {
   const getValidityDays = () => {
     if (!quotation?.created_at || !quotation?.valid_until) return 0;
@@ -304,16 +307,16 @@ export default function QuotationPrintSheet({
                         style={{ ...tdItem, fontWeight: 400 }}
                         className="whitespace-normal break-words"
                       >
-                        {item.products?.part_code}
+                        {item.part_code || item.products?.part_code}
                       </td>
                       <td style={tdItem}>
                         <div style={{ lineHeight: 1.35 }}>
-                          {item.products?.part_name}
+                          {item.part_name || item.products?.part_name}
                         </div>
                       </td>
                       <td style={{ ...tdItem, textAlign: "center" }}>{item.qty}</td>
                       <td style={{ ...tdItem, textAlign: "left" }}>
-                        {item.products?.unit}
+                        {item.unit || item.products?.unit}
                       </td>
                       <td style={{ ...tdItem, whiteSpace: "nowrap" }}>
                         <div
@@ -348,7 +351,7 @@ export default function QuotationPrintSheet({
                         style={{ ...tdItem, textAlign: "center" }}
                         className="whitespace-normal break-words"
                       >
-                        {item.products?.remark || ""}
+                        {item.remark || item.products?.remark || ""}
                       </td>
                     </tr>
                   ))}
@@ -511,9 +514,42 @@ export default function QuotationPrintSheet({
                       pageBreakInside: "avoid",
                     }}
                   >
-                    <div>
+                    <div style={{ position: "relative", minWidth: 150 }}>
                       <p style={{ margin: 0, fontSize: 11 }}>Quote by,</p>
-                      <div style={{ height: 55 }} />
+                      {signatureUrl ? (
+                        <div
+                          style={{
+                            height: 55,
+                            display: "flex",
+                            alignItems: "center",
+                          }}
+                        >
+                          <img
+                            src={signatureUrl}
+                            alt="Tanda tangan"
+                            style={{
+                              height: 50,
+                              objectFit: "contain",
+                              display: "block",
+                            }}
+                          />
+                          <img
+                            src="/stempel.png"
+                            alt="Stempel CV Harmonisindo Jaya Part"
+                            style={{
+                              width: 90,
+                              height: "auto",
+                              objectFit: "contain",
+                              position: "absolute",
+                              right: -15,
+                              top: 6,
+                              pointerEvents: "none",
+                            }}
+                          />
+                        </div>
+                      ) : (
+                        <div style={{ height: 55 }} />
+                      )}
                       <p
                         style={{
                           margin: 0,
@@ -523,7 +559,7 @@ export default function QuotationPrintSheet({
                           textDecoration: "underline",
                         }}
                       >
-                        Fatin
+                        {quotation.created_by || "Fatin"}
                       </p>
                     </div>
                     <div style={{ textAlign: "right" }}>

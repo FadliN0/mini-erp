@@ -322,7 +322,7 @@ export default function SalesOrderPrintSheet({
                     {index + 1}
                   </td>
                   <td style={{ ...tdRow, fontWeight: 700, fontSize: 10.5 }}>
-                    {item.products?.part_code}
+                    {item.part_code || item.products?.part_code}
                   </td>
                   <td
                     style={{
@@ -331,9 +331,9 @@ export default function SalesOrderPrintSheet({
                     className="whitespace-normal break-words"
                   >
                     <div style={{ lineHeight: 1.4, fontWeight: 700 }}>
-                      {item.products?.part_name}
+                      {item.part_name || item.products?.part_name}
                     </div>
-                    {item.products?.remark && (
+                    {(item.remark || item.products?.remark) && (
                       <div
                         style={{
                           fontSize: 9.5,
@@ -342,7 +342,7 @@ export default function SalesOrderPrintSheet({
                           marginTop: 2,
                         }}
                       >
-                        ({item.products.remark})
+                        ({item.remark || item.products?.remark})
                       </div>
                     )}
                   </td>
@@ -364,7 +364,7 @@ export default function SalesOrderPrintSheet({
                       fontSize: 10,
                     }}
                   >
-                    {item.products?.unit}
+                    {item.unit || item.products?.unit}
                   </td>
                   <td
                     style={{

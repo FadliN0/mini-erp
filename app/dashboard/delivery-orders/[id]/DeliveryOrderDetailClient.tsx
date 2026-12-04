@@ -39,6 +39,10 @@ export type DeliveryOrderItemRow = {
   qty_delivered: number;
   so_item_id: string;
   sales_order_items: {
+    part_code: string | null;
+    part_name: string | null;
+    unit: string | null;
+    remark: string | null;
     products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
   } | null;
 };

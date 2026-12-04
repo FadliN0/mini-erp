@@ -52,6 +52,25 @@ export default async function QuotationDetailPage({
   const address = addressRes.data;
   const items = itemsRes.data || [];
 
+  // Snapshot ttd dulu; khusus Draft (sebelum dibekukan ke Sent), fallback ke ttd profil pembuat saat ini
+  let effectiveSignaturePath = quotation.signature_path;
+  if (!effectiveSignaturePath && quotation.status === 'Draft' && quotation.created_by_id) {
+    const { data: creatorProfile } = await supabase
+      .from('profiles')
+      .select('signature_path')
+      .eq('id', quotation.created_by_id)
+      .maybeSingle();
+    effectiveSignaturePath = creatorProfile?.signature_path ?? null;
+  }
+
+  let signatureUrl: string | null = null;
+  if (effectiveSignaturePath) {
+    const { data: signed } = await supabase.storage
+      .from('signatures')
+      .createSignedUrl(effectiveSignaturePath, 3600);
+    signatureUrl = signed?.signedUrl ?? null;
+  }
+
   return (
     <QuotationDetailClient
       id={id}
@@ -60,6 +79,7 @@ export default async function QuotationDetailPage({
       address={address}
       items={items}
       initialExistingSO={existingSO}
+      signatureUrl={signatureUrl}
     />
   );
 }
