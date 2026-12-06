@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
 import { InvoiceStatusBadge } from "@/components/ui/status-badges";
+import { usePersistentFilters } from "@/lib/use-persistent-filters";
 
 type InvoiceListRow = Tables<"invoices"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
@@ -13,23 +14,38 @@ type InvoiceListRow = Tables<"invoices"> & {
 
 type InvoiceClientProps = { invoices: InvoiceListRow[] };
 
+const INV_FILTER_DEFAULTS = { q: "", status: "All", customer: "" };
+
 export default function InvoiceClient({ invoices }: InvoiceClientProps) {
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All");
+  const { filters, setFilter, resetFilters, hasActiveFilters } =
+    usePersistentFilters("filters:invoices", INV_FILTER_DEFAULTS);
   const loading = false;
 
+  const customerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const inv of invoices) {
+      if (inv.customer_id && inv.customers?.company_name) {
+        map.set(inv.customer_id, inv.customers.company_name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [invoices]);
+
   // Logika Pencarian & Filter Gabungan
+  const searchLower = filters.q.trim().toLowerCase();
   const filteredInvoices = invoices.filter((inv) => {
     const matchSearch =
-      inv.invoice_number?.toLowerCase().includes(search.toLowerCase()) ||
+      !searchLower ||
+      inv.invoice_number?.toLowerCase().includes(searchLower) ||
       (inv.customers?.company_name &&
-        inv.customers.company_name
-          .toLowerCase()
-          .includes(search.toLowerCase())) ||
+        inv.customers.company_name.toLowerCase().includes(searchLower)) ||
       (inv.sales_orders?.so_number &&
-        inv.sales_orders.so_number
-          .toLowerCase()
-          .includes(search.toLowerCase()));
+        inv.sales_orders.so_number.toLowerCase().includes(searchLower));
+
+    if (!matchSearch) return false;
+    if (filters.customer && inv.customer_id !== filters.customer) return false;
 
     const statusLower = inv.status?.toLowerCase();
     const isCancelled =
@@ -39,12 +55,12 @@ export default function InvoiceClient({ invoices }: InvoiceClientProps) {
       new Date(inv.due_date) < new Date() && !isPaid && !isCancelled;
     const isUnpaid = !isPaid && !isCancelled && !isOverdue;
 
-    if (filter === "Overdue") return matchSearch && isOverdue;
-    if (filter === "Paid") return matchSearch && isPaid;
-    if (filter === "Unpaid") return matchSearch && isUnpaid;
-    if (filter === "Cancelled") return matchSearch && isCancelled;
+    if (filters.status === "Overdue") return isOverdue;
+    if (filters.status === "Paid") return isPaid;
+    if (filters.status === "Unpaid") return isUnpaid;
+    if (filters.status === "Cancelled") return isCancelled;
 
-    return matchSearch;
+    return true;
   });
 
 
@@ -87,8 +103,8 @@ export default function InvoiceClient({ invoices }: InvoiceClientProps) {
             type="text"
             placeholder="Cari No. Invoice, Nama Klien, atau No. SO..."
             className="input-modern pl-10 focus:ring-purple-500/20 focus:border-purple-500 w-full"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={filters.q}
+            onChange={(e) => setFilter("q", e.target.value)}
           />
           <svg
             className="w-5 h-5 absolute left-3 top-3.5 text-slate-400"
@@ -105,11 +121,29 @@ export default function InvoiceClient({ invoices }: InvoiceClientProps) {
           </svg>
         </div>
 
-        {/* Dropdown Filter Sakti */}
+        {/* Dropdown Filter Perusahaan */}
         <div className="md:w-64 shrink-0">
           <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            aria-label="Filter Nama Perusahaan"
+            value={filters.customer}
+            onChange={(e) => setFilter("customer", e.target.value)}
+            className="input-modern w-full font-semibold text-slate-700 bg-slate-50 focus:ring-purple-500/20 focus:border-purple-500"
+          >
+            <option value="">Semua Perusahaan</option>
+            {customerOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Dropdown Filter Status */}
+        <div className="md:w-60 shrink-0">
+          <select
+            aria-label="Filter Status Invoice"
+            value={filters.status}
+            onChange={(e) => setFilter("status", e.target.value)}
             className="input-modern w-full font-bold text-slate-600 bg-slate-50 cursor-pointer focus:ring-purple-500/20 focus:border-purple-500 appearance-none bg-no-repeat bg-[right_12px_center]"
             style={{
               backgroundImage: `url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%2364748B%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E")`,
@@ -124,6 +158,15 @@ export default function InvoiceClient({ invoices }: InvoiceClientProps) {
             {/* [TAMBAHAN CANCEL INVOICE] */}
           </select>
         </div>
+
+        <button
+          type="button"
+          onClick={resetFilters}
+          disabled={!hasActiveFilters}
+          className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+        >
+          Reset Filter
+        </button>
       </div>
 
       {loading ? (
@@ -152,8 +195,8 @@ export default function InvoiceClient({ invoices }: InvoiceClientProps) {
             Tidak ada tagihan
           </h3>
           <p className="text-sm text-slate-500 mt-1">
-            {filter !== "All"
-              ? `Tidak ada Invoice dengan status "${filter}" yang cocok.`
+            {filters.status !== "All"
+              ? `Tidak ada Invoice dengan status "${filters.status}" yang cocok.`
               : "Belum ada dokumen Invoice yang diterbitkan."}
           </p>
         </div>

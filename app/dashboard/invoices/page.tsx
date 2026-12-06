@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
 import InvoiceClient from './InvoiceClient';
 
@@ -11,5 +12,9 @@ export default async function InvoiceListPage() {
     .select('*, customers ( company_name ), sales_orders ( so_number )')
     .order('created_at', { ascending: false });
 
-  return <InvoiceClient invoices={invoices || []} />;
+  return (
+    <Suspense fallback={null}>
+      <InvoiceClient invoices={invoices || []} />
+    </Suspense>
+  );
 }

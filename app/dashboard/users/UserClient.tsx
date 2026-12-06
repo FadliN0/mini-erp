@@ -7,6 +7,7 @@ import { getUsers, updateUserPassword } from './actions';
 type UserProfile = {
   id: string;
   username: string | null;   // ← nullable (akun lama belum punya)
+  full_name: string | null;  // ← nama tanda tangan di dokumen
   role: string | null;
 };
 
@@ -231,8 +232,11 @@ export default function UserClient({ initialUsers }: { initialUsers: UserProfile
                                 {getInitial(u)}
                               </div>
                               <span className="text-sm font-semibold text-gray-800">
-                                {u.username ?? (
+                                {u.full_name || u.username || (
                                   <span className="text-gray-400 italic font-normal">belum diset</span>
+                                )}
+                                {u.full_name && u.username && (
+                                  <span className="block text-[11px] font-normal text-gray-400">{u.username}</span>
                                 )}
                               </span>
                             </div>

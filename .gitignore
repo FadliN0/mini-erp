@@ -40,9 +40,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-*.sql 
+*.sql
+!supabase/migrations-manual/*.sql
 
 # playwright
 e2e/.auth/
 test-results/
 playwright-report/
+
+# agent skills
+/.agents/
+skills-lock.json

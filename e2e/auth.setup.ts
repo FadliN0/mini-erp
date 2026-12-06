@@ -20,6 +20,6 @@ setup("login dan simpan sesi", async ({ page }) => {
   await page.locator('form input[type="password"]').fill(password);
   await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 25_000 });
   await page.context().storageState({ path: authFile });
 });

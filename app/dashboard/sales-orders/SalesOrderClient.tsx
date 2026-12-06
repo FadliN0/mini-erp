@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { deleteSalesOrderAction } from './actions';
 import { useToast } from '@/components/ui/Alert';
@@ -8,18 +8,37 @@ import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
 import { SalesOrderStatusBadge } from "@/components/ui/status-badges";
+import { usePersistentFilters } from '@/lib/use-persistent-filters';
 
 type SalesOrderListRow = Tables<"sales_orders"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
+  delivery_orders: Pick<Tables<"delivery_orders">, "id">[];
   invoices: Pick<Tables<"invoices">, "id" | "status" | "canceled_at">[];
   hasInvoice: boolean;
 };
 
+const SO_FILTER_DEFAULTS = { q: '', kirim: '', tagih: '', customer: '' };
+
 export default function SalesOrderClient({ salesOrders }: { salesOrders: SalesOrderListRow[] }) {
-  const [search, setSearch] = useState('');
+  const { filters, setFilter, resetFilters, hasActiveFilters } = usePersistentFilters(
+    'filters:sales-orders',
+    SO_FILTER_DEFAULTS,
+  );
   const [isPending, startTransition] = useTransition();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const toast = useToast();
+
+  const customerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const so of salesOrders) {
+      if (so.customer_id && so.customers?.company_name) {
+        map.set(so.customer_id, so.customers.company_name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  }, [salesOrders]);
 
   const handleDelete = (id: string, soNumber: string) => {
     const isConfirm = window.confirm(
@@ -39,13 +58,37 @@ export default function SalesOrderClient({ salesOrders }: { salesOrders: SalesOr
     });
   };
 
-  const filteredOrders = salesOrders.filter(
-    (so) =>
-      so.so_number?.toLowerCase().includes(search.toLowerCase()) ||
-      (so.po_number && so.po_number.toLowerCase().includes(search.toLowerCase())) ||
+  const searchLower = filters.q.trim().toLowerCase();
+  const filteredOrders = salesOrders.filter((so) => {
+    const matchSearch =
+      !searchLower ||
+      so.so_number?.toLowerCase().includes(searchLower) ||
+      (so.po_number && so.po_number.toLowerCase().includes(searchLower)) ||
       (so.customers?.company_name &&
-        so.customers.company_name.toLowerCase().includes(search.toLowerCase()))
-  );
+        so.customers.company_name.toLowerCase().includes(searchLower));
+
+    if (!matchSearch) return false;
+
+    if (filters.customer && so.customer_id !== filters.customer) return false;
+
+    const statusLower = (so.status || '').toLowerCase();
+    const isCancelled = statusLower === 'cancelled' || statusLower === 'canceled';
+    const isCompleted = statusLower === 'completed';
+    const doCount = (so.delivery_orders || []).length;
+
+    if (filters.kirim === 'belum') {
+      if (isCancelled || isCompleted || doCount > 0) return false;
+    } else if (filters.kirim === 'proses') {
+      if (isCancelled || isCompleted || doCount === 0) return false;
+    } else if (filters.kirim === 'selesai') {
+      if (!isCompleted) return false;
+    }
+
+    if (filters.tagih === 'belum' && so.hasInvoice) return false;
+    if (filters.tagih === 'sudah' && !so.hasInvoice) return false;
+
+    return true;
+  });
 
 
   return (
@@ -59,17 +102,69 @@ export default function SalesOrderClient({ salesOrders }: { salesOrders: SalesOr
         </div>
       </div>
 
-      {/* PENCARIAN */}
-      <div className="card-modern p-4">
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Cari berdasarkan Nomor SO, Nomor PO Klien, atau Nama Perusahaan..."
-            className="input-modern pl-10"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+      {/* PENCARIAN & FILTER */}
+      <div className="card-modern p-4 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="relative md:col-span-4">
+            <input
+              type="text"
+              placeholder="Cari No. SO, No. PO Klien, atau Perusahaan..."
+              className="input-modern pl-10 w-full"
+              value={filters.q}
+              onChange={(e) => setFilter('q', e.target.value)}
+            />
+            <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          </div>
+          <div className="md:col-span-2">
+            <select
+              aria-label="Filter Status Pengiriman"
+              className="input-modern w-full font-semibold text-slate-700 bg-slate-50"
+              value={filters.kirim}
+              onChange={(e) => setFilter('kirim', e.target.value)}
+            >
+              <option value="">Pengiriman: Semua</option>
+              <option value="belum">Belum Dikirim</option>
+              <option value="proses">Dalam Pengiriman</option>
+              <option value="selesai">Selesai Dikirim</option>
+            </select>
+          </div>
+          <div className="md:col-span-2">
+            <select
+              aria-label="Filter Status Penagihan"
+              className="input-modern w-full font-semibold text-slate-700 bg-slate-50"
+              value={filters.tagih}
+              onChange={(e) => setFilter('tagih', e.target.value)}
+            >
+              <option value="">Penagihan: Semua</option>
+              <option value="belum">Belum Ditagih</option>
+              <option value="sudah">Sudah Ditagih</option>
+            </select>
+          </div>
+          <div className="md:col-span-3">
+            <select
+              aria-label="Filter Nama Perusahaan"
+              className="input-modern w-full font-semibold text-slate-700 bg-slate-50"
+              value={filters.customer}
+              onChange={(e) => setFilter('customer', e.target.value)}
+            >
+              <option value="">Semua Perusahaan</option>
+              {customerOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-1 flex">
+            <button
+              type="button"
+              onClick={resetFilters}
+              disabled={!hasActiveFilters}
+              className="w-full px-3 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              Reset Filter
+            </button>
+          </div>
         </div>
       </div>
 

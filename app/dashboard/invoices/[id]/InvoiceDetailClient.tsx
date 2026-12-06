@@ -20,6 +20,10 @@ import InvoicePrintSheets from "./InvoicePrintSheets";
 export type InvoiceDetailItem = {
   id: string;
   product_id: string | null;
+  part_code: string | null;
+  part_name: string | null;
+  unit: string | null;
+  remark: string | null;
   products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
   qty: number;
   invoice_item_id: string;
@@ -217,9 +221,6 @@ export default function InvoiceDetailClient({
       );
     setIsSubmittingPayment(true);
     try {
-      if (paymentProofFile) {
-        console.log("File siap di-upload:", paymentProofFile.name);
-      }
       const res = await recordPaymentAction(id, {
         amountPaid: payAmount,
         paymentDate: payDate,

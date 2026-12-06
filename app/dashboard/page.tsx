@@ -17,12 +17,17 @@ export default async function DashboardHome() {
   const currentYear = now.getFullYear();
   const sixMonthsAgo = new Date(currentYear, currentMonth - 5, 1).toISOString();
 
-  // 3. Tarik Data dari Database (Hanya 1 Kueri Instan)
-  const { data: allTrx, error } = await supabase
-    .from('v_transaction_lifecycle')
-    .select('*')
-    .or(`so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`) 
-    .order('so_date', { ascending: false });
+  // 3. Tarik Data dari Database (paralel: ringkasan transaksi + SO belum dikirim)
+  const [{ data: allTrx, error }, { data: soRows }] = await Promise.all([
+    supabase
+      .from('v_transaction_lifecycle')
+      .select('*')
+      .or(`so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`)
+      .order('so_date', { ascending: false }),
+    supabase
+      .from('sales_orders')
+      .select('id, status, delivery_orders(id)'),
+  ]);
 
   if (error) console.error('Error fetching dashboard data:', error);
   const data = allTrx || [];
@@ -30,7 +35,15 @@ export default async function DashboardHome() {
   // 4. OFFLOADING COMPUTATION KE SERVER NODE.JS (Browser Pengguna Bebas Beban)
   let omset = 0;
   let piutang = 0;
-  let pesanan = 0;
+
+  // Hitung SO yang belum dikirim sama sekali (konsisten dengan filter SO "Belum Dikirim")
+  const pesanan = (soRows || []).filter((so) => {
+    const statusLower = (so.status || '').toLowerCase();
+    const isCancelled = statusLower === 'cancelled' || statusLower === 'canceled';
+    const isCompleted = statusLower === 'completed';
+    const doCount = (so.delivery_orders || []).length;
+    return !isCancelled && !isCompleted && doCount === 0;
+  }).length;
 
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
   const chartMap = new Map();
@@ -73,16 +86,6 @@ export default async function DashboardHome() {
       if (invTotal > paid) {
         piutang += (invTotal - paid);
       }
-    }  
-    
-    // Hitung Pesanan Aktif (Abaikan jika SO juga berstatus Cancelled)
-    const soStatus = (trx.so_status || '').toLowerCase();
-    if (
-      trx.delivery_status !== 'Completed' &&
-      soStatus !== 'cancelled' &&
-      soStatus !== 'canceled'
-    ) {
-      pesanan += 1;
     }
   });
 

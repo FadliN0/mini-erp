@@ -54,6 +54,7 @@ type QuotationDetailClientProps = {
   address: Tables<"customer_addresses"> | null;
   items: QuotationItemWithProduct[];
   initialExistingSO: ExistingSO | null;
+  signatureUrl?: string | null;
 };
 
 export default function QuotationDetailClient({
@@ -63,6 +64,7 @@ export default function QuotationDetailClient({
   address,
   items,
   initialExistingSO,
+  signatureUrl,
 }: QuotationDetailClientProps) {
   const toast = useToast();
   const [quotation, setQuotation] = useState<Tables<"quotations">>(initialQuotation);
@@ -347,6 +349,7 @@ export default function QuotationDetailClient({
         totalPages={totalPages}
         subTotal={subTotal}
         discountAmount={discountAmount}
+        signatureUrl={signatureUrl}
       />
 
       {/* ── MODAL CONVERT KE SALES ORDER ── */}

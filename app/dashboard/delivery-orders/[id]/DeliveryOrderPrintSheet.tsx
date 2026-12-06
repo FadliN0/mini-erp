@@ -28,7 +28,6 @@ type DeliveryOrderPrintSheetProps = {
   pages: DeliveryOrderItemRow[][];
   totalPages: number;
   totalQty: number;
-  isPartialDelivery: boolean;
   invoiceNumber: string | null;
 };
 
@@ -43,7 +42,6 @@ export default function DeliveryOrderPrintSheet({
   pages,
   totalPages,
   totalQty,
-  isPartialDelivery,
   invoiceNumber,
 }: DeliveryOrderPrintSheetProps) {
   return (
@@ -55,8 +53,6 @@ export default function DeliveryOrderPrintSheet({
           const startNo = pages
             .slice(0, pageIndex)
             .reduce((acc, p) => acc + p.length, 0);
-          const MIN_ROWS = 5;
-          const emptyRowsCount = Math.max(0, MIN_ROWS - pageItems.length);
 
           return (
             <div
@@ -288,6 +284,7 @@ export default function DeliveryOrderPrintSheet({
                 <tbody>
                   {pageItems.map((item, index) => {
                     const product = item.sales_order_items?.products;
+                    const soItem = item.sales_order_items;
                     return (
                       <tr key={item.id} style={{ pageBreakInside: "avoid" }}>
                         <td style={{ ...tdItem, textAlign: "center" }}>
@@ -297,13 +294,13 @@ export default function DeliveryOrderPrintSheet({
                           style={{ ...tdItem, fontWeight: 700 }}
                           className="whitespace-normal break-words"
                         >
-                          {product?.part_code || "-"}
+                          {soItem?.part_code || product?.part_code || "-"}
                         </td>
                         <td
                           style={{ ...tdItem }}
                           className="whitespace-normal break-words"
                         >
-                          {product?.part_name || "-"}
+                          {soItem?.part_name || product?.part_name || "-"}
                         </td>
                         <td
                           style={{
@@ -315,7 +312,7 @@ export default function DeliveryOrderPrintSheet({
                           {item.qty_delivered}
                         </td>
                         <td style={{ ...tdItem, textAlign: "center" }}>
-                          {product?.unit || "PCS"}
+                          {soItem?.unit || product?.unit || "PCS"}
                         </td>
                         <td
                           style={{
@@ -324,7 +321,7 @@ export default function DeliveryOrderPrintSheet({
                             fontSize: 10,
                           }}
                         >
-                          {product?.remark || "-"}
+                          {soItem?.remark || product?.remark || "-"}
                         </td>
                       </tr>
                     );
@@ -406,7 +403,7 @@ export default function DeliveryOrderPrintSheet({
                         textDecoration: "underline",
                       }}
                     >
-                      Fatin
+                      {deliveryOrder.created_by || "Fatin"}
                     </p>
                   </div>
 

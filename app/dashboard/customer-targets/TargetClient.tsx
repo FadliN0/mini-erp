@@ -55,7 +55,7 @@ function CustTargetInput({ item, month, year, saving, onSave }: { item: Customer
       <input
         type="number" value={val} placeholder="—"
         onChange={e => { setVal(e.target.value); setDirty(true); }}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleSave(); } }}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); handleSave(); } }}
         className={`flex-1 text-center text-[13px] font-bold text-blue-700 rounded-md px-2 py-1.5 outline-none transition-colors border ${
           dirty ? 'bg-blue-50 border-blue-300' : 'bg-slate-50 border-slate-200'
         }`}
@@ -314,7 +314,7 @@ export default function TargetManagementClient({
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-3">Set Company Target — {monthNames[initialMonth - 1]} {initialYear}</p>
               <div className="flex items-center gap-2 border-b-2 border-slate-200 pb-1.5 focus-within:border-blue-500 transition-colors">
                 <span className="text-[13px] font-bold text-slate-400">IDR</span>
-                <input type="number" value={compInputVal} onChange={e => setCompInputVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveCompTarget(compInputVal); } }} placeholder="0" className="text-[22px] font-extrabold text-slate-900 bg-transparent border-none outline-none w-full" />
+                <input type="number" value={compInputVal} onChange={e => setCompInputVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); saveCompTarget(compInputVal); } }} placeholder="0" className="text-[22px] font-extrabold text-slate-900 bg-transparent border-none outline-none w-full" />
                 <button onClick={() => saveCompTarget(compInputVal)} disabled={saving || !compInputVal} className={`rounded-md px-3.5 py-1.5 text-xs font-bold shrink-0 transition-colors ${saving || !compInputVal ? 'bg-blue-300 text-white cursor-not-allowed' : 'bg-blue-700 text-white hover:bg-blue-800'}`}>{saving ? '...' : 'Simpan'}</button>
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5 font-medium">Tekan Enter atau klik Simpan untuk menyimpan</p>

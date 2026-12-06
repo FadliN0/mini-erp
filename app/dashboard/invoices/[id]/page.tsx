@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabaseServer';
-import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import InvoiceDetailClient from './InvoiceDetailClient';
 
@@ -49,6 +48,10 @@ export default async function InvoiceDetailPage({
           id,
           product_id,
           qty,
+          part_code,
+          part_name,
+          unit,
+          remark,
           products ( part_code, part_name, unit, remark )
         )
       `)
@@ -67,6 +70,10 @@ export default async function InvoiceDetailPage({
     return {
       id: soItem.id || invItem.so_item_id,
       product_id: soItem.product_id,
+      part_code: soItem.part_code ?? null,
+      part_name: soItem.part_name ?? null,
+      unit: soItem.unit ?? null,
+      remark: soItem.remark ?? null,
       products: soItem.products,
       qty: soItem.qty ?? invItem.qty_billed,
       invoice_item_id: invItem.id,

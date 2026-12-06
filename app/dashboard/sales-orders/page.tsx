@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
 import SalesOrderClient from './SalesOrderClient';
 
@@ -11,17 +12,22 @@ export default async function SalesOrderListPage() {
     .select(
       `*,
       customers ( company_name ),
+      delivery_orders ( id ),
       invoices ( id, status, canceled_at )
       `
     )
     .order('created_at', { ascending: false });
 
-    const salesOrders = (rows || []).map((so) => ({
-      ...so,
-      hasInvoice: (so.invoices || []).some(
-        (inv) => !inv.canceled_at && inv.status !== 'Cancelled'
-      ),
-    }));
+  const salesOrders = (rows || []).map((so) => ({
+    ...so,
+    hasInvoice: (so.invoices || []).some(
+      (inv) => !inv.canceled_at && inv.status !== 'Cancelled'
+    ),
+  }));
 
-  return <SalesOrderClient salesOrders={salesOrders || []} />;
+  return (
+    <Suspense fallback={null}>
+      <SalesOrderClient salesOrders={salesOrders} />
+    </Suspense>
+  );
 }

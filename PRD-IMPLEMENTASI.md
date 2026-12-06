@@ -1,0 +1,397 @@
+# PRD IMPLEMENTASI v2 — Integritas Dokumen Mini-ERP (untuk Agent Code Editor)
+
+| | |
+|---|---|
+| Sistem | Mini-ERP / `cv-hjp-dms` — Next.js 15 (App Router) + Supabase, CV Harmonisindo Jaya Part |
+| Dokumen induk | `PRD.md` (PRD produk v0.3). Dokumen ini adalah acuan implementasinya. |
+| Versi | **v2 — 6 Desember 2026**, menggantikan v1 (diarsipkan sebagai `PRD-IMPLEMENTASI-v1-arsip.md`). Perubahan v2: urutan kerja disusun ulang berdasarkan prioritas pemilik/klien, ditambah fase perbaikan UI daftar user, dan sisa pekerjaan lama dipetakan ulang ke fase baru. |
+| Pembaca utama | Agent code editor (mis. Antigravity) yang bekerja langsung di repo ini |
+| Pemilik / reviewer | Fadli — mengeksekusi semua perubahan database sendiri dan me-review diff + hasil build sebelum merge/deploy |
+
+**Urutan prioritas v2 (KERJAKAN BERURUTAN, jangan melompat):**
+- **Fase A — Prioritas 1 (DEADLINE Senin 7 Des 2026):** SO tanpa nominal (form cek barang).
+- **Fase A2 — Prioritas 1B (DEADLINE Senin 7 Des 2026, bersama Fase A):** Filter persisten di daftar QO, SO, DO, Invoice.
+- **Fase B — Prioritas 2:** Perbaikan UI halaman daftar user (Manajemen Akun).
+- **Fase C — Prioritas 3:** Invoice — franco terstruktur, payment term dua kategori, modal buat invoice.
+- **Fase D — Prioritas 4:** Modul Vendor & transaksi pembelian.
+- **Fase E — Penutup:** Penyelesaian sisa Fase 6 + uji end-to-end gabungan.
+
+---
+
+## 0. Cara Memakai Dokumen Ini (WAJIB DIBACA AGENT)
+
+1. Kerjakan **berurutan** sesuai urutan prioritas di atas. Jangan melompat fase.
+2. Di akhir tiap fase ada **Gerbang Verifikasi**. Semua butir gerbang harus lulus. Jika satu butir gagal: **BERHENTI**, jangan lanjut ke fase berikutnya, dan laporkan kegagalannya persis seperti format di §9.
+3. **Agent TIDAK PERNAH mengubah database live.** Semua perubahan skema ditulis sebagai file SQL di `supabase/migrations-manual/` dan dilaporkan ke pemilik; pemilik yang menjalankannya di Supabase SQL Editor. Code yang bergantung pada kolom/tabel baru boleh ditulis, tetapi fase dinyatakan selesai hanya setelah pemilik mengonfirmasi SQL-nya sudah jalan.
+4. Jangan mengubah perilaku di luar daftar tugas fase yang sedang dikerjakan. Jika menemukan bug lain: catat di laporan, jangan perbaiki diam-diam.
+5. Semua teks UI baru memakai **Bahasa Indonesia**, mengikuti gaya halaman yang sudah ada.
+6. Setelah tiap fase: jalankan `npx tsc --noEmit` dan `npx eslint <folder yang disentuh>`; keduanya harus 0 error. **Matikan `npm run dev` sebelum `npm run build`** (keduanya berbagi folder `.next`; menjalankannya bersamaan merusak cache dev — sudah pernah terjadi).
+
+## 1. Fakta Baseline Repo (hasil audit — jangan diasumsikan ulang)
+
+- Types database ditulis manual di `lib/database.types.ts` (bukan hasil generate). Setiap kolom/tabel baru **wajib** ditambahkan ke file ini dengan pola yang sama (Row wajib, Insert/Update opsional `?`).
+- Client Supabase: browser `lib/supabase/client.ts` (`createClient`), server memakai pola yang sama seperti halaman-halaman `page.tsx` yang ada. Admin client: `createAdminClient` dari `lib/supabaseAdmin.ts` (hanya untuk operasi auth admin).
+- Guard role ada di `lib/auth-guards.ts`: `requireUser()`, `requireRole(...)`, `requireAdmin()`, `requireAtasan()`. Server action operasional memakai `requireAdmin()`; kelola user memakai `requireAtasan()`.
+- Menu sidebar didefinisikan sebagai array di `app/dashboard/layout.tsx`, tiap item punya `allowedRoles: string[]`. Menu operasional umumnya `['admin']` atau `['admin', 'atasan']`; "Manajemen Akun" khusus `['atasan']`.
+- Dokumen dibuat lewat RPC Supabase, BUKAN insert langsung dari aplikasi: Quotation → `create_quotation_transaction`, DO → `create_do_transaction`, SO → `generate_sales_order`, Invoice → `generate_full_invoice_from_so`. **Signature (parameter + return) keempat RPC ini TIDAK BOLEH berubah.** Kolom tambahan pada dokumen diisi lewat UPDATE setelah RPC, mengikuti pola yang sudah dipakai.
+- Alur status Quotation: `Draft → Sent → Approved → Processed`. Tombol print di detail Quotation otomatis mengubah `Draft → Sent` setelah `window.print()`. Edit Quotation mengembalikan status ke `Draft` dan menulis ulang seluruh item.
+- Delivery Order TIDAK punya fitur edit (hanya print). Jangan menambahkannya.
+- Pola halaman yang ditiru: daftar + form meniru modul `app/dashboard/products/`; form akun meniru `app/dashboard/users/`.
+
+## 2. Status Saat Ini — SUDAH SELESAI, JANGAN DIKERJAKAN ULANG
+
+Sudah berjalan di production (jangan dibuat ulang, jangan diutak-atik):
+
+- **created_by** (DB + code): kolom `created_by` di quotations & delivery_orders diisi RPC dari nama profil pembuat; backfill "Fatin"; trigger `protect_created_by`.
+- **Audit trail** (DB): tabel `document_audit_log` + fungsi `log_document_change()` (membaca field lewat `to_jsonb` — JANGAN diganti ke akses `NEW.<kolom>` langsung di dalam CASE) + trigger di 7 tabel; kolom `updated_by`/`updated_at` di quotations & delivery_orders.
+- **Snapshot produk** (DB + code): kolom `part_code, part_name, unit, remark` di `quotation_items` & `sales_order_items`; trigger `trg_snapshot_quotation`; RPC `generate_sales_order` menyalin snapshot dari item Quotation; keempat PrintSheet membaca snapshot-dulu-fallback-live.
+- **Fase 6 tanda tangan — DB selesai**: `profiles.signature_path`, `quotations.created_by_id` + `signature_path`, trigger pengisi/snapshot-nya, bucket privat `signatures` + 4 policy storage. Fungsi `set_my_signature(p_path)` SECURITY DEFINER juga sudah ada (lihat §3.9).
+- **Fase 6 tanda tangan — code inti selesai**: halaman Profil Saya (upload ttd sendiri), blok ttd + stempel di QuotationPrintSheet; uji cetak ujung-ke-ujung sudah berhasil (ttd + stempel + nama pembuat tampil). Sisa penyelesaiannya ada di Fase E.
+
+## 3. Aturan Global & Larangan (berlaku semua fase)
+
+1. **Jangan ubah** teks "Diketahui oleh: Hana Khamila" di DeliveryOrderPrintSheet dan nama "Hana Khamila" di InvoicePrintSheets — di luar cakupan proyek ini.
+2. Pola baca snapshot TIDAK BOLEH dibalik: selalu `snapshot || live`, tidak pernah sebaliknya.
+3. Jangan mengubah signature RPC mana pun, dan jangan menambah insert langsung ke `quotations`/`delivery_orders`/`invoices` dari aplikasi.
+4. Jangan menghapus/mengganti nama kolom, tabel, atau trigger yang tercantum di §2.
+5. Jangan menjalankan perintah yang mengubah database (tidak ada kredensial DB untuk agent; lihat §0.3).
+6. Jangan membuat gambar stempel atau tanda tangan apa pun. Aset stempel disediakan pemilik sebagai file `public/stempel.png`.
+7. Fallback nama pembuat di lembar cetak tetap `"Fatin"` bila `created_by` kosong (menjaga arsip lama).
+8. Setiap perubahan pada `lib/database.types.ts` harus persis mencerminkan SQL fase terkait (nama kolom, tipe, nullability).
+9. Menyimpan tanda tangan user WAJIB lewat `supabase.rpc('set_my_signature', { p_path })` — tabel `profiles` by design hanya punya policy SELECT; update langsung pasti error "Cannot coerce the result to a single JSON object". Jangan menambah policy UPDATE pada profiles dan jangan memakai admin client untuk itu.
+
+---
+
+## 4. Fase A — Prioritas 1: SO Tanpa Nominal / Form Cek Barang (DEADLINE Senin 7 Des 2026)
+
+**Keputusan klien (dikunci 6 Des 2026):** SO tidak lagi dibutuhkan sebagai dokumen penjualan berharga. Cetakan SO dipakai sebagai referensi/form cek barang yang datang dari vendor; checker tidak membutuhkan (dan tidak boleh melihat) nominal harga. Data harga **tetap utuh di database** — hanya tidak ditampilkan di SO. Fase ini MURNI perubahan tampilan/code: **tidak ada SQL, tidak ada perubahan data.**
+
+### 4.1 Tugas Code Fase A
+
+1. **SalesOrderPrintSheet — jadi form cek barang**: HAPUS kolom Unit Price, kolom Total (IDR), baris GRAND TOTAL, dan semua tampilan nominal lain. Kolom akhir: No | Part Number | Description (part_name + remark/brand — keduanya sudah tersedia dari snapshot item SO, pertahankan) | Qty | Unit | **Qty Diterima** (kolom kosong lebar untuk tulisan tangan) | **Cek / Keterangan** (kolom kosong). Lebar tabel menyesuaikan.
+2. **Halaman detail SO** (`SalesOrderDetailClient` dan komponen terkait): sembunyikan semua tampilan nominal (harga satuan, diskon, total per item, grand total) bila ada; qty dan detail barang tetap tampil.
+3. **Yang TIDAK berubah**: daftar SO (list) bila menampilkan total — di luar cakupan, jangan disentuh kecuali menampilkan nominal di baris yang sama dengan detail; halaman Invoice, pembayaran, dan dokumen lain tidak berubah sama sekali. Data dan query tidak diubah — hanya rendering.
+
+### 4.2 Gerbang Verifikasi Fase A
+
+- `tsc` 0 error, ESLint 0 error, `npm run build` sukses (dev mati dulu).
+- Skenario uji manual:
+  1. Cetak SO yang ada: tidak ada harga/total sama sekali; part number, nama + brand, qty, unit tampil; ada kolom Qty Diterima dan Cek/Keterangan kosong.
+  2. Halaman detail SO juga tanpa nominal.
+  3. Cetakan QO, DO, Invoice dari rantai yang sama TIDAK berubah (Invoice tetap berharga lengkap).
+
+---
+
+---
+
+## 4B. Fase A2 — Prioritas 1B: Filter Persisten di Daftar QO, SO, DO, Invoice (DEADLINE Senin 7 Des 2026)
+
+**Permintaan pemilik (6 Des 2026):** filter di halaman daftar jangan hilang/ke-reset setelah user membuka halaman detail lalu kembali. Kondisi sekarang: semua filter/pencarian di daftar memakai state komponen (`useState`) sehingga selalu hilang saat pindah halaman.
+
+### 4B.1 Mekanisme persistensi (berlaku seragam di 4 modul)
+
+1. Filter disimpan di **URL search params** sebagai sumber kebenaran (mis. `/dashboard/sales-orders?kirim=belum&tagih=belum&customer=<id>`). Perubahan filter memakai `router.replace` tanpa scroll. Karena tersimpan di URL: tombol Back browser, refresh, dan membagikan tautan semuanya mempertahankan filter.
+2. Cermin di **sessionStorage** per modul (key: `filters:quotations`, `filters:sales-orders`, `filters:delivery-orders`, `filters:invoices`): saat daftar dibuka tanpa params (mis. lewat menu sidebar), pulihkan filter terakhir dari sessionStorage. Ini yang menjamin filter "tidak hilang setelah keluar dari halaman detail" lewat jalur navigasi apa pun.
+3. Sediakan tombol **Reset Filter** di tiap daftar yang membersihkan params + sessionStorage modul itu.
+4. Pola pengambilan data TIDAK berubah (daftar tetap memfilter di client dari data yang sudah di-fetch page, seperti sekarang). Halaman detail TIDAK diubah.
+
+### 4B.2 Filter per modul
+
+1. **SO (`SalesOrderClient`)** — tiga filter:
+   - **Status Pengiriman**: Semua | Belum Dikirim (belum ada DO sama sekali) | Dalam Pengiriman (sudah ada DO, SO belum Completed) | Selesai Dikirim (status Completed). SO Cancelled hanya tampil pada pilihan "Semua".
+   - **Status Penagihan**: Semua | Belum Ditagih (belum ada invoice) | Sudah Ditagih (sudah ada invoice).
+   - **Nama Perusahaan**: dropdown customer.
+   Agar dua status itu bisa ditentukan di daftar, perluas select di `sales-orders/page.tsx` dengan relasi penanda `delivery_orders(id)` dan `invoices(id)` per SO (cukup keberadaannya, bukan datanya).
+2. **DO (`DeliveryOrderClient`)**: filter Nama Perusahaan (customer penerima, lewat relasi SO → customer) + pertahankan pencarian yang sudah ada, keduanya persisten.
+3. **Quotation (`QuotationClient`)**: filter Nama Perusahaan + pertahankan pencarian yang sudah ada, keduanya persisten.
+4. **Invoice (`InvoiceClient`)**: filter Nama Perusahaan; filter status yang SUDAH ada (All/Paid/Overdue/dll) dan pencariannya sekalian dipindahkan ke mekanisme persisten yang sama.
+
+### 4B.3 Gerbang Verifikasi Fase A2
+
+- `tsc` 0 error, ESLint 0 error, `npm run build` sukses (dev mati dulu).
+- Skenario uji manual:
+  1. Di daftar SO pilih filter "Belum Ditagih" → buka detail salah satu SO → kembali (Back browser DAN lewat menu sidebar, dua-duanya dicoba) → filter masih "Belum Ditagih".
+  2. Refresh halaman daftar yang terfilter → filter tidak berubah.
+  3. Kombinasi filter SO: "Belum Dikirim" + satu nama perusahaan → hasil daftar hanya SO yang memenuhi keduanya.
+  4. Ulangi pola buka-detail-lalu-kembali untuk filter nama perusahaan di daftar QO, DO, dan Invoice → filter tetap.
+  5. Tombol Reset Filter → daftar kembali penuh dan URL bersih.
+
+
+## 5. Fase B — Prioritas 2: Perbaikan UI Halaman Daftar User (Manajemen Akun)
+
+**Permintaan atasan (disampaikan pemilik 6 Des 2026):** halaman daftar user (`/dashboard/users`) tampilannya tidak menyambung dengan UI halaman-halaman lain. Perbaiki tampilannya agar konsisten — **fungsi tidak berubah sama sekali.**
+
+### 5.1 Tugas Code Fase B
+
+1. Samakan pola visual halaman `/dashboard/users` (dan komponen `UserClient`-nya) dengan halaman daftar lain yang menjadi pola repo (terutama `products` dan daftar customer): struktur header + judul, posisi dan gaya tombol "Tambah", gaya tabel/kartu daftar, spasi, tipografi, gaya tombol aksi, dan tampilan responsifnya mengikuti pola yang sama.
+2. **Yang TIDAK berubah**: guard `atasan` di page dan actions; kolom data yang ditampilkan (nama lengkap, username, role); alur tambah akun (`/dashboard/users/tambah`, termasuk field Nama Lengkap wajib); tidak ada field/fungsi baru; tidak ada perubahan server action kecuali yang murni diperlukan untuk markup baru (logika tetap).
+3. Halaman tambah user diselaraskan seperlunya hanya bila tampilannya juga menyimpang dari pola form lain (mis. form produk) — sebatas gaya, bukan alur.
+
+### 5.2 Gerbang Verifikasi Fase B
+
+- `tsc` 0 error, ESLint 0 error, `npm run build` sukses.
+- Skenario uji manual:
+  1. Login sebagai **atasan** → menu Manajemen Akun tampil → daftar user tampil dengan UI yang konsisten dengan halaman daftar lain (pemilik membandingkan berdampingan dengan halaman produk).
+  2. Buat akun baru dari halaman tambah: berhasil, akun tampil di daftar dengan nama lengkapnya.
+  3. Login sebagai **admin**: menu Manajemen Akun tetap TIDAK tampil, dan akses langsung ke `/dashboard/users` tetap tertolak seperti sebelumnya.
+
+---
+
+## 6. Fase C — Prioritas 3: Invoice — Franco Terstruktur, Payment Term, Modal Buat Invoice
+
+### 6.1 Keputusan yang sudah dikunci (klien via pemilik, 6 Des 2026)
+
+1. **Franco terhubung langsung dari QO.** Quotation mendapat kolom `franco` tersendiri (keluar dari teks bebas `notes`). Saat membuat invoice, nilai franco QO menjadi nilai awal di modal pembuatan invoice dan **boleh diubah saat itu bila diperlukan**; nilai akhir yang dipilih tersimpan di invoice (snapshot saat invoice dibuat). Saklar franco manual di detail invoice dihapus.
+2. **Payment term disederhanakan.** Pilihan jenis pembayaran HANYA dua kategori: `Bayar Sebelum Pengiriman` dan `Bayar Setelah Pengiriman`. Label konsep seperti CBD/CBS/CIA/COD/Net/EOM TIDAK dipakai sebagai jenis di sistem. Tanggal jatuh tempo dihitung dari **tanggal terbit invoice + term internal perusahaan** (durasi yang dipilih saat buat invoice, mis. 2 bulan).
+3. **Pembuatan invoice memakai modal** di halaman detail SO (BUKAN halaman form terpisah seperti buat DO — isinya hanya field setingkat header). Modal menetapkan NILAI AWAL: kategori pembayaran, delivery term, term jatuh tempo, alamat billing, diskon awal. Halaman detail invoice tetap menjadi jalur KOREKSI setelah invoice terbit: pemilih alamat billing dan editor diskon di sana TIDAK dihapus (perubahan tercatat di audit log).
+4. Di header cetakan invoice: sel "Payment Terms" yang sekarang statis `Cash` menjadi dinamis berisi kategori terpilih; di bawah baris Delivery Terms ditambah 2 baris: **Term Jatuh Tempo** (label durasi, mis. "2 Bulan") dan **Tanggal Jatuh Tempo**.
+
+### 6.2 SQL Fase C (agent menulis file ini; pemilik yang menjalankan)
+
+File: `supabase/migrations-manual/06c_fasec_invoice.sql`
+
+```sql
+-- FASE C — FRANCO TERSTRUKTUR + PAYMENT TERM INVOICE
+ALTER TABLE public.quotations
+  ADD COLUMN IF NOT EXISTS franco text;
+
+ALTER TABLE public.invoices
+  ADD COLUMN IF NOT EXISTS delivery_term    text,
+  ADD COLUMN IF NOT EXISTS payment_category text,
+  ADD COLUMN IF NOT EXISTS due_term_value   integer,
+  ADD COLUMN IF NOT EXISTS due_term_unit    text;
+
+-- Backfill franco QO lama: ambil baris "Franco ..." dari notes (best
+-- effort; yang tidak ketemu tetap NULL dan diisi manual saat buat
+-- invoice). Hanya mengisi yang masih NULL — aman dijalankan ulang.
+UPDATE public.quotations
+   SET franco = (regexp_match(notes, '(Franco[^\r\n]*)'))[1]
+ WHERE franco IS NULL
+   AND notes ILIKE '%franco%';
+```
+
+Catatan: RPC `generate_full_invoice_from_so` TIDAK diubah — tanggal jatuh tempo hasil hitungan tetap diteruskan lewat parameter `p_due_date` yang sudah ada, dan kolom-kolom baru invoice diisi lewat UPDATE setelah RPC mengembalikan `invoice_id`. RPC `create_quotation_transaction` juga TIDAK diubah — kolom `franco` QO diisi lewat UPDATE header setelah RPC membuat quotation (pola yang sama seperti edit QO yang sudah ada).
+
+### 6.3 Tugas Code Fase C
+
+1. **Types** (`lib/database.types.ts`): `quotations.franco: string | null`; `invoices.delivery_term`, `invoices.payment_category`, `invoices.due_term_unit: string | null`; `invoices.due_term_value: number | null`.
+2. **Form Quotation (buat + edit)**: tambah field "Franco" berupa input teks dengan saran (datalist: `Franco Site`, `Franco Jakarta`, `Franco GTS`) — teks bebas tetap boleh. Nilai awal edit = `quotations.franco`. Default teks `notes` di form buat QO berubah dari `"Ready Stock\nFranco Site"` menjadi `"Ready Stock"` saja. Simpan: buat QO tetap lewat RPC lalu UPDATE kolom `franco` pada baris hasilnya; edit QO menambahkan `franco` ke update header yang sudah ada.
+3. **QuotationPrintSheet**: bagian NOTE menampilkan `notes` seperti sekarang, ditambah baris franco dari kolom `franco` bila terisi (agar hasil cetak setara dengan sebelumnya yang membaca dari notes). Jangan tampil dobel bila `notes` masih mengandung kata Franco pada dokumen lama yang franconya sudah ter-backfill.
+4. **Modal buat invoice dari SO** (alur `createInvoiceFromSoAction` di detail SO): klik "Buat Invoice" TIDAK lagi langsung menerbitkan dan BUKAN halaman terpisah. Tampilkan modal (ikuti pola UI yang sudah ada di repo) berisi:
+   - **Delivery Term (Franco)**: teks dengan datalist yang sama; nilai awal = `franco` dari Quotation sumber SO ini (SO → `quotation_id` → `quotations.franco`); boleh diubah user.
+   - **Kategori Pembayaran**: pilihan persis dua: `Bayar Sebelum Pengiriman` / `Bayar Setelah Pengiriman`.
+   - **Term Jatuh Tempo**: angka + satuan (`Hari` / `Bulan`).
+   - **Alamat Billing**: dropdown alamat customer (sumber sama seperti pemilih alamat di detail invoice); nilai awal = `address_id` SO.
+   - **Diskon Awal**: nominal diskon header invoice (boleh 0).
+   - **Pratinjau Tanggal Jatuh Tempo**: dihitung dari tanggal hari ini (tanggal terbit) + term (Bulan = tambah bulan kalender; Hari = tambah hari), ditampilkan sebelum user menekan tombol terbitkan.
+   Server action: hitung due date dari input (BUKAN lagi tetap +30 hari), panggil RPC `generate_full_invoice_from_so` dengan `p_due_date` hasil hitungan (signature RPC tidak berubah), lalu UPDATE baris invoice baru dari input form: `delivery_term`, `payment_category`, `due_term_value`, `due_term_unit`, `address_id`. Bila Diskon Awal > 0: set `discount_amount` dan hitung ulang `grand_total` di server (= jumlah `total_price` item − diskon, pola rumus yang sama seperti action update invoice yang sudah ada) — JANGAN memakai total hitungan client.
+5. **InvoicePrintSheets** (kedua varian header di file ini): sel "Payment Terms" yang statis `Cash` menjadi `invoice.payment_category`; sel "Delivery Terms" menjadi `invoice.delivery_term`; tambah 2 baris di bawah Delivery Terms: `Term Jatuh Tempo` = label turunan dari `due_term_value` + `due_term_unit` (mis. "2 Bulan", "30 Hari") dan `Tanggal Jatuh Tempo` = `invoice.due_date` terformat. Fallback dokumen lama (kolom baru masih NULL): Payment Terms tampil `Cash`, Delivery Terms tampil `-`, kedua baris baru tampil `-`.
+6. **InvoiceDetailClient**: HAPUS saklar dropdown franco manual ("SAKLAR FRANCO") — nilai franco sekarang berasal dari `invoice.delivery_term` tersimpan; prop `francoTerm` ke PrintSheets diisi dari kolom itu (bukan state yang bisa diubah). Selain saklar franco itu, JANGAN menghapus pemilih alamat billing dan editor diskon di halaman ini — keduanya tetap menjadi jalur koreksi setelah invoice terbit (modal buat invoice hanya menetapkan nilai awalnya).
+
+### 6.4 Gerbang Verifikasi Fase C
+
+- SQL §6.2 sudah dikonfirmasi jalan oleh pemilik.
+- `tsc` 0 error, ESLint 0 error, `npm run build` sukses (dev mati dulu).
+- Skenario uji manual:
+  1. Buat QO dengan franco `Franco Site` → proses sampai SO → buat invoice: modal menampilkan franco awal `Franco Site`; ubah di modal menjadi `Franco Jakarta` → cetakan invoice: Delivery Terms = `Franco Jakarta`.
+  2. QO tanpa franco → modal kosong → isi manual → tersimpan dan tampil di cetakan.
+  3. Buat invoice dengan kategori `Bayar Setelah Pengiriman`, term 2 Bulan → pratinjau dan Tanggal Jatuh Tempo di cetakan = tanggal terbit + 2 bulan; header: Payment Terms = `Bayar Setelah Pengiriman`, Term Jatuh Tempo = `2 Bulan`.
+  4. Buat invoice dari modal dengan alamat billing bukan default + diskon awal terisi → alamat dan `grand_total` invoice = subtotal item − diskon; setelah terbit, ubah diskon dan alamat billing dari halaman detail → tersimpan normal seperti sebelumnya.
+  5. Invoice lama (dibuat sebelum fase ini): cetakannya tetap wajar — Payment Terms tampil `Cash`, Delivery Terms `-`, baris jatuh tempo `-`.
+
+---
+
+## 7. Fase D — Prioritas 4: Modul Vendor & Transaksi Pembelian
+
+### 7.1 Keputusan yang sudah dikunci
+
+- Modul ini mencatat **transaksi pembelian beneran** (bukan sekadar log harga): master vendor + header pembelian + item pembelian.
+- **Riwayat harga beli per produk adalah turunan** dari `purchase_items` (query terakhir per produk) — JANGAN buat tabel harga terpisah.
+- v1 TANPA: stok/inventory, workflow PO, status pembayaran, cetakan pembelian.
+- Menu "Vendor" dan "Pembelian" untuk role `admin` (ikuti pola menu operasional lain).
+- `recorded_by` pada pembelian = snapshot teks nama profil pencatat (pola sama seperti `created_by` dokumen).
+- Kolom master vendor mengikuti PRD produk §13.2 versi lengkap: `name` wajib + UNIQUE, `npwp` (nullable), `payment_terms`, `is_active` (vendor dinonaktifkan, bukan dihapus, agar riwayat pembelian utuh); `purchases` punya `notes`; `purchase_items.qty` numeric.
+
+### 7.2 SQL Fase D (agent menulis file ini; pemilik yang menjalankan)
+
+File: `supabase/migrations-manual/07_fased_vendor.sql`
+
+```sql
+-- FASE 7 — VENDOR & PEMBELIAN
+CREATE TABLE IF NOT EXISTS public.vendors (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           text NOT NULL UNIQUE,
+  contact_person text,
+  phone          text,
+  email          text,
+  address        text,
+  npwp           text,
+  payment_terms  text,
+  notes          text,
+  is_active      boolean NOT NULL DEFAULT true,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.purchases (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vendor_id         uuid NOT NULL REFERENCES public.vendors(id),
+  purchase_date     date NOT NULL,
+  vendor_invoice_no text,
+  grand_total       numeric NOT NULL DEFAULT 0,
+  notes             text,
+  recorded_by       text,
+  created_at        timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.purchase_items (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  purchase_id uuid NOT NULL REFERENCES public.purchases(id) ON DELETE CASCADE,
+  product_id  uuid NOT NULL REFERENCES public.products(id),
+  qty         numeric NOT NULL,
+  unit_price  numeric NOT NULL,
+  total_price numeric NOT NULL
+);
+
+ALTER TABLE public.vendors        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchases      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchase_items ENABLE ROW LEVEL SECURITY;
+
+-- Akses aplikasi: user terautentikasi (gerbang role diatur di UI/server action)
+DROP POLICY IF EXISTS "vendors_all_authenticated" ON public.vendors;
+CREATE POLICY "vendors_all_authenticated" ON public.vendors
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "purchases_all_authenticated" ON public.purchases;
+CREATE POLICY "purchases_all_authenticated" ON public.purchases
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "purchase_items_all_authenticated" ON public.purchase_items;
+CREATE POLICY "purchase_items_all_authenticated" ON public.purchase_items
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- Audit trail untuk tabel baru. Fungsi log_document_change() ditulis
+-- ulang dari versi live saat ini (akses field lewat to_jsonb) dengan
+-- SATU tambahan: pemetaan purchase_items -> purchase_id.
+CREATE OR REPLACE FUNCTION public.log_document_change()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_name text;
+  v_new  jsonb;
+  v_old  jsonb;
+  v_doc  uuid;
+  v_rec  uuid;
+BEGIN
+  SELECT COALESCE(NULLIF(TRIM(full_name), ''), NULLIF(TRIM(username), ''))
+    INTO v_name FROM public.profiles WHERE id = auth.uid();
+
+  v_new := CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END;
+  v_old := CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END;
+
+  v_rec := COALESCE((v_new->>'id')::uuid, (v_old->>'id')::uuid);
+  v_doc := CASE TG_TABLE_NAME
+             WHEN 'quotation_items'      THEN COALESCE((v_new->>'quotation_id')::uuid, (v_old->>'quotation_id')::uuid)
+             WHEN 'sales_order_items'    THEN COALESCE((v_new->>'so_id')::uuid,        (v_old->>'so_id')::uuid)
+             WHEN 'delivery_order_items' THEN COALESCE((v_new->>'do_id')::uuid,        (v_old->>'do_id')::uuid)
+             WHEN 'purchase_items'       THEN COALESCE((v_new->>'purchase_id')::uuid,  (v_old->>'purchase_id')::uuid)
+             ELSE v_rec END;
+
+  INSERT INTO public.document_audit_log
+    (table_name, doc_id, record_id, action, changed_by, changed_by_id, old_data, new_data)
+  VALUES
+    (TG_TABLE_NAME, v_doc, v_rec, TG_OP,
+     COALESCE(v_name, '(tanpa login)'), auth.uid(), v_old, v_new);
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_vendors ON public.vendors;
+CREATE TRIGGER trg_audit_vendors AFTER INSERT OR UPDATE OR DELETE ON public.vendors
+  FOR EACH ROW EXECUTE FUNCTION public.log_document_change();
+DROP TRIGGER IF EXISTS trg_audit_purchases ON public.purchases;
+CREATE TRIGGER trg_audit_purchases AFTER INSERT OR UPDATE OR DELETE ON public.purchases
+  FOR EACH ROW EXECUTE FUNCTION public.log_document_change();
+DROP TRIGGER IF EXISTS trg_audit_purchase_items ON public.purchase_items;
+CREATE TRIGGER trg_audit_purchase_items AFTER INSERT OR UPDATE OR DELETE ON public.purchase_items
+  FOR EACH ROW EXECUTE FUNCTION public.log_document_change();
+```
+
+### 7.3 Tugas Code Fase D
+
+1. **`lib/database.types.ts`**: tambah tiga tabel baru (`vendors`, `purchases`, `purchase_items`) dengan Row/Insert/Update + Relationships mengikuti pola tabel lain persis.
+2. **Menu** di `app/dashboard/layout.tsx`: "Vendor" → `/dashboard/vendors`, "Pembelian" → `/dashboard/purchases`, keduanya `allowedRoles: ['admin']`.
+3. **Modul Vendor** (pola meniru `app/dashboard/products/`):
+   - `app/dashboard/vendors/page.tsx` + `VendorClient.tsx`: daftar vendor (nama, kontak, telepon) + pencarian sederhana.
+   - `app/dashboard/vendors/tambah/page.tsx` dan `app/dashboard/vendors/[id]/edit/page.tsx` (atau pola edit yang dipakai products — ikuti pola repo): form nama (wajib), contact person, telepon, email, alamat, NPWP, payment terms (teks bebas, mis. "Net 30"), catatan, dan status aktif (`is_active`, checkbox — nonaktifkan vendor lewat ini, JANGAN hapus vendor yang sudah punya riwayat pembelian). Dropdown vendor di form pembelian hanya menampilkan vendor aktif.
+   - `app/dashboard/vendors/actions.ts`: server actions CRUD dengan guard `requireAdmin()`.
+   - `app/dashboard/vendors/[id]/page.tsx`: detail vendor + riwayat pembeliannya (tanggal, no invoice vendor, grand total) dari `purchases` where `vendor_id = id`, terbaru dulu.
+4. **Modul Pembelian**:
+   - `app/dashboard/purchases/page.tsx` + client: daftar pembelian (tanggal, vendor, no invoice, grand total, dicatat oleh), terbaru dulu.
+   - `app/dashboard/purchases/tambah/page.tsx` + client form: pilih vendor (dropdown dari `vendors`), tanggal (default hari ini), no invoice vendor (opsional), daftar item dinamis (tambah/hapus baris): pilih produk (dropdown/search dari `products`), qty, harga beli satuan; subtotal per baris dan grand total dihitung otomatis di client dan ditampilkan.
+   - `app/dashboard/purchases/actions.ts`: `createPurchase(...)` dengan guard `requireAdmin()` — satu server action yang: mengambil nama profil user login untuk `recorded_by` (pola: `COALESCE(full_name, username)`), insert header `purchases` dengan `grand_total` = jumlah `total_price` item (hitung ulang di server dari item yang dikirim, JANGAN percaya total dari client), lalu insert semua `purchase_items`. Bila insert item gagal, hapus header yang baru dibuat (kompensasi manual) dan kembalikan error.
+   - `app/dashboard/purchases/[id]/page.tsx`: detail pembelian read-only (header + tabel item + grand total). Tanpa tombol edit/hapus di v1.
+5. **Harga beli terakhir di daftar produk** (turunan, read-only): di `app/dashboard/products/page.tsx`/client-nya, tambahkan kolom "Harga Beli Terakhir" yang mengambil, per produk, `unit_price` dari `purchase_items` dengan `purchases.purchase_date` paling baru (query terpisah lalu gabungkan di server page berdasarkan `product_id`; tampilkan "—" bila belum pernah dibeli). JANGAN mengubah form/tambah/edit produk.
+
+### 7.4 Gerbang Verifikasi Fase D
+
+- SQL §6.2 sudah dikonfirmasi jalan oleh pemilik.
+- `tsc` 0 error, ESLint 0 error, `npm run build` sukses.
+- Skenario uji manual:
+  1. Tambah vendor baru → muncul di daftar dan di dropdown form pembelian.
+  2. Buat pembelian 2 item → grand total = jumlah subtotal; detail pembelian cocok; `recorded_by` = nama user login.
+  3. Kolom "Harga Beli Terakhir" di daftar produk menampilkan harga dari pembelian butir 2; buat pembelian kedua untuk produk yang sama dengan harga berbeda → kolom menampilkan harga terbaru.
+  4. Cek `document_audit_log`: ada baris INSERT untuk vendors/purchases/purchase_items dari aksi butir 1–2 dengan `changed_by` = nama user.
+  5. Login sebagai `atasan`: menu Vendor & Pembelian TIDAK tampil.
+
+---
+
+---
+
+## 8. Fase E — Penutup: Sisa Fase 6 + Uji End-to-End Gabungan
+
+### 8.1 Sisa Fase 6 yang harus ditutup di fase ini
+
+1. **Posisi stempel final** (keputusan klien 4 Des 2026): stempel MENUMPUK PENUH di atas tanda tangan di blok "Quote by" QuotationPrintSheet — pusat stempel sejajar pusat area tanda tangan, lebar ±120px, opacity ±0.85. Bila di repo kerja posisinya masih di sisi kanan, sesuaikan di fase ini.
+2. **Skenario ttd §5.4 v1 yang belum terverifikasi penuh** — jalankan dan laporkan satu per satu:
+   - Ganti ttd user → cetak ulang QO lama: ttd tampil HARUS tetap versi saat QO itu Sent; QO baru menampilkan versi baru.
+   - User yang belum upload ttd membuat QO → cetakan nama saja, tanpa gambar rusak.
+   - Edit QO ber-ttd (kembali Draft) lalu print ulang → ttd mengikuti file ttd terkini user.
+
+### 8.2 Uji End-to-End Gabungan (gerbang akhir proyek)
+
+Jalankan semua skenario berikut di aplikasi hasil build terakhir dan laporkan hasil per nomor (lulus/gagal + bukti singkat):
+
+1. QO dibuat user A → "Quote by" = nama A. DO dari rantai yang sama → "Dibuat oleh" = nama A; "Diketahui oleh" tetap Hana Khamila.
+2. QO Draft: ubah remark produk di master → preview cetak QO berubah mengikuti master (live).
+3. Print QO (→ Sent) → ubah remark produk lagi → cetak ulang QO dan Invoice dari rantai itu: remark HARUS tetap versi saat Sent. (Cetakan SO memang tanpa harga, tapi remark/barang tetap dari snapshot.)
+4. Edit QO Sent (→ Draft) → remark di cetakan kembali live; print ulang → membeku pada nilai terbaru.
+5. Approve QO → generate SO → item SO identik dengan item QO yang diterima customer (part_code/part_name/unit/remark sama).
+6. User B mengedit Quotation user A → `document_audit_log` mencatat B sebagai `changed_by` dengan old/new data; kolom `updated_by` di QO = nama B; `created_by` tetap nama A.
+7. Ubah remark produk di master → audit log mencatat perubahan di tabel `products` beserta nilai lama/baru.
+8. Ttd: skenario §8.1 butir 2 terulang lulus di build akhir.
+9. Vendor: skenario §7.4 butir 2–3 terulang lulus di build akhir.
+10. Login `atasan`: menu Manajemen Akun tampil (UI hasil Fase B); buat akun baru dengan Nama Lengkap → akun itu login → membuat QO → "Quote by" = Nama Lengkap yang diisi (bukan username).
+11. Invoice Fase C: skenario §6.4 butir 1 dan 3 terulang lulus di build akhir.
+12. Cetakan SO hasil Fase A terulang lulus: tanpa nominal, kolom cek kosong tersedia.
+
+## 9. Definisi Selesai Proyek
+
+- Fase A + A2 + B + C + D selesai dengan semua gerbang lulus.
+- Fase E: 12/12 skenario lulus.
+- Semua SQL manual yang ditulis agent sudah dijalankan pemilik dan tersimpan di `supabase/migrations-manual/`.
+
+## 10. Format Laporan Agent per Fase
+
+```
+FASE: <nama fase>
+STATUS: SELESAI / BERHENTI-DI-GERBANG
+FILE BERUBAH: <daftar path>
+FILE SQL DITULIS: <path atau ->
+TSC: 0 error / <jumlah> error
+ESLINT: 0 error / <jumlah> error
+BUILD: sukses / gagal
+SKENARIO UJI: <nomor: lulus/gagal + catatan>
+CATATAN: <bug/temuan di luar cakupan, bila ada>
+```

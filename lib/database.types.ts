@@ -195,6 +195,7 @@ export type Database = {
           delivery_date: string
           status: string | null
           created_at: string | null
+          created_by: string | null
         }
         Insert: {
           id?: string
@@ -204,6 +205,7 @@ export type Database = {
           delivery_date: string
           status?: string | null
           created_at?: string | null
+          created_by?: string | null
         }
         Update: {
           id?: string
@@ -213,6 +215,7 @@ export type Database = {
           delivery_date?: string
           status?: string | null
           created_at?: string | null
+          created_by?: string | null
         }
         Relationships: [
           {
@@ -431,6 +434,7 @@ export type Database = {
           role: string | null
           updated_at: string | null
           username: string | null
+          signature_path: string | null
         }
         Insert: {
           id: string
@@ -439,6 +443,7 @@ export type Database = {
           role?: string | null
           updated_at?: string | null
           username?: string | null
+          signature_path?: string | null
         }
         Update: {
           id?: string
@@ -447,6 +452,7 @@ export type Database = {
           role?: string | null
           updated_at?: string | null
           username?: string | null
+          signature_path?: string | null
         }
         Relationships: [
           {
@@ -467,6 +473,10 @@ export type Database = {
           unit_price: number
           discount: number | null
           total_price: number
+          part_code: string | null
+          part_name: string | null
+          unit: string | null
+          remark: string | null
         }
         Insert: {
           id?: string
@@ -476,6 +486,10 @@ export type Database = {
           unit_price?: number
           discount?: number | null
           total_price?: number
+          part_code?: string | null
+          part_name?: string | null
+          unit?: string | null
+          remark?: string | null
         }
         Update: {
           id?: string
@@ -485,6 +499,10 @@ export type Database = {
           unit_price?: number
           discount?: number | null
           total_price?: number
+          part_code?: string | null
+          part_name?: string | null
+          unit?: string | null
+          remark?: string | null
         }
         Relationships: [
           {
@@ -515,6 +533,9 @@ export type Database = {
           created_at: string | null
           notes: string | null
           mr_number: string | null
+          created_by: string | null
+          created_by_id: string | null
+          signature_path: string | null
         }
         Insert: {
           id?: string
@@ -527,6 +548,9 @@ export type Database = {
           created_at?: string | null
           notes?: string | null
           mr_number?: string | null
+          created_by?: string | null
+          created_by_id?: string | null
+          signature_path?: string | null
         }
         Update: {
           id?: string
@@ -539,6 +563,9 @@ export type Database = {
           created_at?: string | null
           notes?: string | null
           mr_number?: string | null
+          created_by?: string | null
+          created_by_id?: string | null
+          signature_path?: string | null
         }
         Relationships: [
           {
@@ -566,6 +593,10 @@ export type Database = {
           unit_price: number
           discount: number | null
           total_price: number
+          part_code: string | null
+          part_name: string | null
+          unit: string | null
+          remark: string | null
         }
         Insert: {
           id?: string
@@ -575,6 +606,10 @@ export type Database = {
           unit_price: number
           discount?: number | null
           total_price: number
+          part_code?: string | null
+          part_name?: string | null
+          unit?: string | null
+          remark?: string | null
         }
         Update: {
           id?: string
@@ -584,6 +619,10 @@ export type Database = {
           unit_price?: number
           discount?: number | null
           total_price?: number
+          part_code?: string | null
+          part_name?: string | null
+          unit?: string | null
+          remark?: string | null
         }
         Relationships: [
           {
@@ -772,6 +811,10 @@ export type Database = {
       }
       recompute_so_status: {
         Args: { p_so_id: string }
+        Returns: undefined
+      }
+      set_my_signature: {
+        Args: { p_path: string | null }
         Returns: undefined
       }
     }

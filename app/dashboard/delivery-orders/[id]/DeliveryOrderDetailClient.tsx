@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import type { Tables } from "@/lib/database.types";
 import DeliveryOrderPrintSheet from "./DeliveryOrderPrintSheet";
 
@@ -39,6 +38,10 @@ export type DeliveryOrderItemRow = {
   qty_delivered: number;
   so_item_id: string;
   sales_order_items: {
+    part_code: string | null;
+    part_name: string | null;
+    unit: string | null;
+    remark: string | null;
     products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
   } | null;
 };
@@ -153,7 +156,6 @@ export default function DeliveryOrderDetailClient({
         pages={pages}
         totalPages={totalPages}
         totalQty={totalQty}
-        isPartialDelivery={isPartialDelivery}
         invoiceNumber={invoiceNumber}
       />
     </div>

@@ -490,9 +490,9 @@ export default function InvoicePrintSheets({
                           <td style={ { ...tdItem, textAlign: "center" } }>
                             {startNo + index + 1}
                           </td>
-                          <td style={ { ...tdItem, verticalAlign: "center"}}className="whitespace-normal break-words">{product?.part_code || "-"}</td>
+                          <td style={ { ...tdItem, verticalAlign: "center"}}className="whitespace-normal break-words">{item.part_code || product?.part_code || "-"}</td>
                           <td style={ { ...tdItem, whiteSpace: "normal", wordBreak: "break-word",  } }>
-                            {product?.part_name || "-"}
+                            {item.part_name || product?.part_name || "-"}
                           </td>
                           <td style={ { ...tdItem, textAlign: "center",  } }>{qty}</td>
                           <td style={ { ...tdItem,  } }>
