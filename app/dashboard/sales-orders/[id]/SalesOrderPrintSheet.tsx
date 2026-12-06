@@ -287,26 +287,23 @@ export default function SalesOrderPrintSheet({
             }}
           >
             <colgroup>
-              <col style={{ width: 30 }} />
+              <col style={{ width: 32 }} />
               <col style={{ width: 105 }} />
               <col />
-              <col style={{ width: 38 }} />
-              <col style={{ width: 44 }} />
-              <col style={{ width: 100 }} />
               <col style={{ width: 42 }} />
-              <col style={{ width: 108 }} />
+              <col style={{ width: 46 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 148 }} />
             </colgroup>
             <thead>
               <tr>
                 <th style={{ ...thCol, textAlign: "center" }}>No</th>
                 <th style={thCol}>Part Number</th>
                 <th style={thCol}>Description</th>
-                <th style={{ ...thCol, textAlign: "center" }} colSpan={2}>
-                  Qty
-                </th>
-                <th style={{ ...thCol, textAlign: "right" }}>Unit Price</th>
-                <th style={{ ...thCol, textAlign: "center" }}>Disc</th>
-                <th style={{ ...thCol, textAlign: "right" }}>Total (IDR)</th>
+                <th style={{ ...thCol, textAlign: "center" }}>Qty</th>
+                <th style={{ ...thCol, textAlign: "center" }}>Unit</th>
+                <th style={{ ...thCol, textAlign: "center" }}>Qty Diterima</th>
+                <th style={{ ...thCol, textAlign: "left" }}>Cek / Keterangan</th>
               </tr>
             </thead>
             <tbody>
@@ -369,90 +366,18 @@ export default function SalesOrderPrintSheet({
                   <td
                     style={{
                       ...tdRow,
-                      textAlign: "right",
-                      whiteSpace: "nowrap",
+                      borderLeft: "1px solid #E6E5E3",
+                      textAlign: "center",
                     }}
-                  >
-                    {item.unit_price?.toLocaleString("id-ID")}
-                  </td>
-                  <td style={{ ...tdRow, textAlign: "center" }}>
-                    {item.discount ? (
-                      <span
-                        style={{
-                          background: "#E5F2FC",
-                          color: "#2783DE",
-                          fontWeight: 700,
-                          fontSize: 9.5,
-                          padding: "2px 7px",
-                          borderRadius: 4,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {item.discount}%
-                      </span>
-                    ) : (
-                      <span style={{ color: "#B5B3AF" }}>—</span>
-                    )}
-                  </td>
+                  />
                   <td
                     style={{
                       ...tdRow,
-                      textAlign: "right",
-                      whiteSpace: "nowrap",
-                      fontWeight: 700,
+                      borderLeft: "1px solid #E6E5E3",
                     }}
-                  >
-                    {item.total_price?.toLocaleString("id-ID")}
-                  </td>
+                  />
                 </tr>
               ))}
-              <tr style={{ pageBreakInside: "avoid" }}>
-                <td
-                  colSpan={6}
-                  style={{
-                    textAlign: "right",
-                    padding: "16px 14px 4px 6px",
-                    fontSize: 10,
-                    fontWeight: 800,
-                    letterSpacing: 1.5,
-                    color: "#7D7A75",
-                    verticalAlign: "middle",
-                  }}
-                >
-                  GRAND TOTAL
-                </td>
-                <td
-                  colSpan={2}
-                  style={{ padding: "10px 0 4px", verticalAlign: "middle" }}
-                >
-                  <div
-                    style={{
-                      background: "#2C2C2B",
-                      color: "#ffffff",
-                      borderRadius: 6,
-                      padding: "8px 14px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "baseline",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 9,
-                        fontWeight: 700,
-                        opacity: 0.7,
-                        marginRight: 10,
-                      }}
-                    >
-                      Rp
-                    </span>
-                    <span style={{ fontSize: 14, fontWeight: 900 }}>
-                      {salesOrder.grand_total?.toLocaleString("id-ID")}
-                    </span>
-                  </div>
-                </td>
-              </tr>
             </tbody>
           </table>
           {/* INTERNAL NOTES */}
