@@ -114,6 +114,8 @@ export default function AddProductClient({
       return;
     }
 
+    // tempId sengaja dibuang dari payload
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const payload = validForms.map(({ tempId, ...rest }) => rest);
 
     try {

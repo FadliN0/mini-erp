@@ -40,7 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-*.sql 
+*.sql
+!supabase/migrations-manual/*.sql
 
 # playwright
 e2e/.auth/

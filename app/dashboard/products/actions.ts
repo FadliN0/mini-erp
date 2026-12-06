@@ -57,7 +57,7 @@ export async function deleteProductAction(id: string): Promise<ActionResult> {
     if (error) throw error;
     revalidatePath('/dashboard/products');
     return { success: true };
-  } catch (error) {
+  } catch {
     return {
       success: false,
       error:

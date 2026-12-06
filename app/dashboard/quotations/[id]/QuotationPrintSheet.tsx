@@ -514,42 +514,46 @@ export default function QuotationPrintSheet({
                       pageBreakInside: "avoid",
                     }}
                   >
-                    <div style={{ position: "relative", minWidth: 150 }}>
+                    <div style={{ minWidth: 150 }}>
                       <p style={{ margin: 0, fontSize: 11 }}>Quote by,</p>
-                      {signatureUrl ? (
-                        <div
-                          style={{
-                            height: 55,
-                            display: "flex",
-                            alignItems: "center",
-                          }}
-                        >
+                      <div
+                        style={{
+                          position: "relative",
+                          height: 55,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "flex-start",
+                          minWidth: 80,
+                        }}
+                      >
+                        {signatureUrl && (
                           <img
                             src={signatureUrl}
                             alt="Tanda tangan"
                             style={{
                               height: 50,
+                              maxWidth: 140,
                               objectFit: "contain",
                               display: "block",
                             }}
                           />
-                          <img
-                            src="/stempel.png"
-                            alt="Stempel CV Harmonisindo Jaya Part"
-                            style={{
-                              width: 90,
-                              height: "auto",
-                              objectFit: "contain",
-                              position: "absolute",
-                              right: -15,
-                              top: 6,
-                              pointerEvents: "none",
-                            }}
-                          />
-                        </div>
-                      ) : (
-                        <div style={{ height: 55 }} />
-                      )}
+                        )}
+                        <img
+                          src="/stempel.png"
+                          alt="Stempel CV Harmonisindo Jaya Part"
+                          style={{
+                            width: 120,
+                            height: "auto",
+                            objectFit: "contain",
+                            position: "absolute",
+                            left: "50%",
+                            top: "50%",
+                            transform: "translate(-50%, -50%)",
+                            opacity: 0.85,
+                            pointerEvents: "none",
+                          }}
+                        />
+                      </div>
                       <p
                         style={{
                           margin: 0,

@@ -27,8 +27,7 @@ export default function TrackingPage() {
       if (error) throw error;
 
       if (data) {
-        console.log("Data berhasil ditarik:", data); 
-        setTrackingData(data); 
+        setTrackingData(data);
       }
     } catch (error) {
       console.error("Gagal menarik data tracking:", getErrorMessage(error));

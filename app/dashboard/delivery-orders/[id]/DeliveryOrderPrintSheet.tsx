@@ -28,7 +28,6 @@ type DeliveryOrderPrintSheetProps = {
   pages: DeliveryOrderItemRow[][];
   totalPages: number;
   totalQty: number;
-  isPartialDelivery: boolean;
   invoiceNumber: string | null;
 };
 
@@ -43,7 +42,6 @@ export default function DeliveryOrderPrintSheet({
   pages,
   totalPages,
   totalQty,
-  isPartialDelivery,
   invoiceNumber,
 }: DeliveryOrderPrintSheetProps) {
   return (
@@ -55,8 +53,6 @@ export default function DeliveryOrderPrintSheet({
           const startNo = pages
             .slice(0, pageIndex)
             .reduce((acc, p) => acc + p.length, 0);
-          const MIN_ROWS = 5;
-          const emptyRowsCount = Math.max(0, MIN_ROWS - pageItems.length);
 
           return (
             <div

@@ -97,10 +97,18 @@ export async function deleteSignature(): Promise<{
       throw new Error(rpcError.message);
     }
 
-    // Best-effort hapus file lama dari storage; kegagalan tidak menggagalkan aksi
+    // Best-effort hapus file lama dari storage HANYA jika tidak lagi dipakai snapshot Quotation
     if (oldPath && oldPath.startsWith(`${user.id}/`)) {
       try {
-        await supabase.storage.from('signatures').remove([oldPath]);
+        const { data: referenced, error: refError } = await supabase
+          .from('quotations')
+          .select('id')
+          .eq('signature_path', oldPath)
+          .limit(1);
+
+        if (!refError && (!referenced || referenced.length === 0)) {
+          await supabase.storage.from('signatures').remove([oldPath]);
+        }
       } catch {
         // Abaikan error hapus storage sesuai spesifikasi best-effort
       }

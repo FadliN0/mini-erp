@@ -221,9 +221,6 @@ export default function InvoiceDetailClient({
       );
     setIsSubmittingPayment(true);
     try {
-      if (paymentProofFile) {
-        console.log("File siap di-upload:", paymentProofFile.name);
-      }
       const res = await recordPaymentAction(id, {
         amountPaid: payAmount,
         paymentDate: payDate,

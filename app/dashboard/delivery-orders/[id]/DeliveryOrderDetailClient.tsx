@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import type { Tables } from "@/lib/database.types";
 import DeliveryOrderPrintSheet from "./DeliveryOrderPrintSheet";
 
@@ -157,7 +156,6 @@ export default function DeliveryOrderDetailClient({
         pages={pages}
         totalPages={totalPages}
         totalQty={totalQty}
-        isPartialDelivery={isPartialDelivery}
         invoiceNumber={invoiceNumber}
       />
     </div>
