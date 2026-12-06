@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
 import QuotationClient from './QuotationClient';
 
@@ -11,5 +12,9 @@ export default async function QuotationsPage() {
     .select(`*, customers ( company_name )`)
     .order('created_at', { ascending: false });
 
-  return <QuotationClient initialQuotations={quotations || []} />;
+  return (
+    <Suspense fallback={null}>
+      <QuotationClient initialQuotations={quotations || []} />
+    </Suspense>
+  );
 }

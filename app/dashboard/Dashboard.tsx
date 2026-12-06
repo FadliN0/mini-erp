@@ -56,13 +56,17 @@ export default function DashboardClient({ userName, kpi, recentTrx, chartData }:
           <svg className="absolute -bottom-4 -right-4 w-32 h-32 text-red-400/30" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" /></svg>
         </div>
 
-        <div className="bg-gradient-to-br from-emerald-500 to-teal-700 p-6 rounded-2xl shadow-lg shadow-emerald-900/20 text-white relative overflow-hidden">
+        <Link
+          href="/dashboard/sales-orders?kirim=belum"
+          className="block bg-gradient-to-br from-emerald-500 to-teal-700 hover:from-emerald-600 hover:to-teal-800 p-6 rounded-2xl shadow-lg shadow-emerald-900/20 text-white relative overflow-hidden transition-all"
+        >
           <div className="relative z-10">
-            <p className="text-emerald-100 text-sm font-bold uppercase tracking-wider mb-1">Pesanan Sedang Diproses</p>
+            <p className="text-emerald-100 text-sm font-bold uppercase tracking-wider mb-1">SO Belum Dikirim</p>
             <h2 className="text-3xl font-black">{kpi.pesananAktif} <span className="text-lg font-medium opacity-80">Dokumen SO</span></h2>
+            <p className="text-emerald-100/90 text-xs font-medium mt-1.5">Belum ada Surat Jalan (DO) &rarr;</p>
           </div>
           <svg className="absolute -bottom-4 -right-4 w-32 h-32 text-emerald-400/30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-        </div>
+        </Link>
       </div>
 
       {/* --- LANTAI 2 & 3: GRAFIK & TABEL --- */}

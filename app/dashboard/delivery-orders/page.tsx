@@ -1,4 +1,5 @@
 // app/dashboard/delivery-orders/page.tsx
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
 import DeliveryOrderListClient from './DeliveryOrderClient';
 
@@ -13,6 +14,7 @@ export default async function DeliveryOrderListPage() {
       *,
       sales_orders (
         so_number,
+        customer_id,
         customers ( company_name ),
         sales_order_items ( id, qty )
       ),
@@ -47,5 +49,9 @@ export default async function DeliveryOrderListPage() {
     return { ...doItem, calculatedStatus: (isPartial ? 'Partial' : 'Completed') as 'Partial' | 'Completed' };
   });
 
-  return <DeliveryOrderListClient initialOrders={initialOrders} />;
+  return (
+    <Suspense fallback={null}>
+      <DeliveryOrderListClient initialOrders={initialOrders} />
+    </Suspense>
+  );
 }

@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import type { Tables } from "@/lib/database.types";
 import { DeliveryStatusBadge } from "@/components/ui/status-badges";
+import { usePersistentFilters } from "@/lib/use-persistent-filters";
 
 type DeliveryOrderListRow = Tables<"delivery_orders"> & {
-  sales_orders: (Pick<Tables<"sales_orders">, "so_number"> & {
+  sales_orders: (Pick<Tables<"sales_orders">, "so_number" | "customer_id"> & {
     customers: Pick<Tables<"customers">, "company_name"> | null;
     sales_order_items: Pick<Tables<"sales_order_items">, "id" | "qty">[];
   }) | null;
@@ -16,26 +17,49 @@ type DeliveryOrderListRow = Tables<"delivery_orders"> & {
   calculatedStatus: "Partial" | "Completed";
 };
 
+const DO_FILTER_DEFAULTS = { q: "", customer: "" };
+
 export default function DeliveryOrderListClient({
   initialOrders,
 }: {
   initialOrders: DeliveryOrderListRow[];
 }) {
-  const [search, setSearch] = useState("");
+  const { filters, setFilter, resetFilters, hasActiveFilters } =
+    usePersistentFilters("filters:delivery-orders", DO_FILTER_DEFAULTS);
   const deliveryOrders = initialOrders;
 
-  const filteredOrders = deliveryOrders.filter(
-    (doItem) =>
-      doItem.do_number?.toLowerCase().includes(search.toLowerCase()) ||
+  const customerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const doItem of deliveryOrders) {
+      const cid = doItem.sales_orders?.customer_id;
+      const cname = doItem.sales_orders?.customers?.company_name;
+      if (cid && cname) {
+        map.set(cid, cname);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [deliveryOrders]);
+
+  const searchLower = filters.q.trim().toLowerCase();
+  const filteredOrders = deliveryOrders.filter((doItem) => {
+    const matchSearch =
+      !searchLower ||
+      doItem.do_number?.toLowerCase().includes(searchLower) ||
       (doItem.sales_orders?.so_number &&
-        doItem.sales_orders.so_number
-          .toLowerCase()
-          .includes(search.toLowerCase())) ||
+        doItem.sales_orders.so_number.toLowerCase().includes(searchLower)) ||
       (doItem.sales_orders?.customers?.company_name &&
         doItem.sales_orders.customers.company_name
           .toLowerCase()
-          .includes(search.toLowerCase())),
-  );
+          .includes(searchLower));
+
+    if (!matchSearch) return false;
+    if (filters.customer && doItem.sales_orders?.customer_id !== filters.customer) {
+      return false;
+    }
+    return true;
+  });
 
 
   return (
@@ -51,14 +75,14 @@ export default function DeliveryOrderListClient({
         </div>
       </div>
 
-      <div className="card-modern p-5">
-        <div className="relative max-w-2xl">
+      <div className="card-modern p-4 flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
           <input
             type="text"
             placeholder="Cari berdasarkan No. DO, No. SO, atau Nama Klien..."
             className="input-modern pl-11 text-sm font-bold text-teal-900 focus:border-teal-500 focus:ring-teal-500/20 w-full"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={filters.q}
+            onChange={(e) => setFilter("q", e.target.value)}
           />
           <svg
             className="w-5 h-5 absolute left-4 top-3 text-slate-400"
@@ -74,6 +98,29 @@ export default function DeliveryOrderListClient({
             />
           </svg>
         </div>
+        <div className="md:w-72 shrink-0">
+          <select
+            aria-label="Filter Nama Perusahaan"
+            value={filters.customer}
+            onChange={(e) => setFilter("customer", e.target.value)}
+            className="input-modern w-full font-semibold text-slate-700 bg-slate-50 focus:border-teal-500 focus:ring-teal-500/20"
+          >
+            <option value="">Semua Perusahaan</option>
+            {customerOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={resetFilters}
+          disabled={!hasActiveFilters}
+          className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+        >
+          Reset Filter
+        </button>
       </div>
 
       {filteredOrders.length === 0 ? (

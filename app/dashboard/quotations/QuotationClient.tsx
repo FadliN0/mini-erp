@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { deleteQuotationAction } from './actions';
@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Alert';
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
 import { QuotationStatusBadge } from "@/components/ui/status-badges";
+import { usePersistentFilters } from '@/lib/use-persistent-filters';
 
 type QuotationListRow = Tables<"quotations"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
@@ -15,14 +16,31 @@ type QuotationListRow = Tables<"quotations"> & {
 
 type QuotationClientProps = { initialQuotations: QuotationListRow[] };
 
+const QO_FILTER_DEFAULTS = { q: '', customer: '' };
+
 export default function QuotationClient({
   initialQuotations,
 }: QuotationClientProps) {
   const router = useRouter();
   const quotations = initialQuotations;
   const loading = false;
-  const [search, setSearch] = useState('');
+  const { filters, setFilter, resetFilters, hasActiveFilters } = usePersistentFilters(
+    'filters:quotations',
+    QO_FILTER_DEFAULTS,
+  );
   const toast = useToast();
+
+  const customerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of quotations) {
+      if (q.customer_id && q.customers?.company_name) {
+        map.set(q.customer_id, q.customers.company_name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  }, [quotations]);
 
   const handleDelete = async (id: string, qNumber: string) => {
     const isConfirm = window.confirm(
@@ -39,12 +57,18 @@ export default function QuotationClient({
     router.refresh();
   };
 
-  const filteredQuotations = quotations.filter(
-    (q) =>
-      q.quotation_number?.toLowerCase().includes(search.toLowerCase()) ||
+  const searchLower = filters.q.trim().toLowerCase();
+  const filteredQuotations = quotations.filter((q) => {
+    const matchSearch =
+      !searchLower ||
+      q.quotation_number?.toLowerCase().includes(searchLower) ||
       (q.customers?.company_name &&
-        q.customers.company_name.toLowerCase().includes(search.toLowerCase())),
-  );
+        q.customers.company_name.toLowerCase().includes(searchLower));
+
+    if (!matchSearch) return false;
+    if (filters.customer && q.customer_id !== filters.customer) return false;
+    return true;
+  });
 
 
   return (
@@ -80,15 +104,15 @@ export default function QuotationClient({
         </Link>
       </div>
 
-      {/* PENCARIAN */}
-      <div className="card-modern p-4">
-        <div className="relative">
+      {/* PENCARIAN & FILTER */}
+      <div className="card-modern p-4 flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
           <input
             type="text"
             placeholder="Cari Nomor Dokumen atau Nama Pelanggan..."
-            className="input-modern pl-10"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            className="input-modern pl-10 w-full"
+            value={filters.q}
+            onChange={(e) => setFilter('q', e.target.value)}
           />
           <svg
             className="w-5 h-5 absolute left-3 top-3.5 text-slate-400"
@@ -104,6 +128,29 @@ export default function QuotationClient({
             />
           </svg>
         </div>
+        <div className="md:w-72 shrink-0">
+          <select
+            aria-label="Filter Nama Perusahaan"
+            value={filters.customer}
+            onChange={(e) => setFilter('customer', e.target.value)}
+            className="input-modern w-full font-semibold text-slate-700 bg-slate-50"
+          >
+            <option value="">Semua Perusahaan</option>
+            {customerOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={resetFilters}
+          disabled={!hasActiveFilters}
+          className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+        >
+          Reset Filter
+        </button>
       </div>
 
       {loading ? (
