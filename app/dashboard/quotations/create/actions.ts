@@ -16,6 +16,7 @@ type CreateQuotationPayload = {
   mrNumber: string | null;
   grandTotal: number;
   notes: string | null;
+  franco: string | null;
   items: QuotationItemPayload[];
 };
 
@@ -40,7 +41,7 @@ export async function createQuotationAction(
   const supabase = await createClient();
   try {
     await requireAdmin();
-    const { error } = await supabase.rpc('create_quotation_transaction', {
+    const { data, error } = await supabase.rpc('create_quotation_transaction', {
       p_quotation_number: payload.quotationNumber,
       p_customer_id: payload.customerId,
       p_address_id: payload.addressId,
@@ -51,6 +52,45 @@ export async function createQuotationAction(
       p_items: payload.items,
     });
     if (error) throw error;
+
+    const cleanFranco = payload.franco?.trim() || null;
+    if (cleanFranco !== null) {
+      const rpcObj =
+        data && typeof data === 'object' && !Array.isArray(data)
+          ? (data as Record<string, unknown>)
+          : null;
+      const returnedId =
+        typeof rpcObj?.quotation_id === 'string'
+          ? rpcObj.quotation_id
+          : typeof rpcObj?.id === 'string'
+            ? rpcObj.id
+            : typeof data === 'string'
+              ? data
+              : null;
+
+      if (returnedId) {
+        const { error: francoErr } = await supabase
+          .from('quotations')
+          .update({ franco: cleanFranco })
+          .eq('id', returnedId);
+        if (francoErr) throw francoErr;
+      } else {
+        const { data: createdRow, error: findErr } = await supabase
+          .from('quotations')
+          .select('id')
+          .eq('quotation_number', payload.quotationNumber)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .single();
+        if (findErr) throw findErr;
+        const { error: francoErr } = await supabase
+          .from('quotations')
+          .update({ franco: cleanFranco })
+          .eq('id', createdRow.id);
+        if (francoErr) throw francoErr;
+      }
+    }
+
     revalidatePath('/dashboard/quotations');
     return { success: true };
   } catch (error) {

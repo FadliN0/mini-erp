@@ -3,17 +3,33 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useToast } from "@/components/ui/Alert";
+import Modal from "@/components/ui/Modal";
 import {
   updateSalesOrderStatusAction,
   createInvoiceFromSoAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
+import { fmtDateGB } from "@/lib/format";
+import {
+  DUE_TERM_UNITS,
+  FRANCO_SUGGESTIONS,
+  PAYMENT_CATEGORIES,
+  computeInvoiceDueDateISO,
+  todayJakartaISO,
+  type DueTermUnit,
+  type PaymentCategory,
+} from "@/lib/invoice-terms";
 import type { Tables } from "@/lib/database.types";
 import SalesOrderPrintSheet from "./SalesOrderPrintSheet";
 
 export type SalesOrderItemWithProduct = Tables<"sales_order_items"> & {
   products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
 };
+
+type BillingAddressOption = Pick<
+  Tables<"customer_addresses">,
+  "id" | "address_type" | "complete_address" | "pic_name" | "pic_phone"
+>;
 
 export default function SalesOrderDetailClient({
   salesOrder: initialSalesOrder,
@@ -22,6 +38,8 @@ export default function SalesOrderDetailClient({
   items,
   hasDO,
   hasInvoice,
+  initialFranco = "",
+  customerAddresses = [],
 }: {
   salesOrder: Tables<"sales_orders">;
   customer: Tables<"customers"> | null;
@@ -29,6 +47,8 @@ export default function SalesOrderDetailClient({
   items: SalesOrderItemWithProduct[];
   hasDO: boolean;
   hasInvoice: boolean;
+  initialFranco?: string;
+  customerAddresses?: BillingAddressOption[];
 }) {
   const router = useRouter();
   const [salesOrder, setSalesOrder] = useState<Tables<"sales_orders">>(initialSalesOrder);
@@ -61,24 +81,97 @@ export default function SalesOrderDetailClient({
       }
     });
   };
+  const addressOptions: BillingAddressOption[] =
+    customerAddresses.length > 0
+      ? customerAddresses
+      : address
+        ? [
+            {
+              id: address.id,
+              address_type: address.address_type,
+              complete_address: address.complete_address,
+              pic_name: address.pic_name,
+              pic_phone: address.pic_phone,
+            },
+          ]
+        : [];
+
+  const defaultBillingAddressId =
+    addressOptions.find((a) => a.id === salesOrder.address_id)?.id ||
+    addressOptions[0]?.id ||
+    salesOrder.address_id;
+
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [invDeliveryTerm, setInvDeliveryTerm] = useState(initialFranco);
+  const [invPaymentCategory, setInvPaymentCategory] = useState<PaymentCategory>(
+    "Bayar Setelah Pengiriman",
+  );
+  const [invDueTermValue, setInvDueTermValue] = useState<string>("30");
+  const [invDueTermUnit, setInvDueTermUnit] = useState<DueTermUnit>("Hari");
+  const [invAddressId, setInvAddressId] = useState(defaultBillingAddressId);
+  const [invDiscountAmount, setInvDiscountAmount] = useState<number>(0);
+
+  const soItemsSubTotal = items.reduce(
+    (sum, it) => sum + Number(it.total_price || 0),
+    0,
+  );
+
+  const parsedDueTermValue =
+    invDueTermValue.trim() !== "" && Number(invDueTermValue) >= 0
+      ? Math.floor(Number(invDueTermValue))
+      : 0;
+  const previewDueDateISO = computeInvoiceDueDateISO(
+    todayJakartaISO(),
+    parsedDueTermValue,
+    invDueTermUnit,
+  );
+
   const handleCreateDO = () => {
     router.push(`/dashboard/delivery-orders/create?so_id=${salesOrder.id}`);
   };
-  const handleCreateInvoice = () => {
-    const confirm = window.confirm(
-      "Buat Invoice Penagihan resmi untuk pesanan ini?",
-    );
-    if (!confirm) return;
+
+  const handleOpenInvoiceModal = () => {
+    setInvDeliveryTerm(initialFranco);
+    setInvPaymentCategory("Bayar Setelah Pengiriman");
+    setInvDueTermValue("30");
+    setInvDueTermUnit("Hari");
+    setInvAddressId(defaultBillingAddressId);
+    setInvDiscountAmount(0);
+    setIsInvoiceModalOpen(true);
+  };
+
+  const handleCreateInvoiceSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (invDueTermValue.trim() === "" || Number(invDueTermValue) < 0) {
+      toast.warning("Term jatuh tempo wajib diisi angka 0 atau lebih.");
+      return;
+    }
+    if (!invAddressId) {
+      toast.warning("Alamat billing wajib dipilih.");
+      return;
+    }
+
     startInvoiceTransition(async () => {
       try {
-        const { invoice_number } = await createInvoiceFromSoAction(
+        const { invoice_id, invoice_number } = await createInvoiceFromSoAction(
           salesOrder.id,
+          {
+            deliveryTerm: invDeliveryTerm.trim() || null,
+            paymentCategory: invPaymentCategory,
+            dueTermValue: parsedDueTermValue,
+            dueTermUnit: invDueTermUnit,
+            addressId: invAddressId,
+            discountAmount: invDiscountAmount,
+          },
         );
+        setIsInvoiceModalOpen(false);
         toast.success(
           `Luar biasa! Invoice ${invoice_number} berhasil digenerate oleh sistem.`,
           "Success",
         );
-        router.push("/dashboard/invoices");
+        router.push(
+          invoice_id ? `/dashboard/invoices/${invoice_id}` : "/dashboard/invoices",
+        );
       } catch (error) {
         toast.error(`Gagal membuat Invoice: ${getErrorMessage(error)}`, "Error");
       }
@@ -172,7 +265,7 @@ export default function SalesOrderDetailClient({
                 )}
                 {!hasInvoice && salesOrder.status !== "Cancelled" ? (
                   <button
-                    onClick={handleCreateInvoice}
+                    onClick={handleOpenInvoiceModal}
                     disabled={isCreatingInvoice}
                     title="Buat Invoice"
                     aria-label="Buat Invoice"
@@ -230,6 +323,212 @@ export default function SalesOrderDetailClient({
         address={address}
         items={items}
       />
+
+      {/* MODAL BUAT INVOICE PENAGIHAN (FASE C) */}
+      <div className="print:hidden">
+        <Modal
+          isOpen={isInvoiceModalOpen}
+          onClose={() => {
+            if (!isCreatingInvoice) setIsInvoiceModalOpen(false);
+          }}
+          title="Terbitkan Invoice Penagihan"
+        >
+          <form onSubmit={handleCreateInvoiceSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="inv-delivery-term"
+                className="label-modern"
+              >
+                Delivery Term (Franco)
+              </label>
+              <input
+                id="inv-delivery-term"
+                name="deliveryTerm"
+                type="text"
+                list="so-inv-franco-options"
+                value={invDeliveryTerm}
+                onChange={(e) => setInvDeliveryTerm(e.target.value)}
+                placeholder="Pilih atau ketik Franco (mis. Franco Site)"
+                className="input-modern mt-1"
+              />
+              <datalist id="so-inv-franco-options">
+                {FRANCO_SUGGESTIONS.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label
+                htmlFor="inv-payment-category"
+                className="label-modern"
+              >
+                Kategori Pembayaran
+              </label>
+              <select
+                id="inv-payment-category"
+                name="paymentCategory"
+                required
+                value={invPaymentCategory}
+                onChange={(e) =>
+                  setInvPaymentCategory(e.target.value as PaymentCategory)
+                }
+                className="input-modern font-bold mt-1"
+              >
+                {PAYMENT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="inv-due-term-value"
+                className="label-modern"
+              >
+                Term Jatuh Tempo
+              </label>
+              <div className="grid grid-cols-2 gap-3 mt-1">
+                <input
+                  id="inv-due-term-value"
+                  name="dueTermValue"
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={invDueTermValue}
+                  onChange={(e) => setInvDueTermValue(e.target.value)}
+                  placeholder="Contoh: 2"
+                  className="input-modern font-bold"
+                />
+                <select
+                  id="inv-due-term-unit"
+                  name="dueTermUnit"
+                  aria-label="Satuan term jatuh tempo"
+                  value={invDueTermUnit}
+                  onChange={(e) =>
+                    setInvDueTermUnit(e.target.value as DueTermUnit)
+                  }
+                  className="input-modern font-bold"
+                >
+                  {DUE_TERM_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between"
+            >
+              <div>
+                <span className="block text-[10px] font-black text-blue-600 uppercase tracking-wider">
+                  Pratinjau Tanggal Jatuh Tempo
+                </span>
+                <span className="text-xs text-blue-700">
+                  Terbit hari ini + {parsedDueTermValue} {invDueTermUnit}
+                </span>
+              </div>
+              <span className="text-base font-black text-blue-900">
+                {fmtDateGB(previewDueDateISO)}
+              </span>
+            </div>
+
+            <div>
+              <label
+                htmlFor="inv-billing-address"
+                className="label-modern"
+              >
+                Alamat Billing
+              </label>
+              <select
+                id="inv-billing-address"
+                name="addressId"
+                required
+                value={invAddressId}
+                onChange={(e) => setInvAddressId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                {addressOptions.map((addr) => (
+                  <option key={addr.id} value={addr.id}>
+                    {addr.address_type} - {addr.pic_name}
+                    {addr.pic_phone ? ` (${addr.pic_phone})` : ""}
+                  </option>
+                ))}
+              </select>
+              {invAddressId && (
+                <div className="mt-2 p-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-600">
+                  <span className="font-bold text-slate-700">Alamat Lengkap:</span>{" "}
+                  {addressOptions.find((a) => a.id === invAddressId)
+                    ?.complete_address || "-"}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="inv-initial-discount"
+                className="label-modern"
+              >
+                Diskon Awal (Rp)
+              </label>
+              <div className="relative mt-1">
+                <span className="absolute left-4 top-3 font-bold text-slate-400 text-sm">
+                  Rp
+                </span>
+                <input
+                  id="inv-initial-discount"
+                  name="discountAmount"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={
+                    invDiscountAmount
+                      ? invDiscountAmount.toLocaleString("id-ID")
+                      : ""
+                  }
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    let num = digits ? parseInt(digits, 10) : 0;
+                    if (soItemsSubTotal > 0 && num > soItemsSubTotal) {
+                      num = soItemsSubTotal;
+                    }
+                    setInvDiscountAmount(num);
+                  }}
+                  className="input-modern pl-11 font-bold text-slate-800"
+                />
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Kosongkan atau isi 0 bila tanpa diskon awal. Diskon dan alamat tetap dapat dikoreksi di halaman detail invoice setelah terbit.
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isCreatingInvoice}
+                onClick={() => setIsInvoiceModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isCreatingInvoice}
+                className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:bg-blue-300 transition-colors"
+              >
+                {isCreatingInvoice ? "Menerbitkan..." : "Terbitkan Invoice"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      </div>
     </div>
   );
 }

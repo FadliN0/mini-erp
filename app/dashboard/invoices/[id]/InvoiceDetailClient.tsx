@@ -11,10 +11,20 @@ import {
   recordPaymentAction,
   cancelInvoiceAction,
   updateInvoiceAddressAction,
+  updateInvoiceTermsAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
 import { fmtDateGB } from "@/lib/format";
+import {
+  DUE_TERM_UNITS,
+  FRANCO_SUGGESTIONS,
+  PAYMENT_CATEGORIES,
+  computeInvoiceDueDateISO,
+  todayJakartaISO,
+  type DueTermUnit,
+  type PaymentCategory,
+} from "@/lib/invoice-terms";
 import InvoicePrintSheets from "./InvoicePrintSheets";
 
 export type InvoiceDetailItem = {
@@ -93,8 +103,7 @@ export default function InvoiceDetailClient({
   const router = useRouter();
   const id = invoice.id;
 
-  // ... state lainnya seperti printMode, isPaymentModalOpen, dll
-  const [francoTerm, setFrancoTerm] = useState("Franco Jakarta"); // Default kita ubah ke permintaan cust saat ini
+  const francoTerm = invoice.delivery_term || "-";
 
    const [userRole, setUserRole] = useState<string | null>(null);
   useEffect(() => {
@@ -265,6 +274,84 @@ export default function InvoiceDetailClient({
   const [selectedAddressId, setSelectedAddressId] = useState(invoice?.address_id || "");
   const [isUpdatingAddress, setIsUpdatingAddress] = useState(false);
 
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
+  const [isUpdatingTerms, setIsUpdatingTerms] = useState(false);
+  const [editDeliveryTerm, setEditDeliveryTerm] = useState(invoice?.delivery_term || "");
+  const [editPaymentCategory, setEditPaymentCategory] = useState<PaymentCategory>(
+    PAYMENT_CATEGORIES.includes(invoice?.payment_category as PaymentCategory)
+      ? (invoice.payment_category as PaymentCategory)
+      : "Bayar Setelah Pengiriman",
+  );
+  const [editDueTermValue, setEditDueTermValue] = useState<string>(
+    invoice?.due_term_value !== null && invoice?.due_term_value !== undefined
+      ? String(invoice.due_term_value)
+      : "30",
+  );
+  const [editDueTermUnit, setEditDueTermUnit] = useState<DueTermUnit>(
+    DUE_TERM_UNITS.includes(invoice?.due_term_unit as DueTermUnit)
+      ? (invoice.due_term_unit as DueTermUnit)
+      : "Hari",
+  );
+
+  const handleOpenTermsModal = () => {
+    setEditDeliveryTerm(invoice?.delivery_term || "");
+    setEditPaymentCategory(
+      PAYMENT_CATEGORIES.includes(invoice?.payment_category as PaymentCategory)
+        ? (invoice.payment_category as PaymentCategory)
+        : "Bayar Setelah Pengiriman",
+    );
+    setEditDueTermValue(
+      invoice?.due_term_value !== null && invoice?.due_term_value !== undefined
+        ? String(invoice.due_term_value)
+        : "30",
+    );
+    setEditDueTermUnit(
+      DUE_TERM_UNITS.includes(invoice?.due_term_unit as DueTermUnit)
+        ? (invoice.due_term_unit as DueTermUnit)
+        : "Hari",
+    );
+    setIsTermsModalOpen(true);
+  };
+
+  const parsedEditDueTermValue =
+    editDueTermValue.trim() !== "" && Number(editDueTermValue) >= 0
+      ? Math.floor(Number(editDueTermValue))
+      : 0;
+  const invoiceIssueDateISO = invoice?.created_at
+    ? todayJakartaISO(new Date(invoice.created_at))
+    : todayJakartaISO();
+  const previewEditDueDateISO = computeInvoiceDueDateISO(
+    invoiceIssueDateISO,
+    parsedEditDueTermValue,
+    editDueTermUnit,
+  );
+
+  const handleUpdateTerms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditDiscount || !isEditable) return;
+    if (editDueTermValue.trim() === "" || Number(editDueTermValue) < 0) {
+      toast.warning("Term jatuh tempo wajib diisi angka 0 atau lebih.");
+      return;
+    }
+    setIsUpdatingTerms(true);
+    try {
+      const res = await updateInvoiceTermsAction(invoice.id, {
+        deliveryTerm: editDeliveryTerm.trim() || null,
+        paymentCategory: editPaymentCategory,
+        dueTermValue: parsedEditDueTermValue,
+        dueTermUnit: editDueTermUnit,
+      });
+      if (!res.success) throw new Error(res.error);
+      setIsTermsModalOpen(false);
+      toast.success("Detail term & franco invoice berhasil diperbarui!", "Success");
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal memperbarui term: ${getErrorMessage(error)}`, "Error");
+    } finally {
+      setIsUpdatingTerms(false);
+    }
+  };
+
   const handleUpdateAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsUpdatingAddress(true);
@@ -365,20 +452,6 @@ export default function InvoiceDetailClient({
               <option value="both">📑 Cetak Semua</option>
             </select>
 
-             {/* SAKLAR FRANCO (Khusus Admin untuk ganti teks sebelum cetak) */}
-            {userRole === "admin" && (
-              <select
-                value={francoTerm}
-                onChange={(e) => setFrancoTerm(e.target.value)}
-                title="Ubah teks Franco di Invoice"
-                className="h-10 sm:h-[42px] bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold rounded-xl px-2 outline-none focus:border-amber-500 cursor-pointer shadow-sm shrink-0"
-              >
-                <option value="Franco Site">Franco Site</option>
-                <option value="Franco Jakarta">Franco Jakarta</option>
-                <option value="Franco GTS">Franco GTS</option>
-              </select>
-            )}
-
             {canPrint && (
               <button
                 onClick={handlePrint}
@@ -409,6 +482,18 @@ export default function InvoiceDetailClient({
                     <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
                       {canEditDiscount && isEditable && (
                         <>
+                          <button
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              handleOpenTermsModal();
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                          >
+                            <svg className="w-4 h-4 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            Ubah Term & Franco
+                          </button>
                           <button
                             onClick={() => {
                               setIsActionMenuOpen(false);
@@ -481,6 +566,7 @@ export default function InvoiceDetailClient({
             isEditable={isEditable}
             francoTerm={francoTerm}
             onEditAddress={() => setIsAddressModalOpen(true)}
+            onEditTerms={canEditDiscount && isEditable ? handleOpenTermsModal : undefined}
             onInvoiceNoteChange={setInvoiceNote}
             onItemNotesChange={setItemNotes}
           />
@@ -543,11 +629,11 @@ export default function InvoiceDetailClient({
         </div>
       )}
 
-      {/* ── MODAL PEMBAYARAN (tak berubah) ── */}
+      {/* ── MODAL PEMBAYARAN ── */}
       {isPaymentModalOpen && canRecordPayment && !isCancelled && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-4 print:hidden items-end sm:items-center sm:p-6 overflow-y-auto">
-          <form onSubmit={handlePaymentSubmit} className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] my-auto animate-in slide-in-from-bottom-10 sm:scale-in-center duration-300">
-            <div className="shrink-0 bg-emerald-600 p-5 text-white flex justify-between items-center rounded-t-2xl sm:rounded-t-2xl">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
+          <form onSubmit={handlePaymentSubmit} className="bg-white rounded-t-3xl sm:rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto animate-in slide-in-from-bottom-10 duration-300">
+            <div className="shrink-0 bg-emerald-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-2xl">
               <div>
                 <h2 className="text-xl font-black">Catat Uang Masuk</h2>
                 <p className="text-emerald-100 text-xs font-mono mt-0.5">{invoice?.invoice_number}</p>
@@ -601,7 +687,7 @@ export default function InvoiceDetailClient({
                 </div>
               </div>
             </div>
-            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-2xl sm:rounded-b-2xl">
+            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-none sm:rounded-b-2xl">
               <button type="button" onClick={() => setIsPaymentModalOpen(false)} className="btn-secondary">Batal</button>
               <button type="submit" disabled={isSubmittingPayment} className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:bg-emerald-300 transition-colors">
                 {isSubmittingPayment ? "Memproses..." : "Simpan Uang Masuk"}
@@ -610,6 +696,135 @@ export default function InvoiceDetailClient({
           </form>
         </div>
       )}
+
+      {/* ── MODAL UBAH TERM & FRANCO INVOICE ── */}
+      <div className="print:hidden">
+        <Modal
+          isOpen={isTermsModalOpen}
+          onClose={() => {
+            if (!isUpdatingTerms) setIsTermsModalOpen(false);
+          }}
+          title="Ubah Term & Franco Invoice"
+        >
+          <form onSubmit={handleUpdateTerms} className="space-y-4">
+            <div>
+              <label htmlFor="edit-inv-delivery-term" className="label-modern">
+                Delivery Term (Franco)
+              </label>
+              <input
+                id="edit-inv-delivery-term"
+                name="deliveryTerm"
+                type="text"
+                list="edit-inv-franco-options"
+                value={editDeliveryTerm}
+                onChange={(e) => setEditDeliveryTerm(e.target.value)}
+                placeholder="Pilih atau ketik Franco (mis. Franco Site)"
+                className="input-modern mt-1"
+              />
+              <datalist id="edit-inv-franco-options">
+                {FRANCO_SUGGESTIONS.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label htmlFor="edit-inv-payment-category" className="label-modern">
+                Kategori Pembayaran (Payment Terms)
+              </label>
+              <select
+                id="edit-inv-payment-category"
+                name="paymentCategory"
+                required
+                value={editPaymentCategory}
+                onChange={(e) =>
+                  setEditPaymentCategory(e.target.value as PaymentCategory)
+                }
+                className="input-modern font-bold mt-1"
+              >
+                {PAYMENT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="edit-inv-due-term-value" className="label-modern">
+                Durasi Jatuh Tempo (dari Tanggal Terbit)
+              </label>
+              <div className="grid grid-cols-2 gap-3 mt-1">
+                <input
+                  id="edit-inv-due-term-value"
+                  name="dueTermValue"
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={editDueTermValue}
+                  onChange={(e) => setEditDueTermValue(e.target.value)}
+                  placeholder="Contoh: 2"
+                  className="input-modern font-bold"
+                />
+                <select
+                  id="edit-inv-due-term-unit"
+                  name="dueTermUnit"
+                  aria-label="Satuan durasi jatuh tempo"
+                  value={editDueTermUnit}
+                  onChange={(e) =>
+                    setEditDueTermUnit(e.target.value as DueTermUnit)
+                  }
+                  className="input-modern font-bold"
+                >
+                  {DUE_TERM_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 flex items-center justify-between"
+            >
+              <div>
+                <span className="block text-[10px] font-black text-purple-600 uppercase tracking-wider">
+                  Pratinjau Tanggal Jatuh Tempo
+                </span>
+                <span className="text-xs text-purple-700">
+                  Terbit {fmtDateGB(invoiceIssueDateISO)} + {parsedEditDueTermValue}{" "}
+                  {editDueTermUnit}
+                </span>
+              </div>
+              <span className="text-base font-black text-purple-900">
+                {fmtDateGB(previewEditDueDateISO)}
+              </span>
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isUpdatingTerms}
+                onClick={() => setIsTermsModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isUpdatingTerms}
+                className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:bg-purple-300 transition-colors"
+              >
+                {isUpdatingTerms ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      </div>
 
       {/* ── MODAL UBAH ALAMAT (Memakai Reusable Component) ── */}
       <Modal 
@@ -736,11 +951,11 @@ export default function InvoiceDetailClient({
         </div>
       </Modal>
 
-      {/* ── MODAL PEMBATALAN (tak berubah) ── */}
+      {/* ── MODAL PEMBATALAN ── */}
       {isCancelModalOpen && canCancelInvoice && !isCancelled && (
-        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[100] flex justify-center p-4 print:hidden items-center overflow-y-auto">
-          <form onSubmit={handleCancelSubmit} className="bg-white rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] my-auto animate-in zoom-in-95 duration-300">
-            <div className="shrink-0 bg-rose-600 p-5 text-white flex justify-between items-center rounded-t-2xl">
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
+          <form onSubmit={handleCancelSubmit} className="bg-white rounded-t-3xl sm:rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto animate-in slide-in-from-bottom-10 duration-300">
+            <div className="shrink-0 bg-rose-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-2xl">
               <div>
                 <h2 className="text-xl font-black flex items-center gap-2">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -763,7 +978,7 @@ export default function InvoiceDetailClient({
                 <textarea required rows={4} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Berikan alasan detail (contoh: Salah input harga, retur barang, dll)" className="input-modern mt-1 resize-none" />
               </div>
             </div>
-            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-2xl">
+            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-none sm:rounded-b-2xl">
               <button type="button" onClick={() => setIsCancelModalOpen(false)} className="btn-secondary">Kembali</button>
               <button type="submit" disabled={isSubmittingCancel} className="flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:bg-rose-300 transition-colors">
                 {isSubmittingCancel ? "Memproses..." : "Ya, Batalkan Invoice"}

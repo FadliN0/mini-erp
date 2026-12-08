@@ -298,6 +298,10 @@ export type Database = {
           discount_amount: number | null
           cancel_reason: string | null
           canceled_at: string | null
+          delivery_term: string | null
+          payment_category: string | null
+          due_term_value: number | null
+          due_term_unit: string | null
         }
         Insert: {
           id?: string
@@ -314,6 +318,10 @@ export type Database = {
           discount_amount?: number | null
           cancel_reason?: string | null
           canceled_at?: string | null
+          delivery_term?: string | null
+          payment_category?: string | null
+          due_term_value?: number | null
+          due_term_unit?: string | null
         }
         Update: {
           id?: string
@@ -330,6 +338,10 @@ export type Database = {
           discount_amount?: number | null
           cancel_reason?: string | null
           canceled_at?: string | null
+          delivery_term?: string | null
+          payment_category?: string | null
+          due_term_value?: number | null
+          due_term_unit?: string | null
         }
         Relationships: [
           {
@@ -536,6 +548,7 @@ export type Database = {
           created_by: string | null
           created_by_id: string | null
           signature_path: string | null
+          franco: string | null
         }
         Insert: {
           id?: string
@@ -551,6 +564,7 @@ export type Database = {
           created_by?: string | null
           created_by_id?: string | null
           signature_path?: string | null
+          franco?: string | null
         }
         Update: {
           id?: string
@@ -566,6 +580,7 @@ export type Database = {
           created_by?: string | null
           created_by_id?: string | null
           signature_path?: string | null
+          franco?: string | null
         }
         Relationships: [
           {

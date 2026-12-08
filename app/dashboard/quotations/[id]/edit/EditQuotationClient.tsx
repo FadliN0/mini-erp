@@ -10,6 +10,7 @@ import { updateQuotationAction } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
 import type { QuotationFormItem, QuotationInitialItem } from "@/lib/quotation-items";
+import { FRANCO_SUGGESTIONS } from "@/lib/invoice-terms";
 import QuotationItemRows from "../../QuotationItemRows";
 
 type EditQuotationClientProps = {
@@ -23,6 +24,7 @@ type EditQuotationClientProps = {
   initialAddressId: string;
   initialMrNumber: string;
   initialNotes: string;
+  initialFranco: string;
   initialItems: QuotationInitialItem[];
   initialGrandTotal: number;
 };
@@ -38,6 +40,7 @@ export default function EditQuotationClient({
   initialAddressId,
   initialMrNumber,
   initialNotes,
+  initialFranco,
   initialItems,
   initialGrandTotal,
 }: EditQuotationClientProps) {
@@ -57,6 +60,7 @@ export default function EditQuotationClient({
     useState(initialCustomerId);
   const [selectedAddressId, setSelectedAddressId] = useState(initialAddressId);
   const [mrNumber, setMrNumber] = useState(initialMrNumber);
+  const [franco, setFranco] = useState(initialFranco);
   const [notes, setNotes] = useState(initialNotes);
 
   // Diskon nominal manual (tingkat dokumen). Hanya dihitung di sisi client,
@@ -232,6 +236,7 @@ export default function EditQuotationClient({
         validUntil,
         mrNumber,
         notes,
+        franco: franco.trim() || null,
         grandTotal,
         items: itemsToInsert,
       });
@@ -252,18 +257,23 @@ export default function EditQuotationClient({
   return (
     <div className="max-w-[1400px] mx-auto space-y-6 pb-10 animate-in fade-in duration-500">
       {/* HEADER ELEGAN */}
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800">
+      <div className="flex items-center justify-between gap-3 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-black text-slate-800">
             Revisi Penawaran
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs sm:text-sm text-slate-500">
             Perbarui dokumen Quotation (QO) hasil negosiasi dengan pelanggan.
           </p>
         </div>
-        <Link href={`/dashboard/quotations/${id}`} className="btn-secondary">
+        <Link
+          href={`/dashboard/quotations/${id}`}
+          title="Batal & Kembali"
+          aria-label="Batal & Kembali"
+          className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
+        >
           <svg
-            className="w-5 h-5"
+            className="w-5 h-5 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -275,7 +285,7 @@ export default function EditQuotationClient({
               d="M10 19l-7-7m0 0l7-7m-7 7h18"
             />
           </svg>
-          Batal & Kembali
+          <span className="btn-label">Batal &amp; Kembali</span>
         </Link>
       </div>
 
@@ -461,17 +471,47 @@ export default function EditQuotationClient({
 
         {/* SECTION 3: FOOTER (Catatan & Grand Total) */}
         <div className="card-modern p-6 md:p-8 flex flex-col md:flex-row gap-8 bg-slate-900 text-white">
-          <div className="flex-1 space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-              Catatan Penawaran (Notes)
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-200 resize-none"
-              placeholder="Tuliskan Term of Payment, waktu pengiriman, dll..."
-            />
+          <div className="flex-1 space-y-4">
+            <div>
+              <label
+                htmlFor="edit-qo-franco"
+                className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5"
+              >
+                Delivery Term (Franco)
+              </label>
+              <input
+                id="edit-qo-franco"
+                name="franco"
+                type="text"
+                list="edit-qo-franco-options"
+                value={franco}
+                onChange={(e) => setFranco(e.target.value)}
+                placeholder="Pilih atau ketik Franco (mis. Franco Site)"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-200"
+              />
+              <datalist id="edit-qo-franco-options">
+                {FRANCO_SUGGESTIONS.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-qo-notes"
+                className="block text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              >
+                Catatan Penawaran (Notes)
+              </label>
+              <textarea
+                id="edit-qo-notes"
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-200 resize-none"
+                placeholder="Tuliskan Term of Payment, waktu pengiriman, dll..."
+              />
+            </div>
           </div>
           <div className="flex-[0.7] flex flex-col justify-end items-start md:items-end gap-4 border-t md:border-t-0 md:border-l border-slate-700 pt-6 md:pt-0 md:pl-8">
             <div className="w-full flex justify-between items-center gap-4">

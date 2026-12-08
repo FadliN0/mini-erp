@@ -68,6 +68,7 @@ type InvoicePrintSheetsProps = {
   isEditable: boolean;
   francoTerm: string;
   onEditAddress: () => void;
+  onEditTerms?: () => void;
   onInvoiceNoteChange: (value: string) => void;
   onItemNotesChange: (notes: Record<string, string>) => void;
 };
@@ -93,12 +94,24 @@ export default function InvoicePrintSheets({
   isEditable,
   francoTerm,
   onEditAddress,
+  onEditTerms,
   onInvoiceNoteChange,
   onItemNotesChange,
 }: InvoicePrintSheetsProps) {
   const borderCell = "1px solid #000";
   const font = "Arial, Helvetica, sans-serif";
   const baseSize = 11;
+
+  const paymentTermsLabel = invoice?.payment_category?.trim() || "Cash";
+  const deliveryTermsLabel =
+    invoice?.delivery_term?.trim() ||
+    (francoTerm && francoTerm.trim() !== "-" ? francoTerm.trim() : "-");
+  const hasDueTerm =
+    invoice?.due_term_value !== null &&
+    invoice?.due_term_value !== undefined &&
+    Boolean(invoice?.due_term_unit?.trim());
+  const dueDateLabel =
+    hasDueTerm && invoice?.due_date ? fmtDateGB(invoice.due_date) : "-";
 
   return (
     <>
@@ -419,12 +432,25 @@ export default function InvoicePrintSheets({
                     <table style={ { borderCollapse: "collapse", width: "100%" } }>
                       <tbody>
                         <tr>
-                          <td style={ { width: 100, paddingBottom: 3 } }>No PO</td>
-                          <td style={ { width: 15, paddingBottom: 3 } }>:</td>
-                          <td style={ { paddingBottom: 3 } }>{salesOrder?.po_number || "-"}</td>
+                          <td style={ { width: 122, whiteSpace: "nowrap", paddingBottom: 3, verticalAlign: "top" } }>No PO</td>
+                          <td style={ { width: 15, paddingBottom: 3, verticalAlign: "top" } }>:</td>
+                          <td style={ { paddingBottom: 3, verticalAlign: "top" } }>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
+                              <span>{salesOrder?.po_number || "-"}</span>
+                              {onEditTerms && (
+                                <button
+                                  type="button"
+                                  onClick={onEditTerms}
+                                  className="print:hidden text-[9px] bg-purple-100 hover:bg-purple-200 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-300 whitespace-nowrap"
+                                >
+                                  ✎ Ubah Term
+                                </button>
+                              )}
+                            </div>
+                          </td>
                         </tr>
                         <tr>
-                          <td style={ { paddingBottom: 3 } }>Date</td>
+                          <td style={ { whiteSpace: "nowrap", paddingBottom: 3 } }>Date</td>
                           <td style={ { paddingBottom: 3 } }>:</td>
                           <td style={ { paddingBottom: 3 } }>
                             {invoice?.created_at
@@ -433,21 +459,26 @@ export default function InvoicePrintSheets({
                           </td>
                         </tr>
                         <tr>
-                          <td style={ { paddingBottom: 3 } }>Payment Terms</td>
+                          <td style={ { whiteSpace: "nowrap", paddingBottom: 3 } }>Payment Terms</td>
                           <td style={ { paddingBottom: 3 } }>:</td>
-                          <td style={ { paddingBottom: 3 } }>Cash</td>
+                          <td style={ { paddingBottom: 3 } }>{paymentTermsLabel}</td>
                         </tr>
                         <tr>
-                          <td>Delivery Terms</td>
+                          <td style={ { whiteSpace: "nowrap", paddingBottom: 3 } }>Delivery Terms</td>
+                          <td style={ { paddingBottom: 3 } }>:</td>
+                          <td style={ { paddingBottom: 3 } }>{deliveryTermsLabel}</td>
+                        </tr>
+                        <tr>
+                          <td style={ { whiteSpace: "nowrap" } }>Tanggal Jatuh Tempo</td>
                           <td>:</td>
-                          <td>{francoTerm}</td>
+                          <td>{dueDateLabel}</td>
                         </tr>
                       </tbody>
                     </table>
                     <table style={ { borderCollapse: "collapse", width: "100%", marginTop: "auto" } }>
                       <tbody>
                         <tr>
-                          <td style={ { width: 100 } }>Page</td>
+                          <td style={ { width: 122, whiteSpace: "nowrap" } }>Page</td>
                           <td style={ { width: 15 } }>:</td>
                           <td>{pageIndex + 1} of {totalPages}</td>
                         </tr>

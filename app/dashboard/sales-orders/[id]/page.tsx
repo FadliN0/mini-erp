@@ -21,7 +21,7 @@ export default async function SalesOrderDetailPage({
   if (!salesOrder) notFound();
 
   // Ambil data pendukung secara paralel
-  const [customerRes, addressRes, itemsRes, doRes, invRes] = await Promise.all([
+  const [customerRes, addressRes, itemsRes, doRes, invRes, quotationRes, allAddressesRes] = await Promise.all([
     salesOrder.customer_id
       ? supabase.from('customers').select('*').eq('id', salesOrder.customer_id).single()
       : Promise.resolve({ data: null }),
@@ -34,6 +34,15 @@ export default async function SalesOrderDetailPage({
       .eq('so_id', id),
     supabase.from('delivery_orders').select('id', { count: 'exact', head: true }).eq('so_id', id),
     supabase.from('invoices').select('id', { count: 'exact', head: true }).eq('so_id', id).neq('status', 'Cancelled'),
+    salesOrder.quotation_id
+      ? supabase.from('quotations').select('franco').eq('id', salesOrder.quotation_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    salesOrder.customer_id
+      ? supabase
+          .from('customer_addresses')
+          .select('id, address_type, complete_address, pic_name, pic_phone')
+          .eq('customer_id', salesOrder.customer_id)
+      : Promise.resolve({ data: [] }),
   ]);
 
   return (
@@ -44,6 +53,8 @@ export default async function SalesOrderDetailPage({
       items={itemsRes.data || []}
       hasDO={(doRes.count || 0) > 0}
       hasInvoice={(invRes.count || 0) > 0}
+      initialFranco={quotationRes.data?.franco ?? ''}
+      customerAddresses={allAddressesRes.data || []}
     />
   );
 }
