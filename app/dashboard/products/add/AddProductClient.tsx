@@ -135,18 +135,23 @@ export default function AddProductClient({
   return (
     <div className="max-w-[1400px] mx-auto space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
       {/* HEADER */}
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800">
+      <div className="flex items-center justify-between gap-3 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-black text-slate-800">
             Input Produk Massal
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs sm:text-sm text-slate-500">
             Masukkan beberapa data produk sekaligus ke dalam katalog.
           </p>
         </div>
-        <Link href="/dashboard/products" className="btn-secondary">
+        <Link
+          href="/dashboard/products"
+          title="Kembali"
+          aria-label="Kembali"
+          className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
+        >
           <svg
-            className="w-5 h-5"
+            className="w-5 h-5 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -158,7 +163,7 @@ export default function AddProductClient({
               d="M10 19l-7-7m0 0l7-7m-7 7h18"
             />
           </svg>
-          <span className="hidden md:inline">Kembali</span>
+          <span className="btn-label">Kembali</span>
         </Link>
       </div>
 

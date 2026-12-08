@@ -354,12 +354,12 @@ export default function QuotationDetailClient({
 
       {/* ── MODAL CONVERT KE SALES ORDER ── */}
       {isPOModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-4 print:hidden items-end sm:items-center sm:p-6 overflow-y-auto">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
           <form
             onSubmit={handleCreateSO}
-            className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl flex flex-col my-auto animate-in slide-in-from-bottom-10 sm:scale-in-center duration-300"
+            className="bg-white rounded-t-3xl sm:rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto animate-in slide-in-from-bottom-10 duration-300"
           >
-            <div className="shrink-0 bg-blue-600 p-5 text-white flex justify-between items-center rounded-t-2xl">
+            <div className="shrink-0 bg-blue-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-2xl">
               <div>
                 <h2 className="text-xl font-black">Convert ke Sales Order</h2>
                 <p className="text-blue-100 text-xs font-mono mt-0.5">
@@ -404,7 +404,7 @@ export default function QuotationDetailClient({
                 </p>
               </div>
             </div>
-            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-2xl">
+            <div className="shrink-0 p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 rounded-b-none sm:rounded-b-2xl">
               <button
                 type="button"
                 onClick={() => setIsPOModalOpen(false)}
