@@ -116,6 +116,38 @@ Sudah berjalan di production (jangan dibuat ulang, jangan diutak-atik):
   4. Ulangi pola buka-detail-lalu-kembali untuk filter nama perusahaan di daftar QO, DO, dan Invoice → filter tetap.
   5. Tombol Reset Filter → daftar kembali penuh dan URL bersih.
 
+---
+
+## 4D. Fase A4 — Guard Smart Paste Produk
+
+**Latar permintaan klien (7 Des 2026):** master produk (`price` + `remark`/brand) merupakan harga patokan untuk *repeat order*. Sebelumnya fitur Smart Paste memakai `upsert` (`onConflict: 'part_code'`) sehingga produk yang sudah terdaftar tertimpa diam-diam saat user menempel daftar baru. Perilaku timpa otomatis tersebut dihapus: paste daftar baru tidak boleh lagi mengubah produk yang sudah terdaftar tanpa keputusan eksplisit user. Fitur ini murni perubahan code (tanpa perubahan database/SQL dan tanpa mengubah signature RPC maupun action buat/edit produk satuan).
+
+### 4D.1 Alur Preview Tiga Kelompok & Aturan Keputusan
+
+1. **Langkah Preview sebelum simpan** (di komponen `SmartPasteProduct`, modal besar): setelah data ditempel dan ter-parse, sistem mengecek seluruh `part_code` ke database dan mengelompokkannya ke tiga kelompok:
+   - **Baru**: `part_code` belum ada di database.
+   - **Sudah Sama**: `part_code` sudah terdaftar DAN `part_name`, `price`, `remark`, `unit` identik dengan database — otomatis dilewati, cukup ditampilkan jumlahnya di ringkasan (tidak masuk tabel review).
+   - **Perlu Review**: `part_code` sudah terdaftar tetapi ada minimal satu nilai field yang berbeda.
+2. **Tabel perbandingan tunggal "Perlu Review"** (satu tabel, bukan popup per item): menampilkan `part_code` beserta perbandingan **Nilai di DB vs Nilai Paste** untuk `part_name`, `price`, `remark`, dan `unit` dengan penanda visual pada field yang berbeda.
+3. **Aturan default `Lewati`**: setiap baris pada kelompok "Perlu Review" memiliki pilihan **Lewati (DEFAULT)** atau **Perbarui**, dilengkapi saklar **"Perbarui Semua"** di header tabel review.
+4. **Konfirmasi selektif & ringkasan hasil**: tombol **"Simpan Item Baru + Terapkan yang Dipilih"** memanggil server action baru berguard `requireAdmin()` yang melakukan `INSERT` **hanya** untuk item Baru dan `UPDATE` (berdasarkan `id` produk memakai nilai paste) **hanya** untuk item review yang dipilih **Perbarui**. Item yang dibiarkan **Lewati** maupun **Sudah Sama** tidak disentuh sama sekali. Setelah selesai, sistem menampilkan ringkasan: `n item baru tersimpan, m item diperbarui, k item dilewati`.
+5. **Pembatalan & validasi duplikat paste**:
+   - Tombol **Batal** di langkah preview membatalkan seluruh proses tanpa ada data yang tersimpan sebagian.
+   - Bila dalam satu paste yang sama terdapat `part_code` ganda, preview menandainya sebagai error dan mengunci proses simpan sampai user memperbaiki teks paste-nya.
+
+### 4D.2 Gerbang Verifikasi Fase A4
+
+- Matikan `npm run dev` terlebih dahulu, lalu `npx tsc --noEmit` 0 error, ESLint 0 error, `npm run build` sukses.
+- Skenario uji manual:
+  - `(a)` Paste semua `part_code` baru → seluruhnya tersimpan ke master produk.
+  - `(b)` Paste `part_code` lama dengan nilai identik → otomatis dilewati, master produk tidak berubah.
+  - `(c)` Paste `part_code` lama dengan harga berbeda, biarkan pilihan **Lewati** → master produk tidak berubah.
+  - `(d)` Paste `part_code` lama dengan nilai berbeda, pilih **Perbarui** → master produk berubah mengikuti nilai paste dan perubahan tercatat di `document_audit_log`.
+  - `(e)` Saklar **Perbarui Semua** bekerja mengubah seluruh baris review menjadi Perbarui (dan kembali ke Lewati saat dimatikan).
+  - `(f)` Klik **Batal** di langkah preview → seluruh proses batal, tidak ada data yang tersimpan.
+  - `(g)` Terdapat `part_code` ganda dalam satu paste → tertandai error di preview dan tidak diproses diam-diam.
+
+---
 
 ## 5. Fase B — Prioritas 2: Perbaikan UI Halaman Daftar User (Manajemen Akun)
 
