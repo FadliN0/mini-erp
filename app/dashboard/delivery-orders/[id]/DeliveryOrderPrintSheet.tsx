@@ -420,7 +420,7 @@ export default function DeliveryOrderPrintSheet({
                         textDecoration: "underline",
                       }}
                     >
-                      Hana Khamila
+                      Daris Hazari
                     </p>
                   </div>
                 </div>
