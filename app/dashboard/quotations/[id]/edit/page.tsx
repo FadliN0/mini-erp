@@ -65,6 +65,7 @@ export default async function EditQuotationPage({
       initialAddressId={quote.address_id}
       initialMrNumber={quote.mr_number || ""}
       initialNotes={quote.notes || ""}
+      initialFranco={quote.franco || ""}
       initialItems={initialItems}
       initialGrandTotal={quote.grand_total || 0}
     />

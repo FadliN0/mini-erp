@@ -14,6 +14,7 @@ type UpdateQuotationPayload = {
   validUntil: string;
   mrNumber: string;
   notes: string;
+  franco: string | null;
   grandTotal: number;
   items: TablesInsert<"quotation_items">[];
 };
@@ -33,6 +34,7 @@ export async function updateQuotationAction(
         valid_until: payload.validUntil,
         mr_number: payload.mrNumber,
         notes: payload.notes,
+        franco: payload.franco?.trim() || null,
         grand_total: payload.grandTotal,
         status: 'Draft',
       })

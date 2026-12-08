@@ -64,6 +64,18 @@ export default function QuotationPrintSheet({
     return diffDays > 0 ? diffDays : 0;
   };
 
+  const francoClean = quotation.franco?.trim() || "";
+  const baseNotes = quotation.notes
+    ? quotation.notes
+    : francoClean
+      ? "Ready Stock"
+      : "Ready Stock\nFranco Site";
+  const hasFrancoInNotes = baseNotes.toLowerCase().includes("franco");
+  const renderedNotes =
+    francoClean && !hasFrancoInNotes
+      ? `${baseNotes}\n${francoClean}`
+      : baseNotes;
+
   return (
     <>
       {/* ── WRAPPER PDF MULTI-HALAMAN (KERTAS A4) ── */}
@@ -491,7 +503,7 @@ export default function QuotationPrintSheet({
                         lineHeight: 1.5,
                       }}
                     >
-                      {quotation.notes ? quotation.notes : "Ready Stock\nFranco Site"}
+                      {renderedNotes}
                     </div>
                     <p
                       style={{

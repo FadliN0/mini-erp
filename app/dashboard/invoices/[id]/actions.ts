@@ -4,6 +4,14 @@ import { createClient } from '@/lib/supabaseServer';
 import { requireUser, requireAtasan, requireAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from "@/lib/errors";
+import {
+  DUE_TERM_UNITS,
+  PAYMENT_CATEGORIES,
+  computeInvoiceDueDateISO,
+  todayJakartaISO,
+  type DueTermUnit,
+  type PaymentCategory,
+} from '@/lib/invoice-terms';
 
 type ActionResult = { success: boolean; error?: string };
 
@@ -232,5 +240,70 @@ export async function updateInvoiceAddressAction(
   } catch (error) {
     console.error("Gagal update alamat invoice:", error);
     return {success: false, error: getErrorMessage(error)};
+  }
+}
+
+export async function updateInvoiceTermsAction(
+  invoiceId: string,
+  payload: {
+    deliveryTerm: string | null;
+    paymentCategory: PaymentCategory;
+    dueTermValue: number;
+    dueTermUnit: DueTermUnit;
+  },
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+
+    if (!PAYMENT_CATEGORIES.includes(payload.paymentCategory)) {
+      throw new Error('Kategori pembayaran tidak valid.');
+    }
+    if (!DUE_TERM_UNITS.includes(payload.dueTermUnit)) {
+      throw new Error('Satuan term jatuh tempo tidak valid.');
+    }
+    const rawTermValue = Number(payload.dueTermValue);
+    if (!Number.isFinite(rawTermValue) || rawTermValue < 0) {
+      throw new Error('Term jatuh tempo harus berupa angka 0 atau lebih.');
+    }
+    const validTermValue = Math.floor(rawTermValue);
+
+    const { data: inv, error: fetchErr } = await supabase
+      .from('invoices')
+      .select('status, created_at')
+      .eq('id', invoiceId)
+      .single();
+
+    if (fetchErr || !inv) throw new Error('Invoice tidak ditemukan.');
+    if (inv.status === 'Paid' || inv.status === 'Cancelled') {
+      throw new Error('Invoice yang sudah lunas atau dibatalkan tidak dapat diubah.');
+    }
+
+    const issueDateISO = inv.created_at
+      ? todayJakartaISO(new Date(inv.created_at))
+      : todayJakartaISO();
+    const computedDueDate = computeInvoiceDueDateISO(
+      issueDateISO,
+      validTermValue,
+      payload.dueTermUnit,
+    );
+
+    const { error: updErr } = await supabase
+      .from('invoices')
+      .update({
+        delivery_term: payload.deliveryTerm?.trim() || null,
+        payment_category: payload.paymentCategory,
+        due_term_value: validTermValue,
+        due_term_unit: payload.dueTermUnit,
+        due_date: computedDueDate,
+      })
+      .eq('id', invoiceId);
+
+    if (updErr) throw new Error(updErr.message);
+
+    revalidateInvoiceRelatedPaths(invoiceId);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
   }
 }

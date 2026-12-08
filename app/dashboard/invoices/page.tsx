@@ -7,14 +7,32 @@ export const dynamic = 'force-dynamic';
 export default async function InvoiceListPage() {
   const supabase = await createClient();
 
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select('*, customers ( company_name ), sales_orders ( so_number )')
-    .order('created_at', { ascending: false });
+  const [invoicesRes, userRes] = await Promise.all([
+    supabase
+      .from('invoices')
+      .select(
+        '*, customers ( company_name ), sales_orders ( so_number ), payments ( amount_paid )',
+      )
+      .order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
+  ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
   return (
     <Suspense fallback={null}>
-      <InvoiceClient invoices={invoices || []} />
+      <InvoiceClient
+        invoices={invoicesRes.data || []}
+        canBulkPay={userRole === 'atasan'}
+      />
     </Suspense>
   );
 }

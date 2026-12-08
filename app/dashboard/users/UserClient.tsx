@@ -1,35 +1,57 @@
 'use client';
+
 import { useState } from 'react';
-import { useToast } from "@/components/ui/Alert";
 import Link from 'next/link';
+import { useToast } from '@/components/ui/Alert';
+import Modal from '@/components/ui/Modal';
 import { getUsers, updateUserPassword } from './actions';
 
 type UserProfile = {
   id: string;
-  username: string | null;   // ← nullable (akun lama belum punya)
-  full_name: string | null;  // ← nama tanda tangan di dokumen
+  username: string | null;
+  full_name: string | null;
   role: string | null;
 };
 
-// ── Helper: warna badge per role ──
-const roleStyles: Record<string, { bg: string; text: string; border: string; icon: string; avatar: string }> = {
-  admin:   { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   icon: '🛡️', avatar: 'from-sky-500 to-blue-700' },
-  atasan:  { bg: 'bg-amber-50',  text: 'text-amber-700',  border: 'border-amber-200',  icon: '👑', avatar: 'from-amber-500 to-orange-700' },
-  manager: { bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200', icon: '📋', avatar: 'from-violet-500 to-purple-700' },
-};
-
-function getRoleStyle(role: string | null) {
-  return roleStyles[(role ?? '').toLowerCase()] ?? { bg: 'bg-gray-50', text: 'text-gray-600', border: 'border-gray-200', icon: '👤', avatar: 'from-gray-400 to-gray-600' };
+function getRoleMeta(role: string | null) {
+  const r = (role ?? '').toLowerCase();
+  if (r === 'atasan') {
+    return {
+      label: 'ATASAN',
+      badgeClass:
+        'bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1',
+      avatarClass: 'from-amber-500 to-orange-600',
+    };
+  }
+  if (r === 'admin') {
+    return {
+      label: 'ADMIN',
+      badgeClass:
+        'bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1',
+      avatarClass: 'from-blue-500 to-indigo-600',
+    };
+  }
+  return {
+    label: (role ?? '—').toUpperCase(),
+    badgeClass: 'badge-neutral',
+    avatarClass: 'from-slate-400 to-slate-600',
+  };
 }
 
-export default function UserClient({ initialUsers }: { initialUsers: UserProfile[] }) {
+export default function UserClient({
+  initialUsers,
+}: {
+  initialUsers: UserProfile[];
+}) {
   const [users, setUsers] = useState<UserProfile[]>(initialUsers);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const toast = useToast();
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
 
@@ -43,6 +65,7 @@ export default function UserClient({ initialUsers }: { initialUsers: UserProfile
   const handleOpenPasswordModal = (user: UserProfile) => {
     setSelectedUser(user);
     setNewPassword('');
+    setPasswordTouched(false);
     setShowPassword(false);
     setIsModalOpen(true);
   };
@@ -50,12 +73,16 @@ export default function UserClient({ initialUsers }: { initialUsers: UserProfile
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser) return;
+    if (newPassword.length < 6) {
+      setPasswordTouched(true);
+      return;
+    }
     setUpdatingPassword(true);
     const result = await updateUserPassword(selectedUser.id, newPassword);
     if (result.success) {
       toast.success(
-        `Berhasil! Sandi untuk ${selectedUser.username ?? selectedUser.id.slice(0, 8)} telah diperbarui.`,
-        'Sukses'
+        `Berhasil! Sandi untuk ${selectedUser.full_name || selectedUser.username || selectedUser.id.slice(0, 8)} telah diperbarui.`,
+        'Sukses',
       );
       setIsModalOpen(false);
     } else {
@@ -64,320 +91,485 @@ export default function UserClient({ initialUsers }: { initialUsers: UserProfile
     setUpdatingPassword(false);
   };
 
-  // ── Filter: cari by username ATAU role ──
   const filteredUsers = users.filter((u) => {
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
     return (
+      (u.full_name ?? '').toLowerCase().includes(q) ||
       (u.username ?? '').toLowerCase().includes(q) ||
       (u.role ?? '').toLowerCase().includes(q)
     );
   });
 
-  // ── Stat cards: hitung per role dinamis ──
   const roleCount = {
-    admin:   users.filter((u) => u.role?.toLowerCase() === 'admin').length,
-    atasan:  users.filter((u) => u.role?.toLowerCase() === 'atasan').length,
-    manager: users.filter((u) => u.role?.toLowerCase() === 'manager').length,
+    admin: users.filter((u) => u.role?.toLowerCase() === 'admin').length,
+    atasan: users.filter((u) => u.role?.toLowerCase() === 'atasan').length,
   };
 
-  // ── Avatar initial (handle null username) ──
-  const getInitial = (u: UserProfile) => (u.username ?? '?').charAt(0).toUpperCase();
+  const getInitial = (u: UserProfile) =>
+    (u.full_name || u.username || '?').trim().charAt(0).toUpperCase() || '?';
+
+  const passwordInvalid = passwordTouched && newPassword.length > 0 && newPassword.length < 6;
 
   return (
-    <div className="min-h-screen bg-stone-100">
-      {/* ── HEADER BAR ── */}
-      <div className="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-gray-200 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 px-6 py-4 max-w-7xl mx-auto">
-          <div>
-            <h1 className="text-xl font-extrabold text-gray-800 tracking-tight">
-              Manajemen Pengguna
-            </h1>
-            <p className="text-sm text-gray-500 mt-0.5 font-medium">
-              {loadingUsers ? 'Memuat data...' : `${users.length} pengguna terdaftar`}
+    <div className="space-y-6 max-w-[1400px] mx-auto pb-10 animate-in fade-in duration-500">
+      {/* HEADER */}
+      <div className="flex items-center justify-between gap-3 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-black text-slate-800">
+            Manajemen Akun
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Kelola akun pengguna, nama tanda tangan dokumen, dan hak akses sistem ({users.length} pengguna terdaftar).
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={fetchUsers}
+            disabled={loadingUsers}
+            title="Segarkan Data Pengguna"
+            aria-label="Segarkan Data Pengguna"
+            className="btn-secondary w-10 h-10 p-0 gap-0 lg:w-auto lg:h-auto lg:px-4 lg:py-2.5 lg:gap-2 shrink-0 whitespace-nowrap"
+          >
+            <svg
+              className={`w-4 h-4 shrink-0 ${loadingUsers ? 'animate-spin' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+            <span className="hidden lg:inline">Segarkan</span>
+          </button>
+
+          <Link
+            href="/dashboard/users/tambah"
+            title="Tambah Pengguna"
+            aria-label="Tambah Pengguna"
+            className="btn-primary w-10 h-10 p-0 gap-0 lg:w-auto lg:h-auto lg:px-5 lg:py-2.5 lg:gap-2 shrink-0 whitespace-nowrap"
+          >
+            <svg
+              className="w-5 h-5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+            <span className="hidden lg:inline">Tambah Pengguna</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* KARTU RINGKASAN ROLE */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center gap-4 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <p className="text-2xl font-black text-slate-800 leading-tight">
+              {loadingUsers ? '—' : users.length}
+            </p>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
+              Total Pengguna
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            {/* Search */}
-            <div className="relative group">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors pointer-events-none">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </span>
-              <input
-                type="text"
-                placeholder="Cari username / role..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-gray-100/50 border border-gray-200 rounded-full text-gray-700 text-sm placeholder:text-gray-400 pl-10 pr-4 py-2 w-48 sm:w-60 outline-none focus:bg-white focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10 transition-all"
-              />
-            </div>
-            {/* Refresh */}
-            <button
-              onClick={fetchUsers}
-              title="Segarkan Data"
-              className="p-2.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-all cursor-pointer"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-            {/* Tambah Pengguna */}
-            <Link href="/dashboard/users/tambah">
-              <button className="bg-[#0f3460] hover:bg-[#1a4b8a] text-white text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-2 shadow-sm shadow-blue-900/20 hover:shadow-md hover:shadow-blue-900/30 hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-                </svg>
-                Tambah Pengguna
-              </button>
-            </Link>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center gap-4 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <p className="text-2xl font-black text-blue-700 leading-tight">
+              {loadingUsers ? '—' : roleCount.admin}
+            </p>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
+              Admin Operasional
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center gap-4 min-w-0 sm:col-span-2 lg:col-span-1">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <p className="text-2xl font-black text-amber-700 leading-tight">
+              {loadingUsers ? '—' : roleCount.atasan}
+            </p>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
+              Direktur / Atasan
+            </p>
           </div>
         </div>
       </div>
 
-      {/* ── CONTENT ── */}
-      <div className="p-6 max-w-7xl mx-auto space-y-5">
-        {/* Stat Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { label: 'Total Pengguna', value: users.length, icon: '👥', bg: 'bg-blue-50', num: 'text-blue-800', text: 'text-blue-900' },
-            { label: 'Administrator', value: roleCount.admin, icon: '🛡️', bg: 'bg-sky-50', num: 'text-sky-800', text: 'text-sky-900' },
-            { label: 'Atasan', value: roleCount.atasan, icon: '👑', bg: 'bg-amber-50', num: 'text-amber-800', text: 'text-amber-900' },
-            { label: 'Manager', value: roleCount.manager, icon: '📋', bg: 'bg-violet-50', num: 'text-violet-800', text: 'text-violet-900' },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white border border-black/5 rounded-lg p-4 flex items-center gap-3 shadow-sm">
-              <div className={`w-10 h-10 rounded-lg ${stat.bg} flex items-center justify-center text-lg flex-shrink-0`}>
-                {stat.icon}
-              </div>
-              <div>
-                <div className={`text-2xl font-extrabold ${stat.num} leading-tight`}>
-                  {loadingUsers ? '—' : stat.value}
-                </div>
-                <div className={`text-[11px] font-medium ${stat.text} opacity-60 mt-0.5 tracking-wide`}>
-                  {stat.label}
-                </div>
-              </div>
-            </div>
-          ))}
+      {/* PENCARIAN */}
+      <div className="card-modern p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <div className="relative flex-1">
+          <input
+            type="text"
+            aria-label="Cari pengguna"
+            placeholder="Cari Nama Lengkap, Username, atau Hak Akses..."
+            className="input-modern pl-10"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <svg
+            className="w-5 h-5 absolute left-3 top-3.5 text-slate-400"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
+          </svg>
         </div>
 
-        {/* Table Card */}
-        <div className="bg-white border border-black/5 rounded-lg shadow-sm overflow-hidden">
-          {/* Table header bar */}
-          <div className="px-5 py-3 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-600">
-              Daftar Pengguna
-              {searchQuery && (
-                <span className="text-gray-400 font-normal ml-2">
-                  — {filteredUsers.length} hasil untuk &ldquo;{searchQuery}&rdquo;
-                </span>
-              )}
-            </span>
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="text-xs text-blue-700 font-semibold hover:text-blue-900 transition-colors cursor-pointer"
-              >
-                ✕ Hapus Filter
-              </button>
-            )}
-          </div>
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
+          >
+            Reset Pencarian
+          </button>
+        )}
+      </div>
 
-          {loadingUsers ? (
-            <div className="py-14 flex flex-col items-center gap-3">
-              <div className="w-8 h-8 border-4 border-stone-200 border-t-[#0f3460] rounded-full animate-spin" />
-              <p className="text-xs text-gray-400">Memuat data pengguna...</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b-2 border-stone-100 bg-stone-50">
-                    <th className="px-5 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-widest w-2/5">
-                      Username
-                    </th>
-                    <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-widest w-1/5">
-                      Hak Akses
-                    </th>
-                    <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-widest">
-                      ID Pengguna
-                    </th>
-                    <th className="px-5 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-widest text-right w-44">
-                      Aksi
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredUsers.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-14 text-center">
-                        <div className="text-4xl mb-2">🔍</div>
-                        <p className="text-sm text-gray-400">
-                          {searchQuery ? `Tidak ada hasil untuk "${searchQuery}"` : 'Tidak ada data pengguna.'}
-                        </p>
+      {/* DAFTAR PENGGUNA */}
+      {loadingUsers ? (
+        <div className="p-10 flex flex-col items-center justify-center gap-4">
+          <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
+          <p className="text-slate-400 font-bold animate-pulse">
+            Memuat data pengguna...
+          </p>
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="card-modern p-16 text-center flex flex-col items-center justify-center border-dashed border-2">
+          <svg
+            className="w-16 h-16 text-slate-300 mb-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
+            />
+          </svg>
+          <h3 className="text-lg font-bold text-slate-700">
+            Pengguna tidak ditemukan
+          </h3>
+          <p className="text-sm text-slate-500 mt-1">
+            {searchQuery
+              ? `Tidak ada pengguna yang cocok dengan "${searchQuery}".`
+              : 'Belum ada data akun pengguna yang terdaftar.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* DESKTOP (TABEL) */}
+          <div className="hidden md:block card-modern overflow-x-auto custom-scrollbar">
+            <table className="w-full text-left text-sm border-collapse min-w-[720px]">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="p-4 label-modern">Nama Lengkap</th>
+                  <th className="p-4 label-modern">Username</th>
+                  <th className="p-4 label-modern text-center">Hak Akses</th>
+                  <th className="p-4 label-modern">ID Pengguna</th>
+                  <th className="p-4 label-modern text-center w-44">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredUsers.map((u) => {
+                  const meta = getRoleMeta(u.role);
+                  return (
+                    <tr
+                      key={u.id}
+                      className="hover:bg-slate-50 transition-colors"
+                    >
+                      <td className="p-4">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${meta.avatarClass}`}
+                          >
+                            {getInitial(u)}
+                          </div>
+                          <div>
+                            <div className="font-bold text-slate-800">
+                              {u.full_name || u.username || (
+                                <span className="text-slate-400 italic font-normal">
+                                  Belum diisi
+                                </span>
+                              )}
+                            </div>
+                            {!u.full_name && u.username && (
+                              <div className="text-[11px] text-slate-400">
+                                Nama lengkap belum diset
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-4 font-mono font-bold text-blue-700">
+                        {u.username || (
+                          <span className="text-slate-400 italic font-sans font-normal">
+                            belum diset
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-4 text-center whitespace-nowrap">
+                        <span className={meta.badgeClass}>{meta.label}</span>
+                      </td>
+                      <td className="p-4 whitespace-nowrap">
+                        <span className="font-mono text-xs text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                          {u.id.substring(0, 12)}…
+                        </span>
+                      </td>
+                      <td className="p-4 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPasswordModal(u)}
+                          className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                            />
+                          </svg>
+                          Ubah Sandi
+                        </button>
                       </td>
                     </tr>
-                  ) : (
-                    filteredUsers.map((u, idx) => {
-                      const style = getRoleStyle(u.role);
-                      return (
-                        <tr
-                          key={u.id}
-                          className={`hover:bg-stone-50 transition-colors group ${idx < filteredUsers.length - 1 ? 'border-b border-stone-100' : ''}`}
-                        >
-                          {/* Username + Avatar */}
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2.5">
-                              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0 shadow-sm bg-gradient-to-br ${style.avatar}`}>
-                                {getInitial(u)}
-                              </div>
-                              <span className="text-sm font-semibold text-gray-800">
-                                {u.full_name || u.username || (
-                                  <span className="text-gray-400 italic font-normal">belum diset</span>
-                                )}
-                                {u.full_name && u.username && (
-                                  <span className="block text-[11px] font-normal text-gray-400">{u.username}</span>
-                                )}
-                              </span>
-                            </div>
-                          </td>
-                          {/* Role Badge */}
-                          <td className="px-4 py-3.5">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold tracking-wide border ${style.bg} ${style.text} ${style.border}`}>
-                              {style.icon} {(u.role ?? '—').toUpperCase()}
-                            </span>
-                          </td>
-                          {/* ID */}
-                          <td className="px-4 py-3.5">
-                            <span className="font-mono text-[11px] text-gray-400 bg-stone-100 px-2 py-0.5 rounded">
-                              {u.id.substring(0, 12)}…
-                            </span>
-                          </td>
-                          {/* Action */}
-                          <td className="px-5 py-3.5 text-right">
-                            <button
-                              onClick={() => handleOpenPasswordModal(u)}
-                              className="bg-amber-50 hover:bg-amber-100 border border-amber-200 hover:border-amber-300 text-amber-700 text-xs font-semibold px-3 py-1.5 rounded inline-flex items-center gap-1.5 transition-all cursor-pointer"
-                            >
-                              🔑 Ubah Sandi
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {/* Table Footer */}
-          {!loadingUsers && filteredUsers.length > 0 && (
-            <div className="px-5 py-2.5 bg-stone-50 border-t border-stone-100 flex items-center justify-between">
-              <span className="text-xs text-gray-400">
-                Menampilkan {filteredUsers.length} dari {users.length} pengguna
-              </span>
-              <span className="text-xs text-gray-300">Data diperbarui secara manual</span>
-            </div>
-          )}
-        </div>
-      </div>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-      {/* ── MODAL UBAH SANDI ── */}
-      {isModalOpen && selectedUser && (
-        <div
-          className="fixed inset-0 bg-[#0f3460]/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-          onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }}
-        >
-          <div className="bg-white rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white leading-none">Ubah Kata Sandi</h3>
-                <p className="text-[11px] text-white/50 mt-1">Pengaturan Keamanan Akun</p>
-              </div>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="w-7 h-7 bg-white/10 hover:bg-white/20 rounded flex items-center justify-center text-white/60 hover:text-white text-sm transition-all cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleUpdatePassword}>
-              <div className="p-6 space-y-5">
-                {/* User info */}
-                <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center gap-3">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0 shadow-sm bg-gradient-to-br ${getRoleStyle(selectedUser.role).avatar}`}>
-                    {getInitial(selectedUser)}
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-gray-800">
-                      {selectedUser.username ?? (
-                        <span className="text-gray-400 italic font-normal">belum diset</span>
-                      )}
+          {/* MOBILE (KARTU) */}
+          <div className="md:hidden space-y-4">
+            {filteredUsers.map((u) => {
+              const meta = getRoleMeta(u.role);
+              return (
+                <div
+                  key={u.id}
+                  className="card-modern p-5 flex flex-col gap-3"
+                >
+                  <div className="flex justify-between items-start gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${meta.avatarClass}`}
+                      >
+                        {getInitial(u)}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-800 truncate">
+                          {u.full_name || u.username || (
+                            <span className="text-slate-400 italic font-normal">
+                              Belum diisi
+                            </span>
+                          )}
+                        </h3>
+                        <p className="font-mono text-xs font-bold text-blue-700 truncate">
+                          {u.username || 'belum diset'}
+                        </p>
+                      </div>
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-0.5">
-                      {(selectedUser.role ?? '—').toUpperCase()} ·{' '}
-                      {selectedUser.id.substring(0, 8)}…
-                    </div>
+                    <span className={meta.badgeClass}>{meta.label}</span>
                   </div>
-                </div>
-                {/* Password field */}
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                    Kata Sandi Baru
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimal 6 karakter..."
-                      className="w-full border border-gray-300 focus:border-[#0f3460] focus:ring-1 focus:ring-[#0f3460]/20 rounded-md px-3 py-2.5 pr-10 text-sm text-gray-800 outline-none placeholder:text-gray-300 transition-all"
-                    />
+
+                  <div className="flex justify-between items-center pt-3 border-t border-slate-100 mt-1">
+                    <span className="font-mono text-[11px] text-slate-400">
+                      ID: {u.id.substring(0, 12)}…
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm cursor-pointer transition-colors"
+                      onClick={() => handleOpenPasswordModal(u)}
+                      className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5"
                     >
-                      {showPassword ? '🙈' : '👁️'}
+                      <svg
+                        className="w-3.5 h-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                        />
+                      </svg>
+                      Ubah Sandi
                     </button>
                   </div>
-                  {newPassword && newPassword.length < 6 && (
-                    <p className="text-[11px] text-red-500 mt-1.5">⚠ Kata sandi minimal 6 karakter</p>
-                  )}
-                  {newPassword && newPassword.length >= 6 && (
-                    <p className="text-[11px] text-emerald-600 mt-1.5">✓ Kata sandi valid</p>
-                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* MODAL UBAH KATA SANDI */}
+      <Modal
+        isOpen={isModalOpen && Boolean(selectedUser)}
+        onClose={() => {
+          if (!updatingPassword) setIsModalOpen(false);
+        }}
+        title="Ubah Kata Sandi Pengguna"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={updatingPassword}
+              onClick={() => setIsModalOpen(false)}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="updateUserPasswordForm"
+              disabled={updatingPassword}
+              className="btn-primary"
+            >
+              {updatingPassword ? 'Menyimpan...' : 'Simpan Sandi'}
+            </button>
+          </>
+        }
+      >
+        {selectedUser && (
+          <form
+            id="updateUserPasswordForm"
+            onSubmit={handleUpdatePassword}
+            className="space-y-4"
+          >
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${getRoleMeta(selectedUser.role).avatarClass}`}
+              >
+                {getInitial(selectedUser)}
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-800 truncate">
+                  {selectedUser.full_name || selectedUser.username || 'Pengguna'}
+                </div>
+                <div className="text-xs text-slate-500 truncate">
+                  <span className="font-mono font-semibold text-blue-700">
+                    {selectedUser.username || 'belum diset'}
+                  </span>{' '}
+                  · {(selectedUser.role ?? '—').toUpperCase()}
                 </div>
               </div>
-              {/* Modal Footer */}
-              <div className="px-6 py-4 bg-stone-50 border-t border-stone-100 flex justify-end gap-2">
+            </div>
+
+            <div>
+              <label
+                htmlFor="modal-new-password"
+                className="label-modern block mb-1.5"
+              >
+                Kata Sandi Baru *
+              </label>
+              <div className="relative">
+                <input
+                  id="modal-new-password"
+                  name="newPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (e.target.value.length >= 6) setPasswordTouched(false);
+                  }}
+                  onBlur={() => {
+                    if (newPassword.length > 0) setPasswordTouched(true);
+                  }}
+                  aria-invalid={passwordInvalid ? 'true' : undefined}
+                  aria-describedby="modal-password-help"
+                  placeholder="Minimal 6 karakter"
+                  className="input-modern pr-11"
+                />
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="bg-white hover:bg-gray-50 border border-gray-300 text-gray-600 text-sm font-semibold px-4 py-2 rounded-md transition-all cursor-pointer"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  aria-label={
+                    showPassword
+                      ? 'Sembunyikan kata sandi'
+                      : 'Tampilkan kata sandi'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
                 >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={updatingPassword || newPassword.length < 6}
-                  className="bg-[#0f3460] hover:bg-[#1e4a80] disabled:bg-slate-400 text-white text-sm font-bold px-5 py-2 rounded-md flex items-center gap-2 shadow-md shadow-blue-900/20 transition-all cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {updatingPassword ? (
-                    <>
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : '🔐 Simpan Sandi'}
+                  {showPassword ? (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                    </svg>
+                  ) : (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  )}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+              <p
+                id="modal-password-help"
+                className={`text-xs mt-1.5 ${
+                  passwordInvalid
+                    ? 'text-rose-600 font-semibold'
+                    : newPassword.length >= 6
+                      ? 'text-emerald-600 font-semibold'
+                      : 'text-slate-400'
+                }`}
+              >
+                {passwordInvalid
+                  ? 'Kata sandi minimal 6 karakter.'
+                  : newPassword.length >= 6
+                    ? 'Kata sandi memenuhi syarat minimal 6 karakter.'
+                    : 'Gunakan minimal 6 karakter untuk keamanan akun.'}
+              </p>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

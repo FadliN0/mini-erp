@@ -194,30 +194,30 @@ export default function ProfileClient({
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="min-w-0">
             <span className="block text-xs font-bold text-gray-500 uppercase">
               Nama Lengkap
             </span>
-            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800">
+            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800 break-words">
               {fullName || <span className="text-gray-400 italic font-normal">Belum diisi</span>}
             </p>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <span className="block text-xs font-bold text-gray-500 uppercase">
               Username
             </span>
-            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800">
+            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800 break-words">
               {username || <span className="text-gray-400 italic font-normal">Belum diset</span>}
             </p>
           </div>
 
-          <div>
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
             <span className="block text-xs font-bold text-gray-500 uppercase">
               Hak Akses (Role)
             </span>
-            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800">
+            <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800 break-words">
               {roleLabel}
             </p>
           </div>
@@ -312,24 +312,24 @@ export default function ProfileClient({
             </div>
           )}
 
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3">
             {signatureUrl || signaturePath ? (
               <button
                 type="button"
                 onClick={handleDelete}
                 disabled={deleting || uploading}
-                className="px-5 py-2.5 rounded-xl font-bold text-sm text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors disabled:opacity-50"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors disabled:opacity-50 whitespace-nowrap"
               >
                 {deleting ? 'Menghapus...' : 'Hapus Tanda Tangan'}
               </button>
             ) : (
-              <div />
+              <div className="hidden sm:block" />
             )}
 
             <button
               type="submit"
               disabled={uploading || deleting}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-blue-200 transition-all disabled:bg-blue-300 disabled:shadow-none"
+              className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-blue-200 transition-all disabled:bg-blue-300 disabled:shadow-none whitespace-nowrap"
             >
               {uploading ? 'Mengunggah...' : 'Upload Tanda Tangan'}
             </button>
