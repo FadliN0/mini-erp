@@ -5,8 +5,8 @@ export const FRANCO_SUGGESTIONS = [
 ] as const;
 
 export const PAYMENT_CATEGORIES = [
-  'Bayar Sebelum Pengiriman',
-  'Bayar Setelah Pengiriman',
+  'Cash Before Delivery (CBD)',
+  'Payment on Delivery (POD)',
 ] as const;
 
 export type PaymentCategory = (typeof PAYMENT_CATEGORIES)[number];

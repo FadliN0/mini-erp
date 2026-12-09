@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from '@/lib/supabase'; 
+import { supabase } from '@/lib/supabase';
 import Link from "next/link";
 import { useToast } from "@/components/ui/Alert";
 import Modal from "@/components/ui/Modal";
@@ -58,8 +58,8 @@ type InvoiceDetailClientProps = {
 };
 
 // Kapasitas baris untuk halaman penuh (tanpa TTD) vs halaman terakhir (dengan Total + TTD)
-export const ROWS_FULL_PAGE = 11; 
-export const ROWS_LAST_PAGE = 7; 
+export const ROWS_FULL_PAGE = 11;
+export const ROWS_LAST_PAGE = 7;
 
 function paginateItems<T>(list: T[]): T[][] {
   if (list.length === 0) return [[]];
@@ -105,7 +105,7 @@ export default function InvoiceDetailClient({
 
   const francoTerm = invoice.delivery_term || "-";
 
-   const [userRole, setUserRole] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
   useEffect(() => {
     const fetchRole = async () => {
       const {
@@ -150,7 +150,7 @@ export default function InvoiceDetailClient({
   );
   const [invoiceNote, setInvoiceNote] = useState(
     invoice.due_date_note ||
-      "Pembayaran ditransfer ke rekening:\nBank MANDIRI No. 1560024959530\na.n HARMONISINDO JAYA PART",
+    "Pembayaran ditransfer ke rekening:\nBank MANDIRI No. 1560024959530\na.n HARMONISINDO JAYA PART",
   );
   const [itemNotes, setItemNotes] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -280,7 +280,7 @@ export default function InvoiceDetailClient({
   const [editPaymentCategory, setEditPaymentCategory] = useState<PaymentCategory>(
     PAYMENT_CATEGORIES.includes(invoice?.payment_category as PaymentCategory)
       ? (invoice.payment_category as PaymentCategory)
-      : "Bayar Setelah Pengiriman",
+      : "Payment on Delivery (POD)",
   );
   const [editDueTermValue, setEditDueTermValue] = useState<string>(
     invoice?.due_term_value !== null && invoice?.due_term_value !== undefined
@@ -298,7 +298,7 @@ export default function InvoiceDetailClient({
     setEditPaymentCategory(
       PAYMENT_CATEGORIES.includes(invoice?.payment_category as PaymentCategory)
         ? (invoice.payment_category as PaymentCategory)
-        : "Bayar Setelah Pengiriman",
+        : "Payment on Delivery (POD)",
     );
     setEditDueTermValue(
       invoice?.due_term_value !== null && invoice?.due_term_value !== undefined
@@ -355,19 +355,19 @@ export default function InvoiceDetailClient({
   const handleUpdateAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsUpdatingAddress(true);
-    try{
+    try {
       const res = await updateInvoiceAddressAction(invoice.id, selectedAddressId);
-      if (res.success){
+      if (res.success) {
         setIsAddressModalOpen(false);
-      } else{
+      } else {
         toast.error(`Gagal : ${res.error}`);
       }
-    }catch (error) {
+    } catch (error) {
       toast.error(`Gagal : ${getErrorMessage(error)}`);
     } finally {
       setIsUpdatingAddress(false);
     }
-  }; 
+  };
 
   const [printMode, setPrintMode] = useState<'invoice' | 'non_pkp' | 'both'>('invoice');
 
@@ -382,7 +382,7 @@ export default function InvoiceDetailClient({
       {/* ── PANEL KONTROL ADMIN (tetap sekali, di luar loop) ── */}
       <div className="print:hidden w-full max-w-[210mm] mx-auto card-modern overflow-visible p-5 md:p-6 border-l-4 border-l-purple-500 animate-in fade-in slide-in-from-top-4 duration-500 mb-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          
+
           {/* ── BAGIAN KIRI: BACK BUTTON & STATUS ── */}
           <div className="flex flex-row items-center gap-2 sm:gap-4 shrink-0">
             <Link
@@ -425,7 +425,7 @@ export default function InvoiceDetailClient({
 
           {/* ── BAGIAN KANAN: KONTROL CETAK & AKSI ── */}
           <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
-            
+
             {canRecordPayment && !isPaid && !isCancelled && (
               <button
                 onClick={() => {
@@ -827,8 +827,8 @@ export default function InvoiceDetailClient({
       </div>
 
       {/* ── MODAL UBAH ALAMAT (Memakai Reusable Component) ── */}
-      <Modal 
-        isOpen={isAddressModalOpen} 
+      <Modal
+        isOpen={isAddressModalOpen}
         onClose={() => setIsAddressModalOpen(false)}
         title="Ubah Alamat Tagihan (PIC)"
       >
@@ -849,10 +849,10 @@ export default function InvoiceDetailClient({
               ))}
             </select>
           </div>
-          
+
           {/* Preview Alamat Lengkap */}
           <div className="p-3 bg-slate-50 border rounded text-xs text-slate-600">
-            <span className="font-bold">Alamat Lengkap:</span><br/>
+            <span className="font-bold">Alamat Lengkap:</span><br />
             {allAddresses.find(a => a.id === selectedAddressId)?.complete_address}
           </div>
 
