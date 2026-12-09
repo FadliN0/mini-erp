@@ -174,7 +174,7 @@ Sudah berjalan di production (jangan dibuat ulang, jangan diutak-atik):
 ### 6.1 Keputusan yang sudah dikunci (klien via pemilik, 6 Des 2026)
 
 1. **Franco terhubung langsung dari QO.** Quotation mendapat kolom `franco` tersendiri (keluar dari teks bebas `notes`). Saat membuat invoice, nilai franco QO menjadi nilai awal di modal pembuatan invoice dan **boleh diubah saat itu bila diperlukan**; nilai akhir yang dipilih tersimpan di invoice (snapshot saat invoice dibuat). Saklar franco manual di detail invoice dihapus.
-2. **Payment term disederhanakan.** Pilihan jenis pembayaran HANYA dua kategori: `Bayar Sebelum Pengiriman` dan `Bayar Setelah Pengiriman`. Label konsep seperti CBD/CBS/CIA/COD/Net/EOM TIDAK dipakai sebagai jenis di sistem. Tanggal jatuh tempo dihitung dari **tanggal terbit invoice + term internal perusahaan** (durasi yang dipilih saat buat invoice, mis. 2 bulan).
+2. **Payment term disederhanakan.** Pilihan jenis pembayaran HANYA dua kategori: `Bayar Sebelum Pengiriman` dan `Payment on Delivery (POD)`. Label konsep seperti CBD/CBS/CIA/COD/Net/EOM TIDAK dipakai sebagai jenis di sistem. Tanggal jatuh tempo dihitung dari **tanggal terbit invoice + term internal perusahaan** (durasi yang dipilih saat buat invoice, mis. 2 bulan).
 3. **Pembuatan invoice memakai modal** di halaman detail SO (BUKAN halaman form terpisah seperti buat DO — isinya hanya field setingkat header). Modal menetapkan NILAI AWAL: kategori pembayaran, delivery term, term jatuh tempo, alamat billing, diskon awal. Halaman detail invoice tetap menjadi jalur KOREKSI setelah invoice terbit: pemilih alamat billing dan editor diskon di sana TIDAK dihapus (perubahan tercatat di audit log).
 4. Di header cetakan invoice: sel "Payment Terms" yang sekarang statis `Cash` menjadi dinamis berisi kategori terpilih; di bawah baris Delivery Terms ditambah 2 baris: **Term Jatuh Tempo** (label durasi, mis. "2 Bulan") dan **Tanggal Jatuh Tempo**.
 
@@ -211,7 +211,7 @@ Catatan: RPC `generate_full_invoice_from_so` TIDAK diubah — tanggal jatuh temp
 3. **QuotationPrintSheet**: bagian NOTE menampilkan `notes` seperti sekarang, ditambah baris franco dari kolom `franco` bila terisi (agar hasil cetak setara dengan sebelumnya yang membaca dari notes). Jangan tampil dobel bila `notes` masih mengandung kata Franco pada dokumen lama yang franconya sudah ter-backfill.
 4. **Modal buat invoice dari SO** (alur `createInvoiceFromSoAction` di detail SO): klik "Buat Invoice" TIDAK lagi langsung menerbitkan dan BUKAN halaman terpisah. Tampilkan modal (ikuti pola UI yang sudah ada di repo) berisi:
    - **Delivery Term (Franco)**: teks dengan datalist yang sama; nilai awal = `franco` dari Quotation sumber SO ini (SO → `quotation_id` → `quotations.franco`); boleh diubah user.
-   - **Kategori Pembayaran**: pilihan persis dua: `Bayar Sebelum Pengiriman` / `Bayar Setelah Pengiriman`.
+   - **Kategori Pembayaran**: pilihan persis dua: `Bayar Sebelum Pengiriman` / `Payment on Delivery (POD)`.
    - **Term Jatuh Tempo**: angka + satuan (`Hari` / `Bulan`).
    - **Alamat Billing**: dropdown alamat customer (sumber sama seperti pemilih alamat di detail invoice); nilai awal = `address_id` SO.
    - **Diskon Awal**: nominal diskon header invoice (boleh 0).
@@ -227,7 +227,7 @@ Catatan: RPC `generate_full_invoice_from_so` TIDAK diubah — tanggal jatuh temp
 - Skenario uji manual:
   1. Buat QO dengan franco `Franco Site` → proses sampai SO → buat invoice: modal menampilkan franco awal `Franco Site`; ubah di modal menjadi `Franco Jakarta` → cetakan invoice: Delivery Terms = `Franco Jakarta`.
   2. QO tanpa franco → modal kosong → isi manual → tersimpan dan tampil di cetakan.
-  3. Buat invoice dengan kategori `Bayar Setelah Pengiriman`, term 2 Bulan → pratinjau dan Tanggal Jatuh Tempo di cetakan = tanggal terbit + 2 bulan; header: Payment Terms = `Bayar Setelah Pengiriman`, Term Jatuh Tempo = `2 Bulan`.
+  3. Buat invoice dengan kategori `Payment on Delivery (POD)`, term 2 Bulan → pratinjau dan Tanggal Jatuh Tempo di cetakan = tanggal terbit + 2 bulan; header: Payment Terms = `Payment on Delivery (POD)`, Term Jatuh Tempo = `2 Bulan`.
   4. Buat invoice dari modal dengan alamat billing bukan default + diskon awal terisi → alamat dan `grand_total` invoice = subtotal item − diskon; setelah terbit, ubah diskon dan alamat billing dari halaman detail → tersimpan normal seperti sebelumnya.
   5. Invoice lama (dibuat sebelum fase ini): cetakannya tetap wajar — Payment Terms tampil `Cash`, Delivery Terms `-`, baris jatuh tempo `-`.
 
@@ -237,10 +237,13 @@ Catatan: RPC `generate_full_invoice_from_so` TIDAK diubah — tanggal jatuh temp
 
 ### 7.1 Keputusan yang sudah dikunci
 
-- Modul ini mencatat **transaksi pembelian beneran** (bukan sekadar log harga): master vendor + header pembelian + item pembelian.
+- **Konsep CATAT SAJA (register pembelian yang sudah terjadi, bukti = invoice/nota vendor).** BUKAN Purchase Order: tidak ada nomor PO, tidak ada lembar cetak untuk vendor, tidak ada lifecycle/status PO, tidak ada stok/inventory, dan tidak ada status pembayaran pembelian di v1.
+- **Terhubung ke Sales Order (trading tanpa gudang):** perusahaan tidak memiliki gudang — barang dibeli ke vendor saat ada pesanan (SO) dari customer. Oleh karena itu:
+  - Tabel `purchases` memiliki kolom `so_id` (`uuid`, NULLABLE, FK ke `sales_orders(id)` `ON DELETE SET NULL`).
+  - Tabel `purchase_items` memiliki kolom `so_item_id` (`uuid`, NULLABLE, FK ke `sales_order_items(id)` `ON DELETE SET NULL`).
+  - Satu SO boleh memiliki banyak transaksi pembelian (mis. dibeli dari beberapa vendor berbeda). Pembelian tanpa SO tetap diperbolehkan (`so_id` kosong).
 - **Riwayat harga beli per produk adalah turunan** dari `purchase_items` (query terakhir per produk) — JANGAN buat tabel harga terpisah.
-- v1 TANPA: stok/inventory, workflow PO, status pembayaran, cetakan pembelian.
-- Menu "Vendor" dan "Pembelian" untuk role `admin` (ikuti pola menu operasional lain).
+- Menu "Vendor" dan "Pembelian" khusus role `admin` (ikuti pola menu operasional lain).
 - `recorded_by` pada pembelian = snapshot teks nama profil pencatat (pola sama seperti `created_by` dokumen).
 - Kolom master vendor mengikuti PRD produk §13.2 versi lengkap: `name` wajib + UNIQUE, `npwp` (nullable), `payment_terms`, `is_active` (vendor dinonaktifkan, bukan dihapus, agar riwayat pembelian utuh); `purchases` punya `notes`; `purchase_items.qty` numeric.
 
@@ -249,7 +252,7 @@ Catatan: RPC `generate_full_invoice_from_so` TIDAK diubah — tanggal jatuh temp
 File: `supabase/migrations-manual/07_fased_vendor.sql`
 
 ```sql
--- FASE 7 — VENDOR & PEMBELIAN
+-- FASE D — VENDOR & PEMBELIAN (CATAT SAJA, TERHUBUNG OPSIONAL KE SALES ORDER)
 CREATE TABLE IF NOT EXISTS public.vendors (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name           text NOT NULL UNIQUE,
@@ -267,6 +270,7 @@ CREATE TABLE IF NOT EXISTS public.vendors (
 CREATE TABLE IF NOT EXISTS public.purchases (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   vendor_id         uuid NOT NULL REFERENCES public.vendors(id),
+  so_id             uuid REFERENCES public.sales_orders(id) ON DELETE SET NULL,
   purchase_date     date NOT NULL,
   vendor_invoice_no text,
   grand_total       numeric NOT NULL DEFAULT 0,
@@ -279,10 +283,23 @@ CREATE TABLE IF NOT EXISTS public.purchase_items (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   purchase_id uuid NOT NULL REFERENCES public.purchases(id) ON DELETE CASCADE,
   product_id  uuid NOT NULL REFERENCES public.products(id),
+  so_item_id  uuid REFERENCES public.sales_order_items(id) ON DELETE SET NULL,
   qty         numeric NOT NULL,
   unit_price  numeric NOT NULL,
   total_price numeric NOT NULL
 );
+
+ALTER TABLE public.purchases
+  ADD COLUMN IF NOT EXISTS so_id uuid REFERENCES public.sales_orders(id) ON DELETE SET NULL;
+
+ALTER TABLE public.purchase_items
+  ADD COLUMN IF NOT EXISTS so_item_id uuid REFERENCES public.sales_order_items(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_purchases_vendor_id ON public.purchases(vendor_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_so_id ON public.purchases(so_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase_id ON public.purchase_items(purchase_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_product_id ON public.purchase_items(product_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_so_item_id ON public.purchase_items(so_item_id);
 
 ALTER TABLE public.vendors        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.purchases      ENABLE ROW LEVEL SECURITY;
@@ -352,30 +369,37 @@ CREATE TRIGGER trg_audit_purchase_items AFTER INSERT OR UPDATE OR DELETE ON publ
 
 ### 7.3 Tugas Code Fase D
 
-1. **`lib/database.types.ts`**: tambah tiga tabel baru (`vendors`, `purchases`, `purchase_items`) dengan Row/Insert/Update + Relationships mengikuti pola tabel lain persis.
+1. **`lib/database.types.ts`**: tambah tiga tabel baru (`vendors`, `purchases` termasuk `so_id`, `purchase_items` termasuk `so_item_id`) dengan Row/Insert/Update + Relationships mengikuti pola tabel lain persis.
 2. **Menu** di `app/dashboard/layout.tsx`: "Vendor" → `/dashboard/vendors`, "Pembelian" → `/dashboard/purchases`, keduanya `allowedRoles: ['admin']`.
 3. **Modul Vendor** (pola meniru `app/dashboard/products/`):
    - `app/dashboard/vendors/page.tsx` + `VendorClient.tsx`: daftar vendor (nama, kontak, telepon) + pencarian sederhana.
-   - `app/dashboard/vendors/tambah/page.tsx` dan `app/dashboard/vendors/[id]/edit/page.tsx` (atau pola edit yang dipakai products — ikuti pola repo): form nama (wajib), contact person, telepon, email, alamat, NPWP, payment terms (teks bebas, mis. "Net 30"), catatan, dan status aktif (`is_active`, checkbox — nonaktifkan vendor lewat ini, JANGAN hapus vendor yang sudah punya riwayat pembelian). Dropdown vendor di form pembelian hanya menampilkan vendor aktif.
+   - `app/dashboard/vendors/tambah/page.tsx` dan `app/dashboard/vendors/[id]/edit/page.tsx`: form nama (wajib), contact person, telepon, email, alamat, NPWP, payment terms (teks bebas, mis. "Net 30"), catatan, dan status aktif (`is_active`, checkbox — nonaktifkan vendor lewat ini, JANGAN hapus vendor yang sudah punya riwayat pembelian). Dropdown vendor di form pembelian hanya menampilkan vendor aktif.
    - `app/dashboard/vendors/actions.ts`: server actions CRUD dengan guard `requireAdmin()`.
    - `app/dashboard/vendors/[id]/page.tsx`: detail vendor + riwayat pembeliannya (tanggal, no invoice vendor, grand total) dari `purchases` where `vendor_id = id`, terbaru dulu.
-4. **Modul Pembelian**:
-   - `app/dashboard/purchases/page.tsx` + client: daftar pembelian (tanggal, vendor, no invoice, grand total, dicatat oleh), terbaru dulu.
-   - `app/dashboard/purchases/tambah/page.tsx` + client form: pilih vendor (dropdown dari `vendors`), tanggal (default hari ini), no invoice vendor (opsional), daftar item dinamis (tambah/hapus baris): pilih produk (dropdown/search dari `products`), qty, harga beli satuan; subtotal per baris dan grand total dihitung otomatis di client dan ditampilkan.
-   - `app/dashboard/purchases/actions.ts`: `createPurchase(...)` dengan guard `requireAdmin()` — satu server action yang: mengambil nama profil user login untuk `recorded_by` (pola: `COALESCE(full_name, username)`), insert header `purchases` dengan `grand_total` = jumlah `total_price` item (hitung ulang di server dari item yang dikirim, JANGAN percaya total dari client), lalu insert semua `purchase_items`. Bila insert item gagal, hapus header yang baru dibuat (kompensasi manual) dan kembalikan error.
-   - `app/dashboard/purchases/[id]/page.tsx`: detail pembelian read-only (header + tabel item + grand total). Tanpa tombol edit/hapus di v1.
-5. **Harga beli terakhir di daftar produk** (turunan, read-only): di `app/dashboard/products/page.tsx`/client-nya, tambahkan kolom "Harga Beli Terakhir" yang mengambil, per produk, `unit_price` dari `purchase_items` dengan `purchases.purchase_date` paling baru (query terpisah lalu gabungkan di server page berdasarkan `product_id`; tampilkan "—" bila belum pernah dibeli). JANGAN mengubah form/tambah/edit produk.
+4. **Modul Pembelian** (konsep catat saja, dua pintu masuk dengan form yang sama):
+   - `app/dashboard/purchases/page.tsx` + client: daftar pembelian menampilkan tanggal, vendor, nomor invoice vendor, **No. SO + nama customer** (bisa diklik ke detail SO; tampil `"-"` bila tanpa SO), grand total, dicatat oleh, terbaru dulu.
+   - `app/dashboard/purchases/tambah/page.tsx` + client form — dapat dibuka dari **dua pintu** dengan form yang sama:
+     - **(a) Dari menu Pembelian**: SO dipilih lewat dropdown pencarian (opsional — boleh dibiarkan kosong untuk pembelian tanpa SO).
+     - **(b) Dari tombol `"+ Catat Pembelian"` di halaman detail SO**: SO terkunci ke SO tersebut dan daftar item + qty **terisi otomatis** dari item SO (termasuk `so_item_id` yang ikut tersimpan). User tinggal memilih vendor, menghapus baris yang bukan dibeli dari vendor tersebut, mengurangi qty bila perlu, dan mengisi harga beli satuan. Prefill tidak dikunci dan **tidak ada validasi pemblokir** bila total qty dibeli melebihi qty SO.
+   - `app/dashboard/purchases/actions.ts`: `createPurchase(...)` dengan guard `requireAdmin()` — mengambil nama profil user login untuk `recorded_by` (`COALESCE(full_name, username)`), insert header `purchases` (termasuk `so_id` nullable) dengan `grand_total` = jumlah `total_price` item yang dihitung ulang di server, lalu insert semua `purchase_items` (termasuk `so_item_id` nullable). Bila insert item gagal, hapus header yang baru dibuat (kompensasi manual) dan kembalikan error.
+   - `app/dashboard/purchases/[id]/page.tsx`: detail pembelian read-only (header termasuk tautan No. SO bila ada + tabel item + grand total). Tanpa tombol edit/hapus di v1.
+5. **Halaman Detail SO (`app/dashboard/sales-orders/[id]/`)**:
+   - Tambahkan tombol **`"+ Catat Pembelian"`** yang membuka form pembelian dengan prefill SO tersebut (`/dashboard/purchases/tambah?so_id=<id>`).
+   - Tampilkan daftar ringkas **"Pembelian Terkait"** (tanggal, vendor, nomor invoice vendor, total) **HANYA di tampilan layar** — JANGAN masukkan ke cetakan SO (`SalesOrderPrintSheet` tetap form cek barang Fase A tanpa nominal).
+6. **Harga beli terakhir di daftar produk** (turunan, read-only): di `app/dashboard/products/page.tsx`/client-nya, tambahkan kolom "Harga Beli Terakhir" yang mengambil, per produk, `unit_price` dari `purchase_items` dengan `purchases.purchase_date` paling baru (query terpisah lalu gabungkan di server page berdasarkan `product_id`; tampilkan "—" bila belum pernah dibeli). JANGAN mengubah form/tambah/edit produk.
 
 ### 7.4 Gerbang Verifikasi Fase D
 
-- SQL §6.2 sudah dikonfirmasi jalan oleh pemilik.
-- `tsc` 0 error, ESLint 0 error, `npm run build` sukses.
+- SQL §7.2 sudah dikonfirmasi jalan oleh pemilik.
+- Matikan `npm run dev` dulu, lalu `npx tsc --noEmit` 0 error, ESLint 0 error, `npm run build` sukses.
 - Skenario uji manual:
-  1. Tambah vendor baru → muncul di daftar dan di dropdown form pembelian.
-  2. Buat pembelian 2 item → grand total = jumlah subtotal; detail pembelian cocok; `recorded_by` = nama user login.
-  3. Kolom "Harga Beli Terakhir" di daftar produk menampilkan harga dari pembelian butir 2; buat pembelian kedua untuk produk yang sama dengan harga berbeda → kolom menampilkan harga terbaru.
-  4. Cek `document_audit_log`: ada baris INSERT untuk vendors/purchases/purchase_items dari aksi butir 1–2 dengan `changed_by` = nama user.
-  5. Login sebagai `atasan`: menu Vendor & Pembelian TIDAK tampil.
+  - `(a)` Tambah vendor baru → muncul di daftar vendor dan di dropdown form pembelian.
+  - `(b)` Catat pembelian dari detail SO dengan prefill, hapus satu baris dan kurangi satu qty → tersimpan, muncul di daftar **Pembelian Terkait** SO tersebut, dan daftar pembelian menampilkan No. SO + nama customer yang benar.
+  - `(c)` Catat pembelian tanpa SO dari menu Pembelian → tersimpan dan kolom SO tampil `"-"`.
+  - `(d)` Kolom "Harga Beli Terakhir" di daftar produk sesuai pembelian terakhir per produk (dan kosong/`—` bila belum pernah dibeli).
+  - `(e)` Perubahan/penambahan data pembelian tercatat di `document_audit_log` dengan `changed_by` = nama user.
+  - `(f)` Cetakan SO (`SalesOrderPrintSheet`) tidak berubah (tetap form cek barang tanpa nominal).
+  - `(g)` Login sebagai `atasan`: menu Vendor & Pembelian TIDAK tampil.
 
 ---
 

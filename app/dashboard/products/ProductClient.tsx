@@ -16,9 +16,15 @@ import {
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
 
-type ProductClientProps = { initialProducts: Tables<"products">[] };
+type ProductClientProps = {
+  initialProducts: Tables<"products">[];
+  lastPurchasePrices: Record<string, number>;
+};
 
-export default function ProductClient({ initialProducts }: ProductClientProps) {
+export default function ProductClient({
+  initialProducts,
+  lastPurchasePrices,
+}: ProductClientProps) {
   const router = useRouter();
   const toast = useToast();
   const products = initialProducts;
@@ -216,6 +222,9 @@ export default function ProductClient({ initialProducts }: ProductClientProps) {
                   <th className="p-4 label-modern">Description</th>
                   <th className="p-4 label-modern text-center">Unit</th>
                   <th className="p-4 label-modern text-right">Base Price</th>
+                  <th className="p-4 label-modern text-right">
+                    Harga Beli Terakhir
+                  </th>
                   <th className="p-4 label-modern">Remark</th>
                   <th className="p-4 label-modern text-center">Aksi</th>
                 </tr>
@@ -233,8 +242,15 @@ export default function ProductClient({ initialProducts }: ProductClientProps) {
                       {p.part_name}
                     </td>
                     <td className="p-4 text-center text-slate-600">{p.unit}</td>
-                    <td className="p-4 font-black text-slate-800 text-right">
+                    <td className="p-4 font-black text-slate-800 text-right tabular-nums">
                       {fmtRp(p.price)}
+                    </td>
+                    <td className="p-4 text-right font-semibold text-slate-600 tabular-nums">
+                      {lastPurchasePrices[p.id] !== undefined ? (
+                        fmtRp(lastPurchasePrices[p.id])
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="p-4 text-slate-500">{p.remark || '-'}</td>
                     <td className="p-4 text-center space-x-4">
@@ -276,6 +292,17 @@ export default function ProductClient({ initialProducts }: ProductClientProps) {
                 <p className="text-xs text-slate-500">
                   {p.remark || 'Tidak ada keterangan'}
                 </p>
+
+                <div className="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+                  <span className="text-slate-500 font-semibold">
+                    Harga Beli Terakhir
+                  </span>
+                  <span className="font-bold text-slate-700 tabular-nums">
+                    {lastPurchasePrices[p.id] !== undefined
+                      ? fmtRp(lastPurchasePrices[p.id])
+                      : '—'}
+                  </span>
+                </div>
 
                 <div className="flex justify-between items-center pt-3 border-t border-slate-100 mt-1">
                   <span className="text-xs text-slate-500 font-bold">

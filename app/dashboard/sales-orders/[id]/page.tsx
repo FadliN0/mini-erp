@@ -21,7 +21,16 @@ export default async function SalesOrderDetailPage({
   if (!salesOrder) notFound();
 
   // Ambil data pendukung secara paralel
-  const [customerRes, addressRes, itemsRes, doRes, invRes, quotationRes, allAddressesRes] = await Promise.all([
+  const [
+    customerRes,
+    addressRes,
+    itemsRes,
+    doRes,
+    invRes,
+    quotationRes,
+    allAddressesRes,
+    purchasesRes,
+  ] = await Promise.all([
     salesOrder.customer_id
       ? supabase.from('customers').select('*').eq('id', salesOrder.customer_id).single()
       : Promise.resolve({ data: null }),
@@ -43,7 +52,24 @@ export default async function SalesOrderDetailPage({
           .select('id, address_type, complete_address, pic_name, pic_phone')
           .eq('customer_id', salesOrder.customer_id)
       : Promise.resolve({ data: [] }),
+    supabase
+      .from('purchases')
+      .select('id, purchase_date, vendor_invoice_no, grand_total, vendors(name)')
+      .eq('so_id', id)
+      .order('purchase_date', { ascending: false })
+      .order('created_at', { ascending: false }),
   ]);
+
+  const relatedPurchases = (purchasesRes.data ?? []).map((p) => {
+    const vendorRel = Array.isArray(p.vendors) ? p.vendors[0] : p.vendors;
+    return {
+      id: p.id,
+      purchase_date: p.purchase_date,
+      vendor_name: vendorRel?.name ?? '-',
+      vendor_invoice_no: p.vendor_invoice_no,
+      grand_total: Number(p.grand_total ?? 0),
+    };
+  });
 
   return (
     <SalesOrderDetailClient
@@ -55,6 +81,7 @@ export default async function SalesOrderDetailPage({
       hasInvoice={(invRes.count || 0) > 0}
       initialFranco={quotationRes.data?.franco ?? ''}
       customerAddresses={allAddressesRes.data || []}
+      relatedPurchases={relatedPurchases}
     />
   );
 }

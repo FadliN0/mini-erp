@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { fetchProductHistoryAction } from '../actions';
 import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
@@ -72,20 +73,41 @@ export default function ProductsTab({
       'Nama Barang',
       'Qty',
       'Satuan',
-      'Harga Satuan',
-      'Total Harga',
+      'Harga Jual',
+      'Total Pendapatan',
+      'Vendor Pembelian',
+      'Harga Beli',
     ];
-    const rows = productHistory.map((item) => [
-      new Date(item.sales_orders?.created_at || '').toLocaleDateString('id-ID'),
-      `"${item.sales_orders?.customers?.company_name || '-'}"`,
-      item.sales_orders?.so_number ?? '',
-      `"${item.products.part_code}"`,
-      `"${item.products.part_name}"`,
-      item.qty,
-      item.products.unit,
-      item.unit_price,
-      item.total_price,
-    ]);
+    const rows = productHistory.map((item) => {
+      const vendorNames =
+        item.purchases.length > 0
+          ? item.purchases.map((p) => p.vendor_name).join(' / ')
+          : '-';
+      const buyPrices =
+        item.purchases.length > 0
+          ? item.purchases
+              .map((p) =>
+                item.purchases.length > 1
+                  ? `${p.unit_price} (${p.qty})`
+                  : `${p.unit_price}`,
+              )
+              .join(' / ')
+          : '-';
+
+      return [
+        new Date(item.sales_orders?.created_at || '').toLocaleDateString('id-ID'),
+        `"${item.sales_orders?.customers?.company_name || '-'}"`,
+        item.sales_orders?.so_number ?? '',
+        `"${item.products.part_code}"`,
+        `"${item.products.part_name}"`,
+        item.qty,
+        item.products.unit,
+        item.unit_price,
+        item.total_price,
+        `"${vendorNames}"`,
+        `"${buyPrices}"`,
+      ];
+    });
     downloadBlob(headers, rows, `Riwayat_Barang_${productSearch || 'Klien'}.csv`);
   };
 
@@ -156,8 +178,8 @@ export default function ProductsTab({
             )}
           </div>
           {productHistory.length > 0 && (
-            <div className="overflow-x-auto max-h-[65vh] custom-scrollbar">
-              <table className="w-full text-left text-sm border-collapse">
+            <div className="overflow-auto max-h-[65vh] custom-scrollbar">
+              <table className="w-full text-left text-sm border-collapse min-w-[960px]">
                 <thead className="bg-slate-100 font-black text-slate-600 uppercase text-[10px] tracking-wider sticky top-0 z-20 shadow-inner">
                   <tr>
                     <th className="p-4 border-b">Tanggal</th>
@@ -167,15 +189,17 @@ export default function ProductsTab({
                     <th className="p-4 border-b text-center">Qty</th>
                     <th className="p-4 border-b text-right">Harga Jual</th>
                     <th className="p-4 border-b text-right">Total Pendapatan</th>
+                    <th className="p-4 border-b">Vendor</th>
+                    <th className="p-4 border-b text-right">Harga Beli</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {productHistory.map((item, idx) => (
+                  {productHistory.map((item) => (
                     <tr
-                      key={idx}
+                      key={item.id}
                       className="hover:bg-emerald-50/50 transition-colors"
                     >
-                      <td className="p-4 font-medium text-slate-600">
+                      <td className="p-4 font-medium text-slate-600 whitespace-nowrap">
                         {new Date(
                           item.sales_orders?.created_at || '',
                         ).toLocaleDateString('id-ID')}
@@ -183,7 +207,7 @@ export default function ProductsTab({
                       <td className="p-4 font-black text-slate-900 uppercase">
                         {item.sales_orders?.customers?.company_name}
                       </td>
-                      <td className="p-4 font-mono font-bold text-blue-600 text-xs">
+                      <td className="p-4 font-mono font-bold text-blue-600 text-xs whitespace-nowrap">
                         {item.sales_orders?.so_number}
                       </td>
                       <td className="p-4">
@@ -194,14 +218,57 @@ export default function ProductsTab({
                           {item.products?.part_name}
                         </div>
                       </td>
-                      <td className="p-4 text-center font-black text-emerald-600">
+                      <td className="p-4 text-center font-black text-emerald-600 whitespace-nowrap tabular-nums">
                         {item.qty} {item.products?.unit}
                       </td>
-                      <td className="p-4 text-right font-medium text-slate-600">
+                      <td className="p-4 text-right font-medium text-slate-600 whitespace-nowrap tabular-nums">
                         {fmtRp(item.unit_price)}
                       </td>
-                      <td className="p-4 text-right font-black text-slate-900">
+                      <td className="p-4 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">
                         {fmtRp(item.total_price)}
+                      </td>
+                      <td className="p-4">
+                        {item.purchases.length === 0 ? (
+                          <span className="text-slate-400 text-xs">—</span>
+                        ) : (
+                          <div className="space-y-1">
+                            {item.purchases.map((p, pIdx) => (
+                              <div
+                                key={`${p.purchase_id}-v-${pIdx}`}
+                                className="text-xs leading-snug"
+                              >
+                                <Link
+                                  href={`/dashboard/purchases/${p.purchase_id}`}
+                                  className="font-bold text-slate-800 hover:text-blue-600 transition-colors"
+                                >
+                                  {p.vendor_name}
+                                </Link>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4 text-right whitespace-nowrap">
+                        {item.purchases.length === 0 ? (
+                          <span className="text-slate-400 text-xs">—</span>
+                        ) : (
+                          <div className="space-y-1">
+                            {item.purchases.map((p, pIdx) => (
+                              <div
+                                key={`${p.purchase_id}-p-${pIdx}`}
+                                className="text-xs leading-snug font-bold text-amber-700 tabular-nums"
+                              >
+                                {fmtRp(p.unit_price)}
+                                {item.purchases.length > 1 ||
+                                p.qty !== item.qty ? (
+                                  <span className="text-slate-400 font-normal ml-1">
+                                    ({p.qty} {item.products?.unit})
+                                  </span>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

@@ -9,7 +9,7 @@ import {
   createInvoiceFromSoAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
-import { fmtDateGB } from "@/lib/format";
+import { fmtDateGB, fmtDateID, fmtRp } from "@/lib/format";
 import {
   DUE_TERM_UNITS,
   FRANCO_SUGGESTIONS,
@@ -31,6 +31,14 @@ type BillingAddressOption = Pick<
   "id" | "address_type" | "complete_address" | "pic_name" | "pic_phone"
 >;
 
+export type RelatedPurchaseSummary = {
+  id: string;
+  purchase_date: string;
+  vendor_name: string;
+  vendor_invoice_no: string | null;
+  grand_total: number;
+};
+
 export default function SalesOrderDetailClient({
   salesOrder: initialSalesOrder,
   customer,
@@ -40,6 +48,7 @@ export default function SalesOrderDetailClient({
   hasInvoice,
   initialFranco = "",
   customerAddresses = [],
+  relatedPurchases = [],
 }: {
   salesOrder: Tables<"sales_orders">;
   customer: Tables<"customers"> | null;
@@ -49,6 +58,7 @@ export default function SalesOrderDetailClient({
   hasInvoice: boolean;
   initialFranco?: string;
   customerAddresses?: BillingAddressOption[];
+  relatedPurchases?: RelatedPurchaseSummary[];
 }) {
   const router = useRouter();
   const [salesOrder, setSalesOrder] = useState<Tables<"sales_orders">>(initialSalesOrder);
@@ -86,14 +96,14 @@ export default function SalesOrderDetailClient({
       ? customerAddresses
       : address
         ? [
-            {
-              id: address.id,
-              address_type: address.address_type,
-              complete_address: address.complete_address,
-              pic_name: address.pic_name,
-              pic_phone: address.pic_phone,
-            },
-          ]
+          {
+            id: address.id,
+            address_type: address.address_type,
+            complete_address: address.complete_address,
+            pic_name: address.pic_name,
+            pic_phone: address.pic_phone,
+          },
+        ]
         : [];
 
   const defaultBillingAddressId =
@@ -104,7 +114,7 @@ export default function SalesOrderDetailClient({
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invDeliveryTerm, setInvDeliveryTerm] = useState(initialFranco);
   const [invPaymentCategory, setInvPaymentCategory] = useState<PaymentCategory>(
-    "Bayar Setelah Pengiriman",
+    "Payment on Delivery (POD)",
   );
   const [invDueTermValue, setInvDueTermValue] = useState<string>("30");
   const [invDueTermUnit, setInvDueTermUnit] = useState<DueTermUnit>("Hari");
@@ -132,7 +142,7 @@ export default function SalesOrderDetailClient({
 
   const handleOpenInvoiceModal = () => {
     setInvDeliveryTerm(initialFranco);
-    setInvPaymentCategory("Bayar Setelah Pengiriman");
+    setInvPaymentCategory("Payment on Delivery (POD)");
     setInvDueTermValue("30");
     setInvDueTermUnit("Hari");
     setInvAddressId(defaultBillingAddressId);
@@ -217,9 +227,8 @@ export default function SalesOrderDetailClient({
                 onChange={(e) => handleUpdateStatus(e.target.value)}
                 disabled={isStatusLocked || isUpdatingStatus}
                 title="Status Sales Order"
-                className={`input-modern font-bold h-10 sm:h-[42px] w-[112px] text-[10px] px-2 sm:text-sm sm:px-3 sm:w-44 ${
-                  isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
-                }`}
+                className={`input-modern font-bold h-10 sm:h-[42px] w-[112px] text-[10px] px-2 sm:text-sm sm:px-3 sm:w-44 ${isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
+                  }`}
               >
                 <option value="Open">Open</option>
                 <option value="Processing">Processing</option>
@@ -323,6 +332,75 @@ export default function SalesOrderDetailClient({
         address={address}
         items={items}
       />
+
+      {/* DAFTAR RINGKAS PEMBELIAN TERKAIT — HANYA DI LAYAR (TIDAK IKUT CETAKAN SO) */}
+      <div className="print:hidden w-full max-w-[210mm] mx-auto card-modern overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-black text-slate-800">
+              Pembelian Terkait ({relatedPurchases.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Daftar pembelian vendor untuk pesanan ini (hanya tampil di layar,
+              tidak ikut dicetak).
+            </p>
+          </div>
+          {salesOrder.status !== "Cancelled" && (
+            <Link
+              href={`/dashboard/purchases/tambah?so_id=${salesOrder.id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2 rounded-xl transition-colors shadow-sm"
+            >
+              + Catat Pembelian
+            </Link>
+          )}
+        </div>
+
+        {relatedPurchases.length === 0 ? (
+          <div className="p-6 text-center text-xs sm:text-sm text-slate-500">
+            Belum ada pembelian vendor tercatat untuk Sales Order ini.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm border-collapse min-w-[540px]">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5 label-modern">Tanggal</th>
+                  <th className="p-3.5 label-modern">Vendor</th>
+                  <th className="p-3.5 label-modern">No. Invoice Vendor</th>
+                  <th className="p-3.5 label-modern text-right">Total</th>
+                  <th className="p-3.5 label-modern text-center">Detail</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {relatedPurchases.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50/70">
+                    <td className="p-3.5 font-semibold text-slate-800 whitespace-nowrap">
+                      {fmtDateID(p.purchase_date)}
+                    </td>
+                    <td className="p-3.5 font-bold text-slate-800">
+                      {p.vendor_name}
+                    </td>
+                    <td className="p-3.5 font-mono text-xs text-slate-700">
+                      {p.vendor_invoice_no || "-"}
+                    </td>
+                    <td className="p-3.5 text-right font-black text-slate-900 tabular-nums whitespace-nowrap">
+                      {fmtRp(p.grand_total)}
+                    </td>
+                    <td className="p-3.5 text-center">
+                      <Link
+                        href={`/dashboard/purchases/${p.id}`}
+                        className="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wide"
+                      >
+                        Lihat
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* MODAL BUAT INVOICE PENAGIHAN (FASE C) */}
       <div className="print:hidden">
