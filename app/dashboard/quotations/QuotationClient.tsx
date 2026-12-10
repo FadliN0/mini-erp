@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { deleteQuotationAction } from './actions';
+import { cancelQuotationAction } from './[id]/actions';
 import { useToast } from '@/components/ui/Alert';
+import Modal from '@/components/ui/Modal';
+import { getErrorMessage } from '@/lib/errors';
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
 import { QuotationStaleBadge, QuotationStatusBadge } from "@/components/ui/status-badges";
@@ -15,13 +17,20 @@ type QuotationListRow = Tables<"quotations"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
 };
 
-type QuotationClientProps = { initialQuotations: QuotationListRow[] };
+type QuotationClientProps = {
+  initialQuotations: QuotationListRow[];
+  userRole?: string | null;
+};
 
 const QO_FILTER_DEFAULTS = { q: '', customer: '', status: 'aktif' };
 
 export default function QuotationClient({
   initialQuotations,
+  userRole = null,
 }: QuotationClientProps) {
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
+  const canCancel =
+    userRole === 'admin' || userRole === 'atasan' || userRole === 'superadmin';
   const router = useRouter();
   const quotations = initialQuotations;
   const loading = false;
@@ -30,6 +39,13 @@ export default function QuotationClient({
     QO_FILTER_DEFAULTS,
   );
   const toast = useToast();
+
+  const [cancelTarget, setCancelTarget] = useState<{
+    id: string;
+    quotation_number: string;
+  } | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const customerOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -43,19 +59,33 @@ export default function QuotationClient({
       .sort((a, b) => a.name.localeCompare(b.name, 'id'));
   }, [quotations]);
 
-  const handleDelete = async (id: string, qNumber: string) => {
-    const isConfirm = window.confirm(
-      `Yakin ingin menghapus dokumen penawaran ${qNumber}?\nTindakan ini tidak bisa dibatalkan.`,
-    );
-    if (!isConfirm) return;
+  const handleOpenCancelModal = (id: string, qNumber: string) => {
+    setCancelTarget({ id, quotation_number: qNumber });
+    setCancelReason('');
+  };
 
-    const res = await deleteQuotationAction(id);
-    if (!res.success) {
-      toast.error(`Gagal menghapus: ${res.error}`, 'Error');
-      return;
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setIsCancelling(true);
+    try {
+      const res = await cancelQuotationAction(cancelTarget.id, cancelReason);
+      if (!res.success) throw new Error(res.error);
+      toast.success(
+        `Quotation ${cancelTarget.quotation_number} berhasil ditandai Batal.`,
+        'Sukses',
+      );
+      setCancelTarget(null);
+      setCancelReason('');
+      router.refresh();
+    } catch (err) {
+      toast.error(
+        `Gagal membatalkan Quotation: ${getErrorMessage(err)}`,
+        'Error',
+      );
+    } finally {
+      setIsCancelling(false);
     }
-    toast.success('Berhasil menghapus dokumen', 'Success');
-    router.refresh();
   };
 
   const staleCount = useMemo(
@@ -101,25 +131,27 @@ export default function QuotationClient({
             Kelola dan cetak surat penawaran harga alat berat.
           </p>
         </div>
-        <Link
-          href="/dashboard/quotations/create"
-          className="btn-primary w-full md:w-auto"
-        >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        {canMutate && (
+          <Link
+            href="/dashboard/quotations/create"
+            className="btn-primary w-full md:w-auto"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-            />
-          </svg>
-          Buat Penawaran Baru
-        </Link>
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+            Buat Penawaran Baru
+          </Link>
+        )}
       </div>
 
       {/* PENCARIAN & FILTER */}
@@ -324,25 +356,29 @@ export default function QuotationClient({
                           </svg>
                           Buka
                         </Link>
-                        <button
-                          onClick={() => handleDelete(q.id, q.quotation_number)}
-                          className="text-xs font-bold text-rose-500 hover:text-rose-700 hover:bg-rose-50 p-1.5 rounded-lg transition-colors"
-                          title="Hapus Dokumen"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
+                        {canCancel && (q.status === 'Draft' || q.status === 'Sent') && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCancelModal(q.id, q.quotation_number)}
+                            className="text-xs font-bold text-rose-500 hover:text-rose-700 hover:bg-rose-50 p-1.5 rounded-lg transition-colors"
+                            title="Batalkan Quotation"
+                            aria-label={`Batalkan Quotation ${q.quotation_number}`}
                           >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
-                        </button>
+                            <svg
+                              className="w-4 h-4"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
+                              />
+                            </svg>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -396,26 +432,29 @@ export default function QuotationClient({
                 </div>
 
                 <div className="flex justify-between items-center gap-3 pt-3 border-t border-slate-100 mt-1">
-                  <button
-                    onClick={() => handleDelete(q.id, q.quotation_number)}
-                    title="Hapus Dokumen"
-                    aria-label="Hapus Dokumen"
-                    className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg bg-rose-50 text-rose-500 active:bg-rose-100 transition-colors"
-                  >
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
+                  {canCancel && (q.status === 'Draft' || q.status === 'Sent') && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCancelModal(q.id, q.quotation_number)}
+                      title="Batalkan Quotation"
+                      aria-label={`Batalkan Quotation ${q.quotation_number}`}
+                      className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg bg-rose-50 text-rose-500 active:bg-rose-100 transition-colors"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
-                  </button>
+                      <svg
+                        className="w-5 h-5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
+                        />
+                      </svg>
+                    </button>
+                  )}
                   <Link
                     href={`/dashboard/quotations/${q.id}`}
                     className="flex-1 text-center text-xs font-bold text-blue-600 bg-blue-50 px-4 py-2 rounded-lg"
@@ -428,6 +467,61 @@ export default function QuotationClient({
           </div>
         </>
       )}
+
+      {/* MODAL KONFIRMASI BATALKAN QUOTATION */}
+      <Modal
+        isOpen={!!cancelTarget}
+        onClose={() => {
+          if (!isCancelling) setCancelTarget(null);
+        }}
+        title="Batalkan Quotation"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isCancelling}
+              onClick={() => setCancelTarget(null)}
+              className="btn-secondary"
+            >
+              Kembali
+            </button>
+            <button
+              type="submit"
+              form="listCancelQuotationForm"
+              disabled={isCancelling}
+              className="btn-danger"
+            >
+              {isCancelling ? 'Memproses...' : 'Ya, Batalkan QO'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="listCancelQuotationForm"
+          onSubmit={handleConfirmCancel}
+          className="space-y-4"
+        >
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-900">
+            Quotation <strong>{cancelTarget?.quotation_number}</strong> akan
+            ditandai <strong>Batal</strong> dan disembunyikan dari daftar aktif
+            (tidak bisa diedit, dicetak, atau dibuatkan SO). Anda tetap dapat
+            mengaktifkannya kembali dari filter status <strong>Batal</strong>.
+          </div>
+          <div>
+            <label htmlFor="list-qo-cancel-reason" className="label-modern">
+              Alasan Pembatalan (Opsional)
+            </label>
+            <textarea
+              id="list-qo-cancel-reason"
+              rows={3}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Mis. Klien tidak jadi order, harga kalah tender, atau sudah diganti penawaran baru..."
+              className="input-modern mt-1"
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

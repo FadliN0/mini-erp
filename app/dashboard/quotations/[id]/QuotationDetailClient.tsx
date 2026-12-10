@@ -4,15 +4,13 @@ import Link from "next/link";
 import {
   updateQuotationStatusAction,
   generateSalesOrderAction,
-  cancelQuotationAction,
   reactivateQuotationAction,
   updateQuotationDatesSuperAdminAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import { fmtDateID } from "@/lib/format";
 import { todayJakartaISO } from "@/lib/invoice-terms";
-import { getQuotationStaleInfo, isQuotationCancelled } from "@/lib/quotation-status";
-import { QuotationStaleBadge } from "@/components/ui/status-badges";
+import { isQuotationCancelled } from "@/lib/quotation-status";
 import Modal from "@/components/ui/Modal";
 import type { Tables } from "@/lib/database.types";
 import QuotationPrintSheet from "./QuotationPrintSheet";
@@ -85,7 +83,6 @@ export default function QuotationDetailClient({
   const canCancelOrReactivate =
     userRole === "admin" || userRole === "atasan" || isSuperAdmin;
   const isCancelled = isQuotationCancelled(quotation.status);
-  const staleInfo = getQuotationStaleInfo(quotation);
 
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [editCreatedDate, setEditCreatedDate] = useState(
@@ -130,9 +127,6 @@ export default function QuotationDetailClient({
     }
   };
 
-  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
-  const [cancelReasonInput, setCancelReasonInput] = useState("");
-  const [isCancelling, setIsCancelling] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
 
   const subTotal = (items || []).reduce(
@@ -165,28 +159,6 @@ export default function QuotationDetailClient({
     window.print();
     if (quotation.status === "Draft" && canOperateAdmin) {
       handleUpdateStatus("Sent");
-    }
-  };
-
-  const handleConfirmCancel = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsCancelling(true);
-    try {
-      const res = await cancelQuotationAction(id, cancelReasonInput);
-      if (!res.success) throw new Error(res.error);
-      setQuotation({
-        ...quotation,
-        status: "Cancelled",
-        cancel_reason: res.cancel_reason,
-        cancelled_at: res.cancelled_at,
-      });
-      setIsCancelModalOpen(false);
-      setCancelReasonInput("");
-      toast.success("Quotation berhasil ditandai Batal.", "Sukses");
-    } catch (error) {
-      toast.error(`Gagal membatalkan Quotation: ${getErrorMessage(error)}`);
-    } finally {
-      setIsCancelling(false);
     }
   };
 
@@ -340,9 +312,6 @@ export default function QuotationDetailClient({
                     {quotation.status === "Rejected" && "Ditolak (Rejected)"}
                   </div>
                 )}
-                {!isLocked && staleInfo.isStale && (
-                  <QuotationStaleBadge daysOverdue={staleInfo.daysOverdue} />
-                )}
                 {!isLocked && canOperateAdmin && quotation.status === "Sent" && (
                   <button
                     onClick={() => handleUpdateStatus("Approved")}
@@ -446,34 +415,6 @@ export default function QuotationDetailClient({
                       <span className="btn-label">Revisi</span>
                     </Link>
                   )}
-                  {canCancelOrReactivate &&
-                    (quotation.status === "Draft" || quotation.status === "Sent") && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCancelReasonInput("");
-                          setIsCancelModalOpen(true);
-                        }}
-                        title="Tandai Batal"
-                        aria-label="Tandai Batal"
-                        className="btn-icon-mobile inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 sm:py-2 rounded-xl font-bold text-sm transition-colors"
-                      >
-                        <svg
-                          className="w-5 h-5 sm:w-4 sm:h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
-                          />
-                        </svg>
-                        <span className="btn-label">Tandai Batal</span>
-                      </button>
-                    )}
                 </>
               )}
             </div>
@@ -685,63 +626,6 @@ export default function QuotationDetailClient({
               >
                 {isSavingDates ? "Menyimpan..." : "Simpan Tanggal"}
               </button>
-            </div>
-          </form>
-        </Modal>
-      </div>
-
-      {/* ── MODAL TANDAI BATAL QUOTATION ── */}
-      <div className="print:hidden">
-        <Modal
-          isOpen={isCancelModalOpen}
-          onClose={() => {
-            if (!isCancelling) setIsCancelModalOpen(false);
-          }}
-          title="Tandai Quotation Batal"
-          footer={
-            <>
-              <button
-                type="button"
-                disabled={isCancelling}
-                onClick={() => setIsCancelModalOpen(false)}
-                className="btn-secondary"
-              >
-                Kembali
-              </button>
-              <button
-                type="submit"
-                form="cancelQuotationForm"
-                disabled={isCancelling}
-                className="btn-danger"
-              >
-                {isCancelling ? "Memproses..." : "Ya, Tandai Batal"}
-              </button>
-            </>
-          }
-        >
-          <form
-            id="cancelQuotationForm"
-            onSubmit={handleConfirmCancel}
-            className="space-y-4"
-          >
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-900">
-              Quotation <strong>{quotation.quotation_number}</strong> akan
-              ditandai <strong>Batal</strong> dan disembunyikan dari daftar
-              aktif (tidak bisa diedit, dicetak, atau dibuatkan SO). Anda tetap
-              dapat mengaktifkannya kembali nanti.
-            </div>
-            <div>
-              <label htmlFor="qo-cancel-reason" className="label-modern">
-                Alasan Pembatalan (Opsional)
-              </label>
-              <textarea
-                id="qo-cancel-reason"
-                rows={3}
-                value={cancelReasonInput}
-                onChange={(e) => setCancelReasonInput(e.target.value)}
-                placeholder="Mis. Klien tidak jadi order, harga kalah tender, atau sudah diganti penawaran baru..."
-                className="input-modern mt-1"
-              />
             </div>
           </form>
         </Modal>

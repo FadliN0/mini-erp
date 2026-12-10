@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth-guards';
 import { createClient } from '@/lib/supabaseServer';
+import { createAdminClient } from '@/lib/supabaseAdmin';
 import { getErrorMessage } from '@/lib/errors';
 
 const MAX_SIGNATURE_BYTES = 500 * 1024;
@@ -60,11 +61,24 @@ export async function saveSignaturePath(path: string): Promise<{
       .from('signatures')
       .createSignedUrl(cleanPath, 3600);
 
+    let signedUrl = signed?.signedUrl ?? null;
+    if (!signedUrl) {
+      try {
+        const admin = createAdminClient();
+        const { data: adminSigned } = await admin.storage
+          .from('signatures')
+          .createSignedUrl(cleanPath, 3600);
+        signedUrl = adminSigned?.signedUrl ?? null;
+      } catch {
+        // Abaikan jika service role tidak tersedia
+      }
+    }
+
     revalidatePath('/dashboard/profile');
 
     return {
       success: true,
-      signatureUrl: signed?.signedUrl ?? null,
+      signatureUrl: signedUrl,
       message: 'Tanda tangan berhasil disimpan.',
     };
   } catch (error) {
