@@ -7,7 +7,11 @@ import Modal from "@/components/ui/Modal";
 import {
   updateSalesOrderStatusAction,
   createInvoiceFromSoAction,
+  updateSalesOrderDateSuperAdminAction,
 } from "./actions";
+import EditSalesOrderItemsModal, {
+  type SoProductOption,
+} from "./EditSalesOrderItemsModal";
 import { getErrorMessage } from "@/lib/errors";
 import { fmtDateGB, fmtDateID, fmtRp } from "@/lib/format";
 import {
@@ -49,6 +53,10 @@ export default function SalesOrderDetailClient({
   initialFranco = "",
   customerAddresses = [],
   relatedPurchases = [],
+  userRole = null,
+  allProducts = [],
+  deliveredQtyByItem = {},
+  invoicedItemIds = [],
 }: {
   salesOrder: Tables<"sales_orders">;
   customer: Tables<"customers"> | null;
@@ -59,12 +67,49 @@ export default function SalesOrderDetailClient({
   initialFranco?: string;
   customerAddresses?: BillingAddressOption[];
   relatedPurchases?: RelatedPurchaseSummary[];
+  userRole?: string | null;
+  allProducts?: SoProductOption[];
+  deliveredQtyByItem?: Record<string, number>;
+  invoicedItemIds?: string[];
 }) {
+  const isSuperAdmin = userRole === "superadmin";
+  const canOperateAdmin = userRole !== "atasan";
   const router = useRouter();
   const [salesOrder, setSalesOrder] = useState<Tables<"sales_orders">>(initialSalesOrder);
   const toast = useToast();
   const [isCreatingInvoice, startInvoiceTransition] = useTransition();
   const [isUpdatingStatus, startStatusTransition] = useTransition();
+
+  // Modal Superadmin: Koreksi Tanggal SO & Edit Item SO
+  const [isDateModalOpen, setIsDateModalOpen] = useState(false);
+  const [editSoDate, setEditSoDate] = useState(
+    initialSalesOrder.created_at
+      ? todayJakartaISO(new Date(initialSalesOrder.created_at))
+      : todayJakartaISO(),
+  );
+  const [isSavingDate, setIsSavingDate] = useState(false);
+  const [isItemsModalOpen, setIsItemsModalOpen] = useState(false);
+
+  const handleSaveSoDate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+    setIsSavingDate(true);
+    try {
+      const res = await updateSalesOrderDateSuperAdminAction(
+        salesOrder.id,
+        editSoDate,
+      );
+      if (!res.success) throw new Error(res.error);
+      setSalesOrder({ ...salesOrder, created_at: res.created_at });
+      setIsDateModalOpen(false);
+      toast.success("Tanggal Sales Order berhasil dikoreksi.", "Sukses");
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal mengoreksi tanggal: ${getErrorMessage(error)}`, "Error");
+    } finally {
+      setIsSavingDate(false);
+    }
+  };
   const handlePrint = () => window.print();
   const handleUpdateStatus = (newStatus: string) => {
     if (newStatus === "Completed") {
@@ -199,9 +244,9 @@ export default function SalesOrderDetailClient({
           {/* Kiri: Tombol Kembali & Status (sejajar di mobile) */}
           <div className="flex flex-row items-center gap-2 sm:gap-4 min-w-0">
             <Link
-              href="/dashboard/sales-orders"
+              href={canOperateAdmin ? "/dashboard/sales-orders" : "/dashboard/monitoring?tab=pesanan"}
               aria-label="Kembali"
-              title="Kembali"
+              title={canOperateAdmin ? "Kembali" : "Kembali ke Monitoring"}
               className="inline-flex items-center justify-center w-10 h-10 sm:w-auto sm:h-auto sm:p-3 bg-slate-50 hover:bg-slate-100 text-slate-500 rounded-xl transition-colors border border-slate-200 shrink-0"
             >
               <svg
@@ -225,9 +270,9 @@ export default function SalesOrderDetailClient({
               <select
                 value={salesOrder.status || ""}
                 onChange={(e) => handleUpdateStatus(e.target.value)}
-                disabled={isStatusLocked || isUpdatingStatus}
+                disabled={!canOperateAdmin || isStatusLocked || isUpdatingStatus}
                 title="Status Sales Order"
-                className={`input-modern font-bold h-10 sm:h-[42px] w-[112px] text-[10px] px-2 sm:text-sm sm:px-3 sm:w-44 ${isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
+                className={`input-modern font-bold h-10 sm:h-[42px] w-[112px] text-[10px] px-2 sm:text-sm sm:px-3 sm:w-44 ${!canOperateAdmin || isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
                   }`}
               >
                 <option value="Open">Open</option>
@@ -241,7 +286,7 @@ export default function SalesOrderDetailClient({
           </div>
           {/* Kanan: Action Buttons */}
           <div className="flex flex-row items-center sm:flex-wrap md:justify-end gap-2 sm:gap-2.5 shrink-0">
-            {(isActionable || hasDO || hasInvoice) && (
+            {canOperateAdmin && (isActionable || hasDO || hasInvoice) && (
               <div className="flex items-center gap-2 sm:gap-2.5">
                 {/* Tombol Buat DO: tetap tersedia selama SO belum Completed/Cancelled → mendukung DO partial */}
                 {isActionable && (
@@ -325,6 +370,45 @@ export default function SalesOrderDetailClient({
             </button>
           </div>
         </div>
+
+        {/* BAR KOREKSI KHUSUS SUPERADMIN (RAPI & TIDAK MEMADATI HEADER) */}
+        {isSuperAdmin && (
+          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-purple-600" />
+              Koreksi Superadmin
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsItemsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors shadow-sm"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit / Ganti Item SO
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditSoDate(
+                    salesOrder.created_at
+                      ? todayJakartaISO(new Date(salesOrder.created_at))
+                      : todayJakartaISO(),
+                  );
+                  setIsDateModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold transition-colors"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                Koreksi Tanggal SO
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       <SalesOrderPrintSheet
         salesOrder={salesOrder}
@@ -345,7 +429,7 @@ export default function SalesOrderDetailClient({
               tidak ikut dicetak).
             </p>
           </div>
-          {salesOrder.status !== "Cancelled" && (
+          {canOperateAdmin && salesOrder.status !== "Cancelled" && (
             <Link
               href={`/dashboard/purchases/tambah?so_id=${salesOrder.id}`}
               className="inline-flex items-center gap-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2 rounded-xl transition-colors shadow-sm"
@@ -606,6 +690,73 @@ export default function SalesOrderDetailClient({
             </div>
           </form>
         </Modal>
+
+        {/* MODAL KOREKSI TANGGAL SO (KHUSUS SUPERADMIN) */}
+        <Modal
+          isOpen={isDateModalOpen && isSuperAdmin}
+          onClose={() => {
+            if (!isSavingDate) setIsDateModalOpen(false);
+          }}
+          title="Koreksi Tanggal Sales Order (Superadmin)"
+        >
+          <form onSubmit={handleSaveSoDate} className="space-y-4">
+            <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs text-purple-800 leading-relaxed">
+              Mengubah tanggal pesanan pada cetakan SO{" "}
+              <strong>{salesOrder.so_number}</strong>, Monitoring, dan laporan.
+              Tercatat otomatis di Audit Log.
+            </div>
+            <div>
+              <label htmlFor="sa-so-date" className="label-modern">
+                Tanggal Sales Order
+              </label>
+              <input
+                id="sa-so-date"
+                type="date"
+                required
+                value={editSoDate}
+                onChange={(e) => setEditSoDate(e.target.value)}
+                className="input-modern mt-1 font-bold"
+              />
+            </div>
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isSavingDate}
+                onClick={() => setIsDateModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingDate}
+                className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:opacity-50 transition-colors"
+              >
+                {isSavingDate ? "Menyimpan..." : "Simpan Tanggal"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* MODAL EDIT / GANTI ITEM SO (KHUSUS SUPERADMIN) */}
+        {isSuperAdmin && (
+          <EditSalesOrderItemsModal
+            isOpen={isItemsModalOpen}
+            onClose={() => setIsItemsModalOpen(false)}
+            soId={salesOrder.id}
+            soNumber={salesOrder.so_number}
+            initialItems={items}
+            initialGrandTotal={Number(salesOrder.grand_total ?? soItemsSubTotal)}
+            hasInvoice={hasInvoice}
+            products={allProducts}
+            deliveredQtyByItem={deliveredQtyByItem}
+            invoicedItemIds={invoicedItemIds}
+            onSaved={({ grand_total, status }) => {
+              setSalesOrder((prev) => ({ ...prev, grand_total, status }));
+              router.refresh();
+            }}
+          />
+        )}
       </div>
     </div>
   );

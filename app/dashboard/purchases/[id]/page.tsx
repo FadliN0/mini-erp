@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
 import { fmtDateID, fmtRp } from '@/lib/format';
+import DeletePurchaseButton from './DeletePurchaseButton';
+import EditPurchaseDateButton from './EditPurchaseDateButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +15,7 @@ export default async function PurchaseDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: purchase }, { data: items }] = await Promise.all([
+  const [{ data: purchase }, { data: items }, userRes] = await Promise.all([
     supabase
       .from('purchases')
       .select(
@@ -27,10 +29,21 @@ export default async function PurchaseDetailPage({
         'id, product_id, so_item_id, qty, unit_price, total_price, products(part_code, part_name, unit, remark)',
       )
       .eq('purchase_id', id),
+    supabase.auth.getUser(),
   ]);
 
   if (!purchase) {
     notFound();
+  }
+
+  let isSuperAdmin = false;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    isSuperAdmin = profile?.role?.toLowerCase() === 'superadmin';
   }
 
   const vendorRel = Array.isArray(purchase.vendors)
@@ -62,27 +75,38 @@ export default async function PurchaseDetailPage({
           </p>
         </div>
 
-        <Link
-          href="/dashboard/purchases"
-          title="Kembali"
-          aria-label="Kembali"
-          className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
-        >
-          <svg
-            className="w-5 h-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        <div className="flex items-center gap-2 shrink-0">
+          {isSuperAdmin && (
+            <>
+              <EditPurchaseDateButton
+                purchaseId={purchase.id}
+                initialDate={purchase.purchase_date}
+              />
+              <DeletePurchaseButton purchaseId={purchase.id} />
+            </>
+          )}
+          <Link
+            href="/dashboard/purchases"
+            title="Kembali"
+            aria-label="Kembali"
+            className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M10 19l-7-7m0 0l7-7m-7 7h18"
-            />
-          </svg>
-          <span className="hidden lg:inline">Kembali</span>
-        </Link>
+            <svg
+              className="w-5 h-5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10 19l-7-7m0 0l7-7m-7 7h18"
+              />
+            </svg>
+            <span className="hidden lg:inline">Kembali</span>
+          </Link>
+        </div>
       </div>
 
       {/* RINGKASAN HEADER */}

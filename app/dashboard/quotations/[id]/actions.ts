@@ -1,12 +1,21 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireAdmin } from '@/lib/auth-guards';
+import { requireAdmin, requireRole, requireSuperAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
-import { getErrorMessage } from "@/lib/errors";
-import type { QuotationItemPayload } from "@/lib/quotation-items";
+import { getErrorMessage } from '@/lib/errors';
+import type { QuotationItemPayload } from '@/lib/quotation-items';
+import { isQuotationCancelled } from '@/lib/quotation-status';
+import { isValidISODate, isoDateToJakartaNoonUTC } from '@/lib/invoice-terms';
 
 type ActionResult = { success: boolean; error?: string };
+
+function revalidateQuotationPaths(id: string) {
+  revalidatePath(`/dashboard/quotations/${id}`);
+  revalidatePath('/dashboard/quotations');
+  revalidatePath('/dashboard/monitoring');
+  revalidatePath('/dashboard');
+}
 
 export async function updateQuotationStatusAction(
   id: string,
@@ -15,18 +24,133 @@ export async function updateQuotationStatusAction(
   const supabase = await createClient();
   try {
     await requireAdmin();
+
+    const { data: current, error: fetchErr } = await supabase
+      .from('quotations')
+      .select('status')
+      .eq('id', id)
+      .single();
+    if (fetchErr || !current) throw new Error('Quotation tidak ditemukan.');
+    if (isQuotationCancelled(current.status)) {
+      throw new Error(
+        'Quotation berstatus Batal tidak dapat diubah statusnya. Gunakan "Aktifkan Kembali" terlebih dahulu.',
+      );
+    }
+
     const { error } = await supabase
       .from('quotations')
       .update({ status: newStatus })
       .eq('id', id);
     if (error) throw error;
-    revalidatePath(`/dashboard/quotations/${id}`);
+    revalidateQuotationPaths(id);
     return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }
 }
 
+/**
+ * Tandai Batal (Cancelled) — guard admin, atasan, dan superadmin.
+ * Hanya berlaku untuk QO berstatus Draft atau Sent (dan belum punya SO).
+ */
+export async function cancelQuotationAction(
+  id: string,
+  reason?: string | null,
+): Promise<
+  | { success: true; cancel_reason: string | null; cancelled_at: string }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireRole(['admin', 'atasan', 'superadmin']);
+
+    const [{ data: qo, error: qoErr }, { data: existingSO }] = await Promise.all(
+      [
+        supabase.from('quotations').select('status').eq('id', id).single(),
+        supabase
+          .from('sales_orders')
+          .select('id')
+          .eq('quotation_id', id)
+          .maybeSingle(),
+      ],
+    );
+
+    if (qoErr || !qo) throw new Error('Quotation tidak ditemukan.');
+    if (existingSO) {
+      throw new Error(
+        'Quotation tidak dapat dibatalkan karena sudah memiliki Sales Order.',
+      );
+    }
+    if (qo.status !== 'Draft' && qo.status !== 'Sent') {
+      throw new Error(
+        'Hanya Quotation berstatus Draft atau Sent yang dapat ditandai Batal.',
+      );
+    }
+
+    const cleanReason = (reason ?? '').trim() || null;
+    const cancelledAt = new Date().toISOString();
+
+    const { error } = await supabase
+      .from('quotations')
+      .update({
+        status: 'Cancelled',
+        cancel_reason: cleanReason,
+        cancelled_at: cancelledAt,
+      })
+      .eq('id', id);
+
+    if (error) throw error;
+
+    revalidateQuotationPaths(id);
+    return {
+      success: true,
+      cancel_reason: cleanReason,
+      cancelled_at: cancelledAt,
+    };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Aktifkan Kembali QO berstatus Cancelled -> kembali ke Draft.
+ * Guard: admin, atasan, dan superadmin.
+ */
+export async function reactivateQuotationAction(
+  id: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireRole(['admin', 'atasan', 'superadmin']);
+
+    const { data: qo, error: qoErr } = await supabase
+      .from('quotations')
+      .select('status')
+      .eq('id', id)
+      .single();
+
+    if (qoErr || !qo) throw new Error('Quotation tidak ditemukan.');
+    if (!isQuotationCancelled(qo.status)) {
+      throw new Error('Hanya Quotation berstatus Batal yang dapat diaktifkan kembali.');
+    }
+
+    const { error } = await supabase
+      .from('quotations')
+      .update({
+        status: 'Draft',
+        cancel_reason: null,
+        cancelled_at: null,
+      })
+      .eq('id', id);
+
+    if (error) throw error;
+
+    revalidateQuotationPaths(id);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
 
 // Bentuk hasil RPC generate_sales_order saat sukses.
 type GenerateSOResult = {
@@ -50,6 +174,21 @@ export async function generateSalesOrderAction(
   const supabase = await createClient();
   try {
     await requireAdmin();
+
+    // Tolak konversi ke SO bila Quotation berstatus Cancelled (signature RPC tidak diubah)
+    const { data: qo, error: qoErr } = await supabase
+      .from('quotations')
+      .select('status')
+      .eq('id', payload.quotationId)
+      .single();
+
+    if (qoErr || !qo) throw new Error('Quotation tidak ditemukan.');
+    if (isQuotationCancelled(qo.status)) {
+      throw new Error(
+        'Quotation berstatus Batal tidak dapat dibuatkan Sales Order.',
+      );
+    }
+
     const { data, error } = await supabase.rpc('generate_sales_order', {
       p_quotation_id: payload.quotationId,
       p_po_number: payload.poNumber,
@@ -59,9 +198,57 @@ export async function generateSalesOrderAction(
       p_items: payload.items,
     });
     if (error) throw error;
-    revalidatePath(`/dashboard/quotations/${payload.quotationId}`);
-    // RPC mengembalikan Json; bentuk suksesnya didokumentasikan di QuotationDetailClient
+    revalidateQuotationPaths(payload.quotationId);
     return { success: true, data: data as unknown as GenerateSOResult };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Koreksi tanggal terbit (created_at) & masa berlaku (valid_until) Quotation.
+ */
+export async function updateQuotationDatesSuperAdminAction(
+  id: string,
+  payload: {
+    createdDate: string;
+    validUntil: string | null;
+  },
+): Promise<
+  | { success: true; created_at: string; valid_until: string | null }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanCreated = payload.createdDate?.trim();
+    const cleanValidUntil = payload.validUntil?.trim() || null;
+
+    if (!isValidISODate(cleanCreated)) {
+      throw new Error('Format tanggal penawaran tidak valid.');
+    }
+    if (cleanValidUntil && !isValidISODate(cleanValidUntil)) {
+      throw new Error('Format tanggal masa berlaku (Valid Until) tidak valid.');
+    }
+
+    const createdAtIso = isoDateToJakartaNoonUTC(cleanCreated);
+    const { error } = await supabase
+      .from('quotations')
+      .update({
+        created_at: createdAtIso,
+        valid_until: cleanValidUntil,
+      })
+      .eq('id', id);
+
+    if (error) throw error;
+
+    revalidateQuotationPaths(id);
+    return {
+      success: true,
+      created_at: createdAtIso,
+      valid_until: cleanValidUntil,
+    };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

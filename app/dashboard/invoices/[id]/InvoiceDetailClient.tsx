@@ -12,6 +12,9 @@ import {
   cancelInvoiceAction,
   updateInvoiceAddressAction,
   updateInvoiceTermsAction,
+  deletePaymentSuperAdminAction,
+  reopenInvoiceSuperAdminAction,
+  updateInvoiceDatesSuperAdminAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
@@ -122,10 +125,97 @@ export default function InvoiceDetailClient({
     fetchRole();
   }, []);
 
-  const canEditDiscount = userRole === "admin";
-  const canPrint = userRole === "admin" || userRole === "atasan";
-  const canRecordPayment = userRole === "atasan";
-  const canCancelInvoice = userRole === "admin" || userRole === "atasan";
+  const isSuperAdmin = userRole === "superadmin";
+  const canEditDiscount = userRole === "admin" || isSuperAdmin;
+  const canPrint = userRole === "admin" || userRole === "atasan" || isSuperAdmin;
+  const canRecordPayment = userRole === "atasan" || isSuperAdmin;
+  const canCancelInvoice = userRole === "admin" || userRole === "atasan" || isSuperAdmin;
+  const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
+  const [isReopening, setIsReopening] = useState(false);
+  const [isDateModalOpen, setIsDateModalOpen] = useState(false);
+  const [editInvoiceDate, setEditInvoiceDate] = useState(
+    invoice?.created_at ? todayJakartaISO(new Date(invoice.created_at)) : todayJakartaISO(),
+  );
+  const [editDueDate, setEditDueDate] = useState(
+    invoice?.due_date ? String(invoice.due_date).slice(0, 10) : todayJakartaISO(),
+  );
+  const [isUpdatingDates, setIsUpdatingDates] = useState(false);
+
+  const handleOpenDateModal = () => {
+    setEditInvoiceDate(
+      invoice?.created_at ? todayJakartaISO(new Date(invoice.created_at)) : todayJakartaISO(),
+    );
+    setEditDueDate(
+      invoice?.due_date ? String(invoice.due_date).slice(0, 10) : todayJakartaISO(),
+    );
+    setIsDateModalOpen(true);
+  };
+
+  const handleSaveDates = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+    setIsUpdatingDates(true);
+    try {
+      const res = await updateInvoiceDatesSuperAdminAction(invoice.id, {
+        invoiceDate: editInvoiceDate,
+        dueDate: editDueDate,
+      });
+      if (!res.success) throw new Error(res.error);
+      toast.success("Tanggal terbit & jatuh tempo invoice berhasil dikoreksi.", "Sukses");
+      setIsDateModalOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal mengoreksi tanggal: ${getErrorMessage(error)}`, "Error");
+    } finally {
+      setIsUpdatingDates(false);
+    }
+  };
+
+  const handleReopenInvoice = async () => {
+    if (!isSuperAdmin || !isCancelled) return;
+    if (
+      !window.confirm(
+        `Aktifkan kembali (Reopen) invoice ${invoice.invoice_number}?\nStatus akan dihitung ulang otomatis berdasarkan riwayat pembayaran yang tercatat.`,
+      )
+    ) {
+      return;
+    }
+    setIsReopening(true);
+    try {
+      const res = await reopenInvoiceSuperAdminAction(invoice.id);
+      if (!res.success) throw new Error(res.error);
+      toast.success(
+        `Invoice berhasil dibuka kembali dengan status ${res.newStatus ?? "aktif"}.`,
+        "Invoice Dibuka Kembali",
+      );
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal membuka kembali invoice: ${getErrorMessage(error)}`, "Error");
+    } finally {
+      setIsReopening(false);
+    }
+  };
+
+  const handleDeletePayment = async (paymentId: string, amount: number) => {
+    if (
+      !window.confirm(
+        `Hapus catatan pembayaran sebesar Rp ${amount.toLocaleString("id-ID")}?\nTotal terbayar dan status invoice akan dihitung ulang otomatis.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingPaymentId(paymentId);
+    try {
+      const res = await deletePaymentSuperAdminAction(invoice.id, paymentId);
+      if (!res.success) throw new Error(res.error);
+      toast.success("Catatan pembayaran berhasil dihapus & saldo invoice disinkronkan.", "Sukses");
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal menghapus pembayaran: ${getErrorMessage(error)}`, "Error");
+    } finally {
+      setDeletingPaymentId(null);
+    }
+  };
 
   const toast = useToast();
 
@@ -464,7 +554,22 @@ export default function InvoiceDetailClient({
               </button>
             )}
 
-            {(canCancelInvoice || canEditDiscount) && !isPaid && !isCancelled && (
+            {isSuperAdmin && isCancelled && (
+              <button
+                type="button"
+                disabled={isReopening}
+                onClick={handleReopenInvoice}
+                title="Buka kembali invoice yang dibatalkan (Khusus Superadmin)"
+                className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-[42px] px-3 sm:px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs sm:text-sm transition-colors shadow-sm disabled:opacity-60 shrink-0"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>{isReopening ? "Memproses..." : "Reopen Invoice"}</span>
+              </button>
+            )}
+
+            {(((canCancelInvoice || canEditDiscount) && !isPaid && !isCancelled) || isSuperAdmin) && (
               <div className="relative shrink-0">
                 <button
                   onClick={() => setIsActionMenuOpen((v) => !v)}
@@ -479,7 +584,7 @@ export default function InvoiceDetailClient({
                 {isActionMenuOpen && (
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setIsActionMenuOpen(false)} />
-                    <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-60 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
                       {canEditDiscount && isEditable && (
                         <>
                           <button
@@ -492,7 +597,7 @@ export default function InvoiceDetailClient({
                             <svg className="w-4 h-4 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
-                            Ubah Term & Franco
+                            Ubah Term &amp; Franco
                           </button>
                           <button
                             onClick={() => {
@@ -507,24 +612,38 @@ export default function InvoiceDetailClient({
                             </svg>
                             Ubah Diskon
                           </button>
-                          {canCancelInvoice && (
-                            <div className="my-1 border-t border-slate-100" />
-                          )}
                         </>
                       )}
-                      {canCancelInvoice && (
+                      {isSuperAdmin && (
                         <button
                           onClick={() => {
                             setIsActionMenuOpen(false);
-                            setIsCancelModalOpen(true);
+                            handleOpenDateModal();
                           }}
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50 transition-colors"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636L5.636 18.364M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          <svg className="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                           </svg>
-                          Batalkan Invoice
+                          Koreksi Tanggal (Superadmin)
                         </button>
+                      )}
+                      {canCancelInvoice && !isPaid && !isCancelled && (
+                        <>
+                          <div className="my-1 border-t border-slate-100" />
+                          <button
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              setIsCancelModalOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636L5.636 18.364M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Batalkan Invoice
+                          </button>
+                        </>
                       )}
                     </div>
                   </>
@@ -587,11 +706,14 @@ export default function InvoiceDetailClient({
                   <th className="py-2.5 px-3 font-bold text-slate-700 uppercase">Metode / Ref</th>
                   <th className="py-2.5 px-3 font-bold text-slate-700 uppercase text-center">Bukti</th>
                   <th className="py-2.5 px-3 font-bold text-slate-700 uppercase text-right">Nominal (Rp)</th>
+                  {isSuperAdmin && (
+                    <th className="py-2.5 px-3 font-bold text-purple-700 uppercase text-center">Koreksi</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {paymentsHistory.map((pay, idx: number) => (
-                  <tr key={idx} className="hover:bg-slate-50">
+                  <tr key={pay.id ?? idx} className="hover:bg-slate-50">
                     <td className="py-3 px-3 text-slate-800 whitespace-nowrap">{fmtDateGB(pay.payment_date)}</td>
                     <td className="py-3 px-3 text-slate-700 whitespace-nowrap">
                       {pay.payment_method || "Transfer"}
@@ -609,6 +731,18 @@ export default function InvoiceDetailClient({
                     <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
                       {pay.amount_paid.toLocaleString("id-ID")}
                     </td>
+                    {isSuperAdmin && (
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={deletingPaymentId === pay.id}
+                          onClick={() => handleDeletePayment(pay.id, pay.amount_paid)}
+                          className="text-[11px] font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-md transition-colors disabled:opacity-50"
+                        >
+                          {deletingPaymentId === pay.id ? "..." : "Hapus"}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -616,11 +750,13 @@ export default function InvoiceDetailClient({
                 <tr>
                   <td colSpan={3} className="py-3 px-3 text-right font-bold text-slate-800 uppercase">Total Dibayar:</td>
                   <td className="py-3 px-3 text-right font-black text-slate-900">Rp {totalPaid.toLocaleString("id-ID")}</td>
+                  {isSuperAdmin && <td />}
                 </tr>
                 {!isPaid && !isCancelled && (
                   <tr>
                     <td colSpan={3} className="py-2 px-3 text-right font-bold text-slate-600 uppercase">Sisa Piutang:</td>
                     <td className="py-2 px-3 text-right font-bold text-rose-600">Rp {balanceDue.toLocaleString("id-ID")}</td>
+                    {isSuperAdmin && <td />}
                   </tr>
                 )}
               </tfoot>
@@ -949,6 +1085,68 @@ export default function InvoiceDetailClient({
             </span>
           </div>
         </div>
+      </Modal>
+
+      {/* ── MODAL KOREKSI TANGGAL INVOICE (KHUSUS SUPERADMIN) ── */}
+      <Modal
+        isOpen={isDateModalOpen && isSuperAdmin}
+        onClose={() => {
+          if (!isUpdatingDates) setIsDateModalOpen(false);
+        }}
+        title="Koreksi Tanggal Invoice (Superadmin)"
+      >
+        <form onSubmit={handleSaveDates} className="space-y-4">
+          <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs text-purple-800 leading-relaxed">
+            Perubahan tanggal terbit memengaruhi cetakan PDF, periode laporan omzet,
+            serta target KPI bulanan. Tercatat otomatis di Audit Log.
+          </div>
+
+          <div>
+            <label htmlFor="sa-inv-date" className="label-modern">
+              Tanggal Terbit Invoice
+            </label>
+            <input
+              id="sa-inv-date"
+              type="date"
+              required
+              value={editInvoiceDate}
+              onChange={(e) => setEditInvoiceDate(e.target.value)}
+              className="input-modern mt-1 font-bold"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="sa-inv-due" className="label-modern">
+              Tanggal Jatuh Tempo (Due Date)
+            </label>
+            <input
+              id="sa-inv-due"
+              type="date"
+              required
+              value={editDueDate}
+              onChange={(e) => setEditDueDate(e.target.value)}
+              className="input-modern mt-1 font-bold"
+            />
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+            <button
+              type="button"
+              disabled={isUpdatingDates}
+              onClick={() => setIsDateModalOpen(false)}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isUpdatingDates}
+              className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:opacity-50 transition-colors"
+            >
+              {isUpdatingDates ? "Menyimpan..." : "Simpan Tanggal"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* ── MODAL PEMBATALAN ── */}

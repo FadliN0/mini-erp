@@ -54,3 +54,25 @@ export function computeInvoiceDueDateISO(
 
   return new Date(Date.UTC(y, m - 1, d + safeVal)).toISOString().slice(0, 10);
 }
+
+/**
+ * Validasi ketat format YYYY-MM-DD beserta keabsahan tanggal kalender.
+ */
+export function isValidISODate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+/**
+ * Konversi tanggal YYYY-MM-DD ke timestamp ISO pukul 12:00 WIB (05:00 UTC)
+ * agar tidak pernah tergeser hari akibat konversi zona waktu UTC vs Asia/Jakarta.
+ */
+export function isoDateToJakartaNoonUTC(dateISO: string): string {
+  return `${dateISO}T05:00:00.000Z`;
+}

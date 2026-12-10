@@ -1,7 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireAdmin } from '@/lib/auth-guards';
+import { requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
+import { isValidISODate } from '@/lib/invoice-terms';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
 import { getSoPurchasedMap, type SoPurchasedMap } from './queries';
@@ -214,6 +215,90 @@ export async function createPurchaseAction(
     }
 
     return { success: true, id: createdHeader.id };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+export async function deletePurchaseSuperAdminAction(
+  purchaseId: string,
+): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('purchases')
+      .select('id, vendor_id, so_id')
+      .eq('id', purchaseId)
+      .single();
+
+    if (fetchErr || !existing) {
+      return { success: false, error: 'Transaksi pembelian tidak ditemukan.' };
+    }
+
+    const { error: delErr } = await supabase
+      .from('purchases')
+      .delete()
+      .eq('id', purchaseId);
+
+    if (delErr) throw delErr;
+
+    revalidatePath('/dashboard/purchases');
+    revalidatePath('/dashboard/products');
+    revalidatePath('/dashboard/reports');
+    revalidatePath(`/dashboard/vendors/${existing.vendor_id}`);
+    if (existing.so_id) {
+      revalidatePath(`/dashboard/sales-orders/${existing.so_id}`);
+    }
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+export async function updatePurchaseDateSuperAdminAction(
+  purchaseId: string,
+  purchaseDate: string,
+): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanDate = purchaseDate?.trim();
+    if (!isValidISODate(cleanDate)) {
+      return { success: false, error: 'Format tanggal pembelian tidak valid.' };
+    }
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('purchases')
+      .select('id, vendor_id, so_id')
+      .eq('id', purchaseId)
+      .single();
+
+    if (fetchErr || !existing) {
+      return { success: false, error: 'Transaksi pembelian tidak ditemukan.' };
+    }
+
+    const { error: updErr } = await supabase
+      .from('purchases')
+      .update({ purchase_date: cleanDate })
+      .eq('id', purchaseId);
+
+    if (updErr) throw updErr;
+
+    revalidatePath(`/dashboard/purchases/${purchaseId}`);
+    revalidatePath('/dashboard/purchases');
+    revalidatePath('/dashboard/products');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath(`/dashboard/vendors/${existing.vendor_id}`);
+    if (existing.so_id) {
+      revalidatePath(`/dashboard/sales-orders/${existing.so_id}`);
+    }
+
+    return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }
