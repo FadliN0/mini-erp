@@ -5,13 +5,13 @@ import type { User } from '@supabase/supabase-js'
  * Guard Server Actions mini-erp (cv-hjp-dms).
  *
  * Dipakai di baris pertama setiap Server Action:
- *   - requireUser()    → siapa pun yang sudah login (admin / atasan)
- *   - requireAtasan()  → hanya role 'atasan' (pembayaran, kelola user, target)
- *   - requireAdmin()   → hanya role 'admin' (input/edit/hapus data operasional)
- *   - requireRole([...]) → role lain bila nanti bertambah
+ *   - requireUser()       → siapa pun yang sudah login (admin / atasan / superadmin)
+ *   - requireAtasan()     → role 'atasan' atau 'superadmin' (pembayaran, kelola user, target)
+ *   - requireAdmin()      → role 'admin' atau 'superadmin' (input/edit/hapus data operasional)
+ *   - requireSuperAdmin() → khusus role 'superadmin' (audit log, koreksi darurat, ubah role)
+ *   - requireRole([...])  → kombinasi role kustom
  *
- * Ini melengkapi (bukan menggantikan) RLS Supabase — RLS tetap harus diaudit
- * per tabel karena skemanya belum ada di repo.
+ * Ini melengkapi (bukan menggantikan) RLS Supabase.
  */
 
 export async function requireUser(): Promise<User> {
@@ -39,12 +39,17 @@ export async function requireRole(
 }
 
 export async function requireAtasan(): Promise<User> {
-  const { user } = await requireRole(['atasan'])
+  const { user } = await requireRole(['atasan', 'superadmin'])
   return user
 }
 
 export async function requireAdmin(): Promise<User> {
-  const { user } = await requireRole(['admin'])
+  const { user } = await requireRole(['admin', 'superadmin'])
+  return user
+}
+
+export async function requireSuperAdmin(): Promise<User> {
+  const { user } = await requireRole(['superadmin'])
   return user
 }
 

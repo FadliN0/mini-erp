@@ -4,17 +4,24 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
-import { getUsers, updateUserPassword } from './actions';
-
-type UserProfile = {
-  id: string;
-  username: string | null;
-  full_name: string | null;
-  role: string | null;
-};
+import {
+  getUsers,
+  toggleUserActiveStatus,
+  updateUserPassword,
+  updateUserProfile,
+  type ManagedUser,
+} from './actions';
 
 function getRoleMeta(role: string | null) {
   const r = (role ?? '').toLowerCase();
+  if (r === 'superadmin') {
+    return {
+      label: 'SUPERADMIN',
+      badgeClass:
+        'bg-purple-100 text-purple-800 border border-purple-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1',
+      avatarClass: 'from-purple-600 to-indigo-700',
+    };
+  }
   if (r === 'atasan') {
     return {
       label: 'ATASAN',
@@ -40,20 +47,67 @@ function getRoleMeta(role: string | null) {
 
 export default function UserClient({
   initialUsers,
+  currentUserId,
+  currentUserRole,
 }: {
-  initialUsers: UserProfile[];
+  initialUsers: ManagedUser[];
+  currentUserId: string;
+  currentUserRole: string;
 }) {
-  const [users, setUsers] = useState<UserProfile[]>(initialUsers);
+  const isSuperAdmin = currentUserRole === 'superadmin';
+  const [users, setUsers] = useState<ManagedUser[]>(initialUsers);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const toast = useToast();
 
+  // Modal Ubah Sandi
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [selectedUser, setSelectedUser] = useState<ManagedUser | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [passwordTouched, setPasswordTouched] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  // Modal Konfirmasi Nonaktifkan / Aktifkan Akun
+  const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+
+  // Modal Edit Profil & Role (Khusus Superadmin)
+  const [editTarget, setEditTarget] = useState<ManagedUser | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editRole, setEditRole] = useState('admin');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const handleOpenEditModal = (user: ManagedUser) => {
+    setEditTarget(user);
+    setEditFullName(user.full_name ?? '');
+    setEditRole((user.role ?? 'admin').toLowerCase());
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSavingProfile(true);
+    const result = await updateUserProfile(editTarget.id, {
+      fullName: editFullName,
+      role: isSuperAdmin ? editRole : undefined,
+    });
+    if (result.success) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === editTarget.id
+            ? { ...u, full_name: result.full_name, role: result.role }
+            : u,
+        ),
+      );
+      toast.success(result.message, 'Sukses');
+      setEditTarget(null);
+    } else {
+      toast.error(result.error, 'Gagal');
+    }
+    setSavingProfile(false);
+  };
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -62,7 +116,7 @@ export default function UserClient({
     setLoadingUsers(false);
   };
 
-  const handleOpenPasswordModal = (user: UserProfile) => {
+  const handleOpenPasswordModal = (user: ManagedUser) => {
     setSelectedUser(user);
     setNewPassword('');
     setPasswordTouched(false);
@@ -91,7 +145,29 @@ export default function UserClient({
     setUpdatingPassword(false);
   };
 
+  const handleConfirmToggleStatus = async () => {
+    if (!statusTarget) return;
+    const willDisable = !statusTarget.is_banned;
+    setTogglingStatus(true);
+    const result = await toggleUserActiveStatus(statusTarget.id, willDisable);
+    if (result.success) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === statusTarget.id ? { ...u, is_banned: result.is_banned } : u,
+        ),
+      );
+      toast.success(result.message, 'Sukses');
+      setStatusTarget(null);
+    } else {
+      toast.error(result.error, 'Gagal');
+    }
+    setTogglingStatus(false);
+  };
+
   const filteredUsers = users.filter((u) => {
+    if (statusFilter === 'active' && u.is_banned) return false;
+    if (statusFilter === 'inactive' && !u.is_banned) return false;
+
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -101,15 +177,19 @@ export default function UserClient({
     );
   });
 
+  const activeCount = users.filter((u) => !u.is_banned).length;
+  const inactiveCount = users.length - activeCount;
+
   const roleCount = {
-    admin: users.filter((u) => u.role?.toLowerCase() === 'admin').length,
-    atasan: users.filter((u) => u.role?.toLowerCase() === 'atasan').length,
+    admin: users.filter((u) => u.role?.toLowerCase() === 'admin' && !u.is_banned).length,
+    atasan: users.filter((u) => u.role?.toLowerCase() === 'atasan' && !u.is_banned).length,
   };
 
-  const getInitial = (u: UserProfile) =>
+  const getInitial = (u: ManagedUser) =>
     (u.full_name || u.username || '?').trim().charAt(0).toUpperCase() || '?';
 
-  const passwordInvalid = passwordTouched && newPassword.length > 0 && newPassword.length < 6;
+  const passwordInvalid =
+    passwordTouched && newPassword.length > 0 && newPassword.length < 6;
 
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto pb-10 animate-in fade-in duration-500">
@@ -120,7 +200,7 @@ export default function UserClient({
             Manajemen Akun
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Kelola akun pengguna, nama tanda tangan dokumen, dan hak akses sistem ({users.length} pengguna terdaftar).
+            Kelola akun pengguna, nama tanda tangan dokumen, dan status akses sistem ({activeCount} aktif{inactiveCount > 0 ? `, ${inactiveCount} nonaktif` : ''}).
           </p>
         </div>
 
@@ -173,7 +253,7 @@ export default function UserClient({
         </div>
       </div>
 
-      {/* KARTU RINGKASAN ROLE */}
+      {/* KARTU RINGKASAN */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center gap-4 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
@@ -183,10 +263,15 @@ export default function UserClient({
           </div>
           <div className="min-w-0">
             <p className="text-2xl font-black text-slate-800 leading-tight">
-              {loadingUsers ? '—' : users.length}
+              {loadingUsers ? '—' : activeCount}
+              {!loadingUsers && inactiveCount > 0 && (
+                <span className="text-xs font-bold text-rose-500 ml-2">
+                  ({inactiveCount} nonaktif)
+                </span>
+              )}
             </p>
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
-              Total Pengguna
+              Pengguna Aktif
             </p>
           </div>
         </div>
@@ -202,7 +287,7 @@ export default function UserClient({
               {loadingUsers ? '—' : roleCount.admin}
             </p>
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
-              Admin Operasional
+              Admin Aktif
             </p>
           </div>
         </div>
@@ -218,13 +303,13 @@ export default function UserClient({
               {loadingUsers ? '—' : roleCount.atasan}
             </p>
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5 truncate">
-              Direktur / Atasan
+              Atasan Aktif
             </p>
           </div>
         </div>
       </div>
 
-      {/* PENCARIAN */}
+      {/* PENCARIAN & FILTER STATUS */}
       <div className="card-modern p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
         <div className="relative flex-1">
           <input
@@ -250,13 +335,29 @@ export default function UserClient({
           </svg>
         </div>
 
-        {searchQuery && (
+        <select
+          aria-label="Filter status akun"
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+          }
+          className="input-modern sm:w-44"
+        >
+          <option value="all">Semua Status</option>
+          <option value="active">Aktif Saja</option>
+          <option value="inactive">Nonaktif Saja</option>
+        </select>
+
+        {(searchQuery || statusFilter !== 'all') && (
           <button
             type="button"
-            onClick={() => setSearchQuery('')}
+            onClick={() => {
+              setSearchQuery('');
+              setStatusFilter('all');
+            }}
             className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
           >
-            Reset Pencarian
+            Reset
           </button>
         )}
       </div>
@@ -290,43 +391,64 @@ export default function UserClient({
           <p className="text-sm text-slate-500 mt-1">
             {searchQuery
               ? `Tidak ada pengguna yang cocok dengan "${searchQuery}".`
-              : 'Belum ada data akun pengguna yang terdaftar.'}
+              : 'Tidak ada akun pada filter status ini.'}
           </p>
         </div>
       ) : (
         <>
           {/* DESKTOP (TABEL) */}
           <div className="hidden md:block card-modern overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left text-sm border-collapse min-w-[720px]">
+            <table className="w-full text-left text-sm border-collapse min-w-[820px]">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="p-4 label-modern">Nama Lengkap</th>
                   <th className="p-4 label-modern">Username</th>
                   <th className="p-4 label-modern text-center">Hak Akses</th>
-                  <th className="p-4 label-modern">ID Pengguna</th>
-                  <th className="p-4 label-modern text-center w-44">Aksi</th>
+                  <th className="p-4 label-modern text-center">Status</th>
+                  <th className="p-4 label-modern text-center w-64">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredUsers.map((u) => {
                   const meta = getRoleMeta(u.role);
+                  const isSelf = u.id === currentUserId;
+
                   return (
                     <tr
                       key={u.id}
-                      className="hover:bg-slate-50 transition-colors"
+                      className={`transition-colors ${
+                        u.is_banned
+                          ? 'bg-slate-50/70 opacity-75 hover:opacity-100'
+                          : 'hover:bg-slate-50'
+                      }`}
                     >
                       <td className="p-4">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${meta.avatarClass}`}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${
+                              u.is_banned
+                                ? 'from-slate-400 to-slate-500'
+                                : meta.avatarClass
+                            }`}
                           >
                             {getInitial(u)}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-800">
-                              {u.full_name || u.username || (
-                                <span className="text-slate-400 italic font-normal">
-                                  Belum diisi
+                            <div className="font-bold text-slate-800 flex items-center gap-2">
+                              <span
+                                className={
+                                  u.is_banned ? 'line-through text-slate-500' : ''
+                                }
+                              >
+                                {u.full_name || u.username || (
+                                  <span className="text-slate-400 italic font-normal">
+                                    Belum diisi
+                                  </span>
+                                )}
+                              </span>
+                              {isSelf && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                                  Anda
                                 </span>
                               )}
                             </div>
@@ -348,32 +470,61 @@ export default function UserClient({
                       <td className="p-4 text-center whitespace-nowrap">
                         <span className={meta.badgeClass}>{meta.label}</span>
                       </td>
-                      <td className="p-4 whitespace-nowrap">
-                        <span className="font-mono text-xs text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                          {u.id.substring(0, 12)}…
-                        </span>
+                      <td className="p-4 text-center whitespace-nowrap">
+                        {u.is_banned ? (
+                          <span className="badge-danger">Nonaktif</span>
+                        ) : (
+                          <span className="badge-success">Aktif</span>
+                        )}
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenPasswordModal(u)}
-                          className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-                        >
-                          <svg
-                            className="w-3.5 h-3.5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
+                        <div className="inline-flex items-center justify-center gap-2">
+                          {(isSuperAdmin ||
+                            u.role?.toLowerCase() !== 'superadmin') && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(u)}
+                              className="text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPasswordModal(u)}
+                            className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                            />
-                          </svg>
-                          Ubah Sandi
-                        </button>
+                            <svg
+                              className="w-3.5 h-3.5"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                              />
+                            </svg>
+                            Ubah Sandi
+                          </button>
+
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => setStatusTarget(u)}
+                              className={`text-xs font-bold px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                                u.is_banned
+                                  ? 'text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100'
+                                  : 'text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100'
+                              }`}
+                            >
+                              {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -386,23 +537,42 @@ export default function UserClient({
           <div className="md:hidden space-y-4">
             {filteredUsers.map((u) => {
               const meta = getRoleMeta(u.role);
+              const isSelf = u.id === currentUserId;
+
               return (
                 <div
                   key={u.id}
-                  className="card-modern p-5 flex flex-col gap-3"
+                  className={`card-modern p-5 flex flex-col gap-3 ${
+                    u.is_banned ? 'bg-slate-50/70 opacity-80' : ''
+                  }`}
                 >
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${meta.avatarClass}`}
+                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${
+                          u.is_banned
+                            ? 'from-slate-400 to-slate-500'
+                            : meta.avatarClass
+                        }`}
                       >
                         {getInitial(u)}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-bold text-slate-800 truncate">
-                          {u.full_name || u.username || (
-                            <span className="text-slate-400 italic font-normal">
-                              Belum diisi
+                        <h3 className="font-bold text-slate-800 truncate flex items-center gap-1.5">
+                          <span
+                            className={
+                              u.is_banned ? 'line-through text-slate-500' : ''
+                            }
+                          >
+                            {u.full_name || u.username || (
+                              <span className="text-slate-400 italic font-normal">
+                                Belum diisi
+                              </span>
+                            )}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                              Anda
                             </span>
                           )}
                         </h3>
@@ -411,13 +581,28 @@ export default function UserClient({
                         </p>
                       </div>
                     </div>
-                    <span className={meta.badgeClass}>{meta.label}</span>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className={meta.badgeClass}>{meta.label}</span>
+                      {u.is_banned ? (
+                        <span className="badge-danger">Nonaktif</span>
+                      ) : (
+                        <span className="badge-success">Aktif</span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex justify-between items-center pt-3 border-t border-slate-100 mt-1">
-                    <span className="font-mono text-[11px] text-slate-400">
-                      ID: {u.id.substring(0, 12)}…
-                    </span>
+                  <div className="flex flex-wrap justify-end items-center gap-2 pt-3 border-t border-slate-100 mt-1">
+                    {(isSuperAdmin ||
+                      u.role?.toLowerCase() !== 'superadmin') && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(u)}
+                        className="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition-colors"
+                      >
+                        {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => handleOpenPasswordModal(u)}
@@ -438,6 +623,20 @@ export default function UserClient({
                       </svg>
                       Ubah Sandi
                     </button>
+
+                    {!isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => setStatusTarget(u)}
+                        className={`text-xs font-bold px-3.5 py-2 rounded-lg transition-colors ${
+                          u.is_banned
+                            ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                            : 'text-rose-600 bg-rose-50 hover:bg-rose-100'
+                        }`}
+                      >
+                        {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -567,6 +766,164 @@ export default function UserClient({
                     : 'Gunakan minimal 6 karakter untuk keamanan akun.'}
               </p>
             </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* MODAL KONFIRMASI NONAKTIFKAN / AKTIFKAN AKUN */}
+      <Modal
+        isOpen={Boolean(statusTarget)}
+        onClose={() => {
+          if (!togglingStatus) setStatusTarget(null);
+        }}
+        title={
+          statusTarget?.is_banned
+            ? 'Aktifkan Kembali Akun?'
+            : 'Nonaktifkan (Void) Akun?'
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={togglingStatus}
+              onClick={() => setStatusTarget(null)}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={togglingStatus}
+              onClick={handleConfirmToggleStatus}
+              className={statusTarget?.is_banned ? 'btn-primary' : 'btn-danger'}
+            >
+              {togglingStatus
+                ? 'Memproses...'
+                : statusTarget?.is_banned
+                  ? 'Ya, Aktifkan Akun'
+                  : 'Ya, Nonaktifkan Akun'}
+            </button>
+          </>
+        }
+      >
+        {statusTarget && (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm bg-gradient-to-br ${getRoleMeta(statusTarget.role).avatarClass}`}
+              >
+                {getInitial(statusTarget)}
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-800 truncate">
+                  {statusTarget.full_name || statusTarget.username || 'Pengguna'}
+                </div>
+                <div className="text-xs text-slate-500 truncate">
+                  <span className="font-mono font-semibold text-blue-700">
+                    {statusTarget.username || 'belum diset'}
+                  </span>{' '}
+                  · {(statusTarget.role ?? '—').toUpperCase()}
+                </div>
+              </div>
+            </div>
+
+            {statusTarget.is_banned ? (
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Akun ini akan <strong>diaktifkan kembali</strong> sehingga
+                pengguna bisa login dan mengakses sistem sesuai hak aksesnya.
+              </p>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-900 space-y-1.5 leading-relaxed">
+                <p className="font-bold text-rose-800">
+                  Akun yang dinonaktifkan langsung diblokir untuk login.
+                </p>
+                <p className="text-rose-800">
+                  Seluruh riwayat dokumen (QO, SO, DO, Invoice, Pembelian), nama
+                  pembuat, tanda tangan lama, dan catatan audit log tetap{' '}
+                  <strong>utuh</strong>. Anda bisa mengaktifkan akun ini
+                  kembali kapan saja.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+      {/* MODAL EDIT PROFIL (NAMA LENGKAP UNTUK ATASAN, NAMA + ROLE UNTUK SUPERADMIN) */}
+      <Modal
+        isOpen={Boolean(editTarget)}
+        onClose={() => {
+          if (!savingProfile) setEditTarget(null);
+        }}
+        title={
+          isSuperAdmin
+            ? 'Edit Nama Lengkap & Role'
+            : 'Edit Nama Lengkap Pengguna'
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={() => setEditTarget(null)}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="editUserProfileForm"
+              disabled={savingProfile}
+              className="btn-primary"
+            >
+              {savingProfile ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </button>
+          </>
+        }
+      >
+        {editTarget && (
+          <form
+            id="editUserProfileForm"
+            onSubmit={handleSaveProfile}
+            className="space-y-4"
+          >
+            <div>
+              <label htmlFor="edit-user-fullname" className="label-modern">
+                Nama Lengkap *
+              </label>
+              <input
+                id="edit-user-fullname"
+                type="text"
+                required
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                placeholder="Nama lengkap untuk tanda tangan dokumen"
+                className="input-modern mt-1"
+              />
+            </div>
+
+            {isSuperAdmin && (
+              <div>
+                <label htmlFor="edit-user-role" className="label-modern">
+                  Hak Akses (Role) *
+                </label>
+                <select
+                  id="edit-user-role"
+                  value={editRole}
+                  disabled={editTarget.id === currentUserId}
+                  onChange={(e) => setEditRole(e.target.value)}
+                  className="input-modern mt-1 font-bold"
+                >
+                  <option value="admin">Admin Operasional</option>
+                  <option value="atasan">Direktur / Atasan</option>
+                  <option value="superadmin">Superadmin</option>
+                </select>
+                {editTarget.id === currentUserId && (
+                  <p className="text-xs text-slate-400 mt-1">
+                    Role Superadmin milik Anda sendiri tidak dapat diturunkan.
+                  </p>
+                )}
+              </div>
+            )}
           </form>
         )}
       </Modal>

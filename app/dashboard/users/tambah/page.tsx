@@ -1,10 +1,12 @@
 import AddUserClient from './AddUserClient';
-import { createClient} from '@/lib/supabaseServer';
-import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabaseServer';
+import { redirect } from 'next/navigation';
 
 export default async function UserManagementPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     redirect('/dashboard/users');
@@ -15,10 +17,11 @@ export default async function UserManagementPage() {
     .select('role')
     .eq('id', user.id)
     .single();
-  
-  if (profile?.role?.toLowerCase() !== 'atasan') {
+
+  const roleLower = profile?.role?.toLowerCase();
+  if (roleLower !== 'atasan' && roleLower !== 'superadmin') {
     redirect('/dashboard/users');
   }
 
-  return <AddUserClient />;
+  return <AddUserClient canAssignSuperAdmin={roleLower === 'superadmin'} />;
 }

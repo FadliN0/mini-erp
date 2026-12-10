@@ -31,7 +31,7 @@ export default async function InvoiceListPage() {
     <Suspense fallback={null}>
       <InvoiceClient
         invoices={invoicesRes.data || []}
-        canBulkPay={userRole === 'atasan'}
+        canBulkPay={userRole === 'atasan' || userRole === 'superadmin'}
       />
     </Suspense>
   );
