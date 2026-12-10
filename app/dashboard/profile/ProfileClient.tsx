@@ -168,11 +168,13 @@ export default function ProfileClient({
   };
 
   const roleLabel =
-    role?.toLowerCase() === 'atasan'
-      ? 'Direktur / Atasan'
-      : role?.toLowerCase() === 'admin'
-        ? 'Admin Operasional'
-        : role || '-';
+    role?.toLowerCase() === 'superadmin'
+      ? 'Superadmin'
+      : role?.toLowerCase() === 'atasan'
+        ? 'Direktur / Atasan'
+        : role?.toLowerCase() === 'admin'
+          ? 'Admin Operasional'
+          : role || '-';
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
