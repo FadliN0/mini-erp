@@ -168,3 +168,57 @@
     print-color-adjust: exact !important;
   }
 }
+
+/* ========================================
+   SKELETON SHIMMER & PROGRESS NAVIGASI
+   Menghormati prefers-reduced-motion & forced-colors.
+   ========================================= */
+.skeleton-block {
+  --skeleton-tone: #e2e8f0;
+  --skeleton-highlight: #f8fafc;
+  background-color: var(--skeleton-tone);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-block {
+    background-image: linear-gradient(
+      110deg,
+      transparent 20%,
+      var(--skeleton-highlight) 50%,
+      transparent 80%
+    );
+    background-size: 200% 100%;
+    animation: hjp-skeleton-shimmer 1.6s linear infinite;
+  }
+
+  .animate-nav-progress {
+    animation: hjp-nav-slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton-block {
+    forced-color-adjust: none;
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+    background-image: none;
+  }
+}
+
+@keyframes hjp-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes hjp-nav-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
