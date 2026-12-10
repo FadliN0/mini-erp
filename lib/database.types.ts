@@ -772,6 +772,9 @@ export type Database = {
           so_id: string | null
           purchase_date: string
           vendor_invoice_no: string | null
+          subtotal: number
+          ppn_rate: number
+          ppn_amount: number
           grand_total: number
           notes: string | null
           recorded_by: string | null
@@ -783,6 +786,9 @@ export type Database = {
           so_id?: string | null
           purchase_date: string
           vendor_invoice_no?: string | null
+          subtotal?: number
+          ppn_rate?: number
+          ppn_amount?: number
           grand_total?: number
           notes?: string | null
           recorded_by?: string | null
@@ -794,6 +800,9 @@ export type Database = {
           so_id?: string | null
           purchase_date?: string
           vendor_invoice_no?: string | null
+          subtotal?: number
+          ppn_rate?: number
+          ppn_amount?: number
           grand_total?: number
           notes?: string | null
           recorded_by?: string | null

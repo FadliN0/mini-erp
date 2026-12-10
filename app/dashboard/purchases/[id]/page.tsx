@@ -19,7 +19,7 @@ export default async function PurchaseDetailPage({
     supabase
       .from('purchases')
       .select(
-        'id, vendor_id, so_id, purchase_date, vendor_invoice_no, grand_total, notes, recorded_by, created_at, vendors(id, name, contact_person, phone), sales_orders(id, so_number, customers(company_name))',
+        'id, vendor_id, so_id, purchase_date, vendor_invoice_no, subtotal, ppn_rate, ppn_amount, grand_total, notes, recorded_by, created_at, vendors(id, name, contact_person, phone), sales_orders(id, so_number, customers(company_name))',
       )
       .eq('id', id)
       .single(),
@@ -78,6 +78,27 @@ export default async function PurchaseDetailPage({
         <div className="flex items-center gap-2 shrink-0">
           {isSuperAdmin && (
             <>
+              <Link
+                href={`/dashboard/purchases/${purchase.id}/edit`}
+                title="Edit Pembelian (Khusus Superadmin)"
+                aria-label="Edit Pembelian"
+                className="btn-icon-mobile inline-flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white sm:px-3.5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-colors shadow-sm shrink-0 whitespace-nowrap"
+              >
+                <svg
+                  className="w-4 h-4 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                  />
+                </svg>
+                <span className="hidden lg:inline">Edit Pembelian</span>
+              </Link>
               <EditPurchaseDateButton
                 purchaseId={purchase.id}
                 initialDate={purchase.purchase_date}
@@ -253,6 +274,34 @@ export default async function PurchaseDetailPage({
               })}
             </tbody>
             <tfoot>
+              <tr className="bg-white border-t border-slate-200">
+                <td
+                  colSpan={5}
+                  className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider text-slate-500"
+                >
+                  Subtotal Barang
+                </td>
+                <td className="px-4 py-2.5 text-right text-sm font-bold text-slate-800 tabular-nums whitespace-nowrap">
+                  {fmtRp(Number(purchase.subtotal || purchase.grand_total || 0))}
+                </td>
+              </tr>
+              <tr className="bg-white border-t border-slate-100">
+                <td
+                  colSpan={5}
+                  className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider text-slate-500"
+                >
+                  PPN ({Number(purchase.ppn_rate ?? 0)}%)
+                </td>
+                <td
+                  className={`px-4 py-2.5 text-right text-sm font-bold tabular-nums whitespace-nowrap ${
+                    Number(purchase.ppn_amount ?? 0) > 0
+                      ? 'text-amber-700'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {fmtRp(Number(purchase.ppn_amount ?? 0))}
+                </td>
+              </tr>
               <tr className="bg-slate-50 border-t-2 border-slate-200">
                 <td
                   colSpan={5}

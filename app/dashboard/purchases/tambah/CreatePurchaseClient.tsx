@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertBanner, useToast } from '@/components/ui/Alert';
+import CurrencyInput from '@/components/ui/CurrencyInput';
 import { fmtRp } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 import { createPurchaseAction, fetchSoPurchasedQtyAction } from '../actions';
@@ -148,6 +149,7 @@ export default function CreatePurchaseClient({
   const [purchaseDate, setPurchaseDate] = useState(defaultDate);
   const [vendorInvoiceNo, setVendorInvoiceNo] = useState('');
   const [notes, setNotes] = useState('');
+  const [ppnRateInput, setPpnRateInput] = useState('0');
 
   const [items, setItems] = useState<ItemRow[]>(initialBuild.rows);
   const [nextId, setNextId] = useState(initialBuild.nextId);
@@ -317,10 +319,17 @@ export default function CreatePurchaseClient({
 
   const selectedItems = items.filter((r) => r.selected);
   const allSelected = items.length > 0 && selectedItems.length === items.length;
-  const grandTotal = selectedItems.reduce(
+  const subTotalAmount = selectedItems.reduce(
     (sum, row) => sum + computeSubtotal(row),
     0,
   );
+  const parsedPpnRate = (() => {
+    const n = Number(ppnRateInput);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(100, n);
+  })();
+  const ppnAmount = Math.round(subTotalAmount * (parsedPpnRate / 100));
+  const grandTotal = subTotalAmount + ppnAmount;
 
   // Filter cepat untuk SO dengan banyak item (20+ item)
   const visibleItems = itemFilter.trim()
@@ -420,6 +429,7 @@ export default function CreatePurchaseClient({
         purchase_date: purchaseDate,
         vendor_invoice_no: vendorInvoiceNo,
         notes,
+        ppn_rate: parsedPpnRate,
         items: parsedItems,
       });
 
@@ -935,27 +945,22 @@ export default function CreatePurchaseClient({
                       </td>
 
                       <td className="px-3 py-2 align-middle">
-                        <input
+                        <CurrencyInput
                           ref={(el) => {
                             priceInputRefs.current[row.tempId] = el;
                           }}
-                          type="number"
-                          step="any"
-                          min="0"
+                          showZero
                           disabled={!row.selected}
                           required={row.selected}
                           placeholder="0"
                           aria-label={`Harga beli baris ${idx + 1}`}
                           value={row.unit_price}
-                          onChange={(e) =>
-                            handleRowChange(
-                              row.tempId,
-                              'unit_price',
-                              e.target.value,
-                            )
+                          onValueChange={(_num, digits) =>
+                            handleRowChange(row.tempId, 'unit_price', digits)
                           }
                           onKeyDown={(e) => handlePriceKeyDown(e, row.tempId)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-right text-sm font-bold tabular-nums text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500 disabled:bg-slate-100"
+                          prefixClassName="left-2.5 text-[11px] font-bold text-slate-400"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-2.5 py-1.5 text-right text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500 disabled:bg-slate-100"
                         />
                       </td>
 
@@ -995,18 +1000,82 @@ export default function CreatePurchaseClient({
             </table>
           </div>
 
-          {/* FOOTER TOTAL & AKSI */}
-          <div className="px-4 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
-              Tip: Tekan <kbd className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">Enter</kbd> di kolom harga untuk langsung turun ke baris berikutnya. Hanya baris tercentang yang disimpan.
-            </p>
-            <div className="flex items-baseline justify-between sm:justify-end gap-3 shrink-0">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Grand Total ({selectedItems.length} Item)
-              </span>
-              <span className="text-lg sm:text-xl font-black text-slate-900 tabular-nums">
-                {fmtRp(grandTotal)}
-              </span>
+          {/* FOOTER PPN, TOTAL & AKSI */}
+          <div className="px-4 py-4 bg-slate-50 border-t border-slate-200 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  PPN Pembelian:
+                </span>
+                {[
+                  { label: 'Tanpa PPN (0%)', val: '0' },
+                  { label: 'PPN 11%', val: '11' },
+                  { label: 'PPN 12%', val: '12' },
+                ].map((opt) => {
+                  const active = parsedPpnRate === Number(opt.val);
+                  return (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setPpnRateInput(opt.val)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        active
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    aria-label="Tarif PPN custom (%)"
+                    value={ppnRateInput}
+                    onChange={(e) => setPpnRateInput(e.target.value)}
+                    className="w-12 text-right text-xs font-bold text-slate-800 tabular-nums outline-none"
+                  />
+                  <span className="text-xs font-bold text-slate-400">%</span>
+                </div>
+              </div>
+              <p className="text-xs text-slate-500">
+                Tip: Tekan{' '}
+                <kbd className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">
+                  Enter
+                </kbd>{' '}
+                di kolom harga untuk langsung turun ke baris berikutnya. Hanya baris tercentang yang disimpan.
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 min-w-[260px] space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-6 text-xs text-slate-500">
+                <span>Subtotal ({selectedItems.length} Item)</span>
+                <span className="font-bold text-slate-800 tabular-nums">
+                  {fmtRp(subTotalAmount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-6 text-xs text-slate-500">
+                <span>PPN ({parsedPpnRate}%)</span>
+                <span
+                  className={`font-bold tabular-nums ${
+                    ppnAmount > 0 ? 'text-amber-700' : 'text-slate-400'
+                  }`}
+                >
+                  {ppnAmount > 0 ? fmtRp(ppnAmount) : 'Rp 0'}
+                </span>
+              </div>
+              <div className="pt-1.5 border-t border-slate-100 flex items-baseline justify-between gap-6">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-600">
+                  Grand Total
+                </span>
+                <span className="text-lg sm:text-xl font-black text-slate-900 tabular-nums">
+                  {fmtRp(grandTotal)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -13,6 +13,9 @@ export type PurchaseListRow = {
   customer_name: string | null;
   purchase_date: string;
   vendor_invoice_no: string | null;
+  subtotal: number;
+  ppn_rate: number;
+  ppn_amount: number;
   grand_total: number;
   recorded_by: string | null;
 };
@@ -20,12 +23,15 @@ export type PurchaseListRow = {
 type PurchaseClientProps = {
   initialPurchases: PurchaseListRow[];
   vendors: { id: string; name: string }[];
+  userRole?: string | null;
 };
 
 export default function PurchaseClient({
   initialPurchases,
   vendors,
+  userRole = null,
 }: PurchaseClientProps) {
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
   const [search, setSearch] = useState('');
   const [vendorFilter, setVendorFilter] = useState('all');
 
@@ -62,27 +68,29 @@ export default function PurchaseClient({
           </p>
         </div>
 
-        <Link
-          href="/dashboard/purchases/tambah"
-          title="Catat Pembelian"
-          aria-label="Catat Pembelian"
-          className="btn-primary btn-icon-mobile shrink-0 whitespace-nowrap"
-        >
-          <svg
-            className="w-5 h-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        {canMutate && (
+          <Link
+            href="/dashboard/purchases/tambah"
+            title="Catat Pembelian"
+            aria-label="Catat Pembelian"
+            className="btn-primary btn-icon-mobile shrink-0 whitespace-nowrap"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2.5}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
-          <span className="hidden lg:inline">Catat Pembelian</span>
-        </Link>
+            <svg
+              className="w-5 h-5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2.5}
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+            <span className="hidden lg:inline">Catat Pembelian</span>
+          </Link>
+        )}
       </div>
 
       {/* PENCARIAN & FILTER VENDOR */}
@@ -133,7 +141,7 @@ export default function PurchaseClient({
               ? 'Belum ada transaksi pembelian.'
               : 'Transaksi pembelian tidak ditemukan.'}
           </p>
-          {initialPurchases.length === 0 && (
+          {canMutate && initialPurchases.length === 0 && (
             <p className="text-xs text-slate-400">
               Klik tombol &ldquo;Catat Pembelian&rdquo; atau buka halaman detail
               Sales Order untuk mencatat pembelian.
@@ -151,6 +159,7 @@ export default function PurchaseClient({
                   <th className="p-4 label-modern">Vendor</th>
                   <th className="p-4 label-modern">No. Invoice Vendor</th>
                   <th className="p-4 label-modern">No. SO &amp; Customer</th>
+                  <th className="p-4 label-modern text-right">PPN</th>
                   <th className="p-4 label-modern text-right">Total</th>
                   <th className="p-4 label-modern">Dicatat Oleh</th>
                   <th className="p-4 label-modern text-center">Aksi</th>
@@ -192,6 +201,20 @@ export default function PurchaseClient({
                         <span className="text-slate-400">-</span>
                       )}
                     </td>
+                    <td className="p-4 text-right tabular-nums whitespace-nowrap">
+                      {p.ppn_amount > 0 ? (
+                        <div>
+                          <div className="text-xs font-bold text-amber-700">
+                            {fmtRp(p.ppn_amount)}
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-400">
+                            PPN {p.ppn_rate}%
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
                     <td className="p-4 text-right font-black text-slate-900 tabular-nums whitespace-nowrap">
                       {fmtRp(p.grand_total)}
                     </td>
@@ -229,9 +252,16 @@ export default function PurchaseClient({
                       {p.vendor_invoice_no ? ` · ${p.vendor_invoice_no}` : ''}
                     </p>
                   </div>
-                  <span className="text-sm font-black text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg tabular-nums shrink-0">
-                    {fmtRp(p.grand_total)}
-                  </span>
+                  <div className="text-right shrink-0">
+                    <span className="text-sm font-black text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg tabular-nums inline-block">
+                      {fmtRp(p.grand_total)}
+                    </span>
+                    {p.ppn_amount > 0 && (
+                      <div className="text-[10px] font-bold text-amber-700 mt-1 tabular-nums">
+                        PPN {p.ppn_rate}% ({fmtRp(p.ppn_amount)})
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-100 flex items-center justify-between gap-2">
