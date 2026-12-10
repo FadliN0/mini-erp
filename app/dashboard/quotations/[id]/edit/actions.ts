@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabaseServer';
 import { requireAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from "@/lib/errors";
+import { isQuotationCancelled } from "@/lib/quotation-status";
 import type { TablesInsert } from "@/lib/database.types";
 
 type ActionResult = { success: boolean; error?: string };
@@ -26,6 +27,17 @@ export async function updateQuotationAction(
   const supabase = await createClient();
   try {
     await requireAdmin();
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('quotations')
+      .select('status')
+      .eq('id', id)
+      .single();
+    if (fetchErr || !existing) throw new Error('Quotation tidak ditemukan.');
+    if (isQuotationCancelled(existing.status)) {
+      throw new Error('Quotation berstatus Batal tidak dapat diedit.');
+    }
+
     const { error: qErr } = await supabase
       .from('quotations')
       .update({

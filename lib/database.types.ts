@@ -549,6 +549,9 @@ export type Database = {
           created_by_id: string | null
           signature_path: string | null
           franco: string | null
+          updated_at: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
         }
         Insert: {
           id?: string
@@ -565,6 +568,9 @@ export type Database = {
           created_by_id?: string | null
           signature_path?: string | null
           franco?: string | null
+          updated_at?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
         }
         Update: {
           id?: string
@@ -581,6 +587,9 @@ export type Database = {
           created_by_id?: string | null
           signature_path?: string | null
           franco?: string | null
+          updated_at?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
         }
         Relationships: [
           {

@@ -403,6 +403,42 @@ CREATE TRIGGER trg_audit_purchase_items AFTER INSERT OR UPDATE OR DELETE ON publ
 
 ---
 
+## 7B. Fase D2 — Monitoring Atasan, QO Basi & Status Batal
+
+**Keputusan desain (9 Des 2026):** role `atasan` lebih membutuhkan pemantauan operasional & keuangan secara cepat (*monitoring-first*). Menggunakan pola **2 lapis**: strip ringkas **"Perlu Perhatian Hari Ini"** di Beranda (`/dashboard`, khusus `atasan` & `superadmin`) yang menaut langsung ke ruang kerja analisis **`/dashboard/monitoring`** (4 tab terfokus). Karena barang kerap di-indent dari vendor luar negeri (China), ambang bawaan **"SO Lama Belum DO"** ditetapkan **`> 14 hari`** (dengan pilihan cepat `7 / 14 / 30 / 45 hari` di toolbar Monitoring) dan membedakan SO belum dibeli vs SO sudah dibeli menunggu barang datang.
+
+### 7B.1 SQL Fase D2 (agent menulis file ini; pemilik yang menjalankan)
+
+File: `supabase/migrations-manual/09_monitoring_qo_cancel.sql`
+
+- Menambahkan kolom `cancel_reason text` dan `cancelled_at timestamptz` pada `public.quotations` (`ADD COLUMN IF NOT EXISTS`).
+- Memastikan bila ada CHECK constraint pada `quotations.status`, nilai `'Cancelled'` ikut diizinkan.
+- Menambahkan index `idx_quotations_status`. **Signature RPC `generate_sales_order` TIDAK berubah.**
+
+### 7B.2 Tugas Code Fase D2
+
+1. **QO Basi & Status Batal (di modul Quotation — `admin`, `atasan`, `superadmin`)**:
+   - **Label `"Basi"`** (turunan otomatis, bukan status DB): Quotation berstatus `Sent` yang `valid_until`-nya sudah lewat — atau bila `valid_until` kosong, berumur `> 14 hari` sejak `updated_at ?? created_at` — dan belum `Approved`. Badge `"Basi"` tampil di daftar QO (dengan filter khusus `"Basi"`) dan di halaman detail QO.
+   - **Status `"Cancelled"` (label UI: `"Batal"`)**: tombol **"Tandai Batal"** di detail QO (`Draft`/`Sent`), guard `admin`, `atasan`, dan `superadmin`, dengan modal konfirmasi + alasan opsional (`cancel_reason`, `cancelled_at`). QO Batal tersembunyi di daftar aktif default (tersedia di filter status `"Batal"` / `"Semua"`), tidak bisa diedit, tidak bisa dicetak, dan **ditolak dibuatkan SO** baik di UI maupun di server action `generateSalesOrderAction`. Tombol **"Aktifkan Kembali"** mengembalikan QO Batal ke `Draft`. Seluruh perubahan tercatat di `document_audit_log`.
+2. **Halaman Monitoring (`/dashboard/monitoring`, khusus `atasan` & `superadmin`) + Strip Alarm di Beranda**:
+   - **Strip KPI Eksekutif** (Omzet bulan ini vs Target Perusahaan, Cash-In bulan ini dari `payments`, Total Piutang & Overdue, Estimasi Margin bulan ini) + **5 Kartu Pengecualian** (*Invoice Overdue*, *SO Lama Belum DO*, *DO Selesai Belum Invoice*, *SO Belum Dibeli ke Vendor*, *Quotation Basi*) yang dapat diklik untuk langsung memfilter tab terkait.
+   - **Tab 1 — Monitoring Pesanan & Sisa Kirim (*Backorder*)**: 1 baris per SO menampilkan jalur 5 tahap (`SO → Pembelian → Pengiriman → Invoice → Pembayaran`) dengan status jelas (`Pembelian: belum/sebagian/sudah` dari `purchases.so_id`, `Pengiriman: belum/dalam/selesai`, `Pembayaran: belum/partial/lunas/overdue`) + umur di tahap tersebut (mis. `Macet 15 hari`). Filter **"Perlu Perhatian"** menyaring 4 pengecualian SO. Klik *expand* baris menampilkan rincian **Sisa Kirim per item** (`Qty SO` vs `Terkirim via DO` vs `Sisa Kirim` vs `Dibeli Vendor`). Nomor SO tertaut ke detail SO (tampilan *read-only* rapi untuk `atasan`).
+   - **Tab 2 — Margin per Pesanan**: per SO `nilai jual` (`grand_total` invoice non-Cancelled) − `nilai beli` (total `purchases` ber-`so_id` sama) + `%`, dengan agregat **per Customer** dan **per Bulan**. SO tanpa pembelian terkait ditandai tegas **"Data beli belum lengkap"** (tidak ditampilkan sebagai margin 0% atau 100%).
+   - **Tab 3 — Quotation Basi**: daftar QO basi (`No. QO` link ke detail, customer, `grand_total` menggantung, jumlah hari lewat, dan `created_by` penanggung jawab follow-up).
+   - **Tab 4 — Piutang & Aging**: ringkasan piutang per umur (`Belum Jatuh Tempo` / `Telat 1–30` / `31–60` / `>60 hari`) per customer + daftar invoice jatuh tempo **7 / 14 hari** ke depan.
+
+### 7B.3 Gerbang Verifikasi Fase D2
+
+- SQL `09_monitoring_qo_cancel.sql` sudah dikonfirmasi jalan oleh pemilik.
+- Matikan `npm run dev` dulu, lalu `npx tsc --noEmit` 0 error, ESLint 0 error, `npm run build` sukses.
+- Skenario uji manual:
+  - `(a)` QO berstatus `Sent` yang lewat `valid_until` (atau >14 hari tanpa `valid_until`) otomatis menampilkan badge **Basi** di daftar QO, bisa disaring lewat filter **Basi**, tampil di detail QO, dan muncul di tab **Quotation Basi** halaman Monitoring.
+  - `(b)` Tandai Batal QO `Draft`/`Sent` (sebagai `admin` maupun `atasan`) → tersimpan `status = 'Cancelled'`, `cancel_reason`, `cancelled_at`; hilang dari daftar aktif default; tidak bisa diedit, dicetak, atau dibuatkan SO; tombol **Aktifkan Kembali** mengembalikannya ke `Draft`; tercatat di `document_audit_log`.
+  - `(c)` Di `/dashboard/monitoring`: 5 kartu pengecualian dan tab **Monitoring Pesanan** menampilkan jalur 5 tahap + umur tahap + rincian *expand* **Sisa Kirim (Backorder)** per item; klik No. SO membuka detail SO dengan aman.
+  - `(d)` Tab **Margin per Pesanan** menghitung jual − beli + `%` serta agregat per customer/bulan, dan menandai SO tanpa pembelian sebagai **"Data beli belum lengkap"**.
+  - `(e)` Tab **Piutang & Aging** mengelompokkan umur piutang per customer dengan benar dan daftar jatuh tempo 7/14 hari berfungsi.
+  - `(f)` Login sebagai `admin`: menu **Monitoring** tidak tampil di sidebar.
+
 ---
 
 ## 8. Fase E — Penutup: Sisa Fase 6 + Uji End-to-End Gabungan

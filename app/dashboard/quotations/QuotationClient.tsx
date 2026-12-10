@@ -7,8 +7,9 @@ import { deleteQuotationAction } from './actions';
 import { useToast } from '@/components/ui/Alert';
 import type { Tables } from "@/lib/database.types";
 import { fmtRp } from "@/lib/format";
-import { QuotationStatusBadge } from "@/components/ui/status-badges";
+import { QuotationStaleBadge, QuotationStatusBadge } from "@/components/ui/status-badges";
 import { usePersistentFilters } from '@/lib/use-persistent-filters';
+import { getQuotationStaleInfo, isQuotationCancelled } from '@/lib/quotation-status';
 
 type QuotationListRow = Tables<"quotations"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
@@ -16,7 +17,7 @@ type QuotationListRow = Tables<"quotations"> & {
 
 type QuotationClientProps = { initialQuotations: QuotationListRow[] };
 
-const QO_FILTER_DEFAULTS = { q: '', customer: '' };
+const QO_FILTER_DEFAULTS = { q: '', customer: '', status: 'aktif' };
 
 export default function QuotationClient({
   initialQuotations,
@@ -57,6 +58,11 @@ export default function QuotationClient({
     router.refresh();
   };
 
+  const staleCount = useMemo(
+    () => quotations.filter((q) => getQuotationStaleInfo(q).isStale).length,
+    [quotations],
+  );
+
   const searchLower = filters.q.trim().toLowerCase();
   const filteredQuotations = quotations.filter((q) => {
     const matchSearch =
@@ -67,6 +73,18 @@ export default function QuotationClient({
 
     if (!matchSearch) return false;
     if (filters.customer && q.customer_id !== filters.customer) return false;
+
+    const cancelled = isQuotationCancelled(q.status);
+    if (filters.status === 'aktif') {
+      if (cancelled) return false;
+    } else if (filters.status === 'basi') {
+      if (!getQuotationStaleInfo(q).isStale) return false;
+    } else if (filters.status === 'Cancelled') {
+      if (!cancelled) return false;
+    } else if (filters.status && filters.status !== 'all') {
+      if (q.status !== filters.status) return false;
+    }
+
     return true;
   });
 
@@ -128,7 +146,26 @@ export default function QuotationClient({
             />
           </svg>
         </div>
-        <div className="md:w-72 shrink-0">
+        <div className="md:w-52 shrink-0">
+          <select
+            aria-label="Filter Status Quotation"
+            value={filters.status}
+            onChange={(e) => setFilter('status', e.target.value)}
+            className="input-modern w-full font-semibold text-slate-700 bg-slate-50"
+          >
+            <option value="aktif">Aktif (Non-Batal)</option>
+            <option value="basi">
+              Basi{staleCount > 0 ? ` (${staleCount})` : ''}
+            </option>
+            <option value="Draft">Draft</option>
+            <option value="Sent">Dikirim (Sent)</option>
+            <option value="Approved">Disetujui (Approved)</option>
+            <option value="Processed">Diproses (Processed)</option>
+            <option value="Cancelled">Batal</option>
+            <option value="all">Semua Status</option>
+          </select>
+        </div>
+        <div className="md:w-64 shrink-0">
           <select
             aria-label="Filter Nama Perusahaan"
             value={filters.customer}
@@ -250,7 +287,15 @@ export default function QuotationClient({
                       {fmtRp(q.grand_total || 0)}
                     </td>
                     <td className="p-4 text-center">
-                      <QuotationStatusBadge status={q.status} />
+                      <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                        <QuotationStatusBadge status={q.status} />
+                        {(() => {
+                          const stale = getQuotationStaleInfo(q);
+                          return stale.isStale ? (
+                            <QuotationStaleBadge daysOverdue={stale.daysOverdue} />
+                          ) : null;
+                        })()}
+                      </div>
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-3">
@@ -326,7 +371,15 @@ export default function QuotationClient({
                       })}
                     </div>
                   </div>
-                  <QuotationStatusBadge status={q.status} />
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <QuotationStatusBadge status={q.status} />
+                    {(() => {
+                      const stale = getQuotationStaleInfo(q);
+                      return stale.isStale ? (
+                        <QuotationStaleBadge daysOverdue={stale.daysOverdue} />
+                      ) : null;
+                    })()}
+                  </div>
                 </div>
 
                 <div>
