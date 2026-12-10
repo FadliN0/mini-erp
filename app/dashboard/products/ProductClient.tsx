@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import SmartPasteProduct from './SmartPasteProduct';
 import Link from 'next/link';
 import Modal from '@/components/ui/Modal';
+import CurrencyInput from '@/components/ui/CurrencyInput';
 import { getErrorMessage } from "@/lib/errors";
 import {
   createProductAction,
@@ -19,12 +20,15 @@ import { fmtRp } from "@/lib/format";
 type ProductClientProps = {
   initialProducts: Tables<"products">[];
   lastPurchasePrices: Record<string, number>;
+  userRole?: string | null;
 };
 
 export default function ProductClient({
   initialProducts,
   lastPurchasePrices,
+  userRole = null,
 }: ProductClientProps) {
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
   const router = useRouter();
   const toast = useToast();
   const products = initialProducts;
@@ -70,6 +74,7 @@ export default function ProductClient({
   );
 
   const openModal = (mode: 'add' | 'edit', product: Tables<"products"> | null = null) => {
+    if (!canMutate) return;
     setModalMode(mode);
     if (mode === 'edit' && product) {
       setFormData({
@@ -152,29 +157,31 @@ export default function ProductClient({
           </p>
         </div>
 
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-auto">
-          <SmartPasteProduct />
+        {canMutate && (
+          <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-auto">
+            <SmartPasteProduct />
 
-          <Link
-            href="/dashboard/products/add"
-            className="btn-primary w-full md:w-auto"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+            <Link
+              href="/dashboard/products/add"
+              className="btn-primary w-full md:w-auto"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 4v16m8-8H4"
-              />
-            </svg>
-            Tambah Manual
-          </Link>
-        </div>
+              <svg
+                className="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 4v16m8-8H4"
+                />
+              </svg>
+              Tambah Manual
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* PENCARIAN */}
@@ -226,7 +233,9 @@ export default function ProductClient({
                     Harga Beli Terakhir
                   </th>
                   <th className="p-4 label-modern">Remark</th>
-                  <th className="p-4 label-modern text-center">Aksi</th>
+                  {canMutate && (
+                    <th className="p-4 label-modern text-center">Aksi</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -253,20 +262,22 @@ export default function ProductClient({
                       )}
                     </td>
                     <td className="p-4 text-slate-500">{p.remark || '-'}</td>
-                    <td className="p-4 text-center space-x-4">
-                      <button
-                        onClick={() => openModal('edit', p)}
-                        className="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wide"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(p.id, p.part_name)}
-                        className="text-rose-500 hover:text-rose-700 font-bold text-xs uppercase tracking-wide"
-                      >
-                        Hapus
-                      </button>
-                    </td>
+                    {canMutate && (
+                      <td className="p-4 text-center space-x-4">
+                        <button
+                          onClick={() => openModal('edit', p)}
+                          className="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wide"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(p.id, p.part_name)}
+                          className="text-rose-500 hover:text-rose-700 font-bold text-xs uppercase tracking-wide"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -308,24 +319,26 @@ export default function ProductClient({
                   <span className="text-xs text-slate-500 font-bold">
                     Satuan: <span className="text-slate-800">{p.unit}</span>
                   </span>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => openModal('edit', p)}
-                      title="Edit Produk"
-                      aria-label="Edit Produk"
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 text-blue-600 active:bg-blue-100 transition-colors"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                    </button>
-                    <button
-                      onClick={() => handleDelete(p.id, p.part_name)}
-                      title="Hapus Produk"
-                      aria-label="Hapus Produk"
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-rose-50 text-rose-500 active:bg-rose-100 transition-colors"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                    </button>
-                  </div>
+                  {canMutate && (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => openModal('edit', p)}
+                        title="Edit Produk"
+                        aria-label="Edit Produk"
+                        className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 text-blue-600 active:bg-blue-100 transition-colors"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      </button>
+                      <button
+                        onClick={() => handleDelete(p.id, p.part_name)}
+                        title="Hapus Produk"
+                        aria-label="Hapus Produk"
+                        className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-rose-50 text-rose-500 active:bg-rose-100 transition-colors"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -335,7 +348,7 @@ export default function ProductClient({
 
       {/* MODAL ADD/EDIT */}
       <Modal
-        isOpen={isModalOpen}
+        isOpen={canMutate && isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={modalMode === 'add' ? 'Tambah Produk Baru' : 'Edit Produk'}
         footer={
@@ -403,15 +416,15 @@ export default function ProductClient({
             </div>
             <div>
               <label className="label-modern">Base Price (Rp)</label>
-              <input
-                type="number"
+              <CurrencyInput
                 required
-                min="0"
+                showZero
                 value={formData.price}
-                onChange={(e) =>
-                  setFormData({ ...formData, price: Number(e.target.value) })
+                onValueChange={(num) =>
+                  setFormData({ ...formData, price: num })
                 }
-                className="input-modern"
+                prefixClassName="left-3.5 text-sm font-bold text-slate-400"
+                className="input-modern pl-11 text-right font-bold"
               />
             </div>
           </div>

@@ -7,6 +7,7 @@ import { AlertBanner } from "@/components/ui/Alert";
 import { bulkCreateProductsAction } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useToast } from "@/components/ui/Alert";
+import CurrencyInput from "@/components/ui/CurrencyInput";
 
 interface ProductForm {
   tempId: number;
@@ -282,19 +283,15 @@ export default function AddProductClient({
                     </td>
 
                     <td className="p-3">
-                      <input
+                      <CurrencyInput
                         required
-                        type="number"
-                        min="0"
-                        className="input-modern py-2 text-right font-bold"
+                        showZero
                         value={form.price}
-                        onChange={(e) =>
-                          handleChange(
-                            form.tempId,
-                            "price",
-                            parseInt(e.target.value) || 0,
-                          )
+                        onValueChange={(num) =>
+                          handleChange(form.tempId, "price", num)
                         }
+                        prefixClassName="left-3 text-xs font-bold text-slate-400"
+                        className="input-modern py-2 pl-9 text-right font-bold"
                       />
                     </td>
 
@@ -428,19 +425,15 @@ export default function AddProductClient({
                   </div>
                   <div>
                     <label className="label-modern">Harga (Rp)</label>
-                    <input
+                    <CurrencyInput
                       required
-                      type="number"
-                      min="0"
-                      className="input-modern"
+                      showZero
                       value={form.price}
-                      onChange={(e) =>
-                        handleChange(
-                          form.tempId,
-                          "price",
-                          parseInt(e.target.value) || 0,
-                        )
+                      onValueChange={(num) =>
+                        handleChange(form.tempId, "price", num)
                       }
+                      prefixClassName="left-3.5 text-xs font-bold text-slate-400"
+                      className="input-modern pl-10 text-right font-bold"
                     />
                   </div>
                 </div>

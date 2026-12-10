@@ -8,6 +8,7 @@ import {
   saveCustomerTargetAction,
 } from './actions';
 import { useToast } from '@/components/ui/Alert';
+import CurrencyInput from '@/components/ui/CurrencyInput';
 import { getErrorMessage } from '@/lib/errors';
 import { fmtRp, fmtRpCompact } from '@/lib/format';
 
@@ -221,15 +222,13 @@ function CustTargetInput({
           <span className="text-[11px] font-bold text-slate-400 mr-1.5 select-none">
             Rp
           </span>
-          <input
-            type="number"
-            min={0}
-            step={100000}
+          <CurrencyInput
+            hidePrefix
             value={val}
             placeholder="0"
             aria-label={`Target bulanan ${item.name}`}
-            onChange={(e) => {
-              setVal(e.target.value);
+            onValueChange={(_num, digits) => {
+              setVal(digits);
               setDirty(true);
             }}
             onKeyDown={(e) => {
@@ -245,7 +244,7 @@ function CustTargetInput({
                 handleCancel();
               }
             }}
-            className="w-full min-w-[90px] bg-transparent text-right text-xs sm:text-sm font-bold text-slate-800 tabular-nums outline-none"
+            className="w-full min-w-[90px] bg-transparent text-right text-xs sm:text-sm font-bold text-slate-800 outline-none"
           />
         </div>
         {dirty && (
@@ -938,14 +937,12 @@ export default function TargetManagementClient({
               <span className="text-xs font-bold text-slate-400 mr-2 select-none">
                 Rp
               </span>
-              <input
-                type="number"
-                min={0}
-                step={1000000}
+              <CurrencyInput
+                hidePrefix
                 aria-label={`Target perusahaan ${periodLabel}`}
                 value={compInputVal}
                 placeholder="Masukkan nominal target..."
-                onChange={(e) => setCompInputVal(e.target.value)}
+                onValueChange={(_num, digits) => setCompInputVal(digits)}
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Enter' &&
@@ -956,7 +953,7 @@ export default function TargetManagementClient({
                     void saveCompTarget(compInputVal);
                   }
                 }}
-                className="w-full bg-transparent text-sm sm:text-base font-extrabold text-slate-900 tabular-nums outline-none"
+                className="w-full bg-transparent text-sm sm:text-base font-extrabold text-slate-900 outline-none"
               />
             </div>
             {compDirty && Number.isFinite(compNumericVal) && compNumericVal >= 0 && (

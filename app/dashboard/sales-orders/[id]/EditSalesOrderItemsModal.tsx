@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Modal from '@/components/ui/Modal';
+import CurrencyInput from '@/components/ui/CurrencyInput';
 import { fmtRp } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Alert';
@@ -454,16 +455,15 @@ export default function EditSalesOrderItemsModal({
                       <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
                         Harga (Rp)
                       </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
+                      <CurrencyInput
+                        showZero
                         required
                         value={row.unit_price}
-                        onChange={(e) =>
-                          handleUpdateField(row.key, 'unit_price', e.target.value)
+                        onValueChange={(_num, digits) =>
+                          handleUpdateField(row.key, 'unit_price', digits)
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 tabular-nums outline-none"
+                        prefixClassName="left-2 text-[10px] font-bold text-slate-400"
+                        className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 text-right outline-none"
                       />
                     </div>
 

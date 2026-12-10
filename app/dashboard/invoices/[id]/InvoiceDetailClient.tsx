@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import Link from "next/link";
 import { useToast } from "@/components/ui/Alert";
 import Modal from "@/components/ui/Modal";
+import CurrencyInput from "@/components/ui/CurrencyInput";
 import {
   saveInvoiceEditsAction,
   recordPaymentAction,
@@ -783,10 +784,13 @@ export default function InvoiceDetailClient({
               </div>
               <div>
                 <label className="label-modern">Nominal Transfer (Rp)</label>
-                <div className="relative">
-                  <span className="absolute left-4 top-3.5 font-black text-slate-400">Rp</span>
-                  <input type="number" max={balanceDue} required value={payAmount === 0 ? "" : payAmount} onChange={(e) => setPayAmount(Number(e.target.value))} className="input-modern pl-12 text-lg font-black text-emerald-700 focus:border-emerald-500 focus:ring-emerald-500/20" />
-                </div>
+                <CurrencyInput
+                  required
+                  value={payAmount}
+                  onValueChange={(num) => setPayAmount(num)}
+                  prefixClassName="left-4 font-black text-slate-400"
+                  className="input-modern pl-12 text-lg font-black text-emerald-700 focus:border-emerald-500 focus:ring-emerald-500/20"
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -1054,21 +1058,13 @@ export default function InvoiceDetailClient({
 
           <div>
             <label className="label-modern">Nominal Diskon (Rp)</label>
-            <div className="relative">
-              <span className="absolute left-4 top-3.5 font-black text-slate-400">
-                Rp
-              </span>
-              <input
-                type="number"
-                min={0}
-                max={subTotal}
-                inputMode="numeric"
-                value={discountDraft === 0 ? "" : discountDraft}
-                onChange={(e) => setDiscountDraft(Number(e.target.value))}
-                placeholder="0"
-                className="input-modern pl-12 text-lg font-black text-rose-600 focus:border-purple-500 focus:ring-purple-500/20"
-              />
-            </div>
+            <CurrencyInput
+              value={discountDraft}
+              onValueChange={(num) => setDiscountDraft(num)}
+              placeholder="0"
+              prefixClassName="left-4 font-black text-slate-400"
+              className="input-modern pl-12 text-lg font-black text-rose-600 focus:border-purple-500 focus:ring-purple-500/20"
+            />
             {discountDraft > subTotal && (
               <p className="mt-1.5 text-[11px] font-bold text-rose-600">
                 Diskon tidak boleh melebihi subtotal.
