@@ -1,8 +1,9 @@
 // app/dashboard/customer-targets/page.tsx
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
 import TargetManagementClient from './TargetClient';
 
-export const dynamic = 'force-dynamic'; 
+export const dynamic = 'force-dynamic';
 
 export default async function TargetManagementPage({
   searchParams,
@@ -11,14 +12,35 @@ export default async function TargetManagementPage({
 }) {
   const supabase = await createClient();
 
-  // Sinkron → siapkan dulu (tak ada await)
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+
+  const role = profile?.role?.toLowerCase() ?? '';
+  if (role !== 'atasan' && role !== 'superadmin') {
+    redirect('/dashboard');
+  }
+
   const { month, year } = await searchParams;
-  const currentMonth = month
-    ? parseInt(month)
-    : new Date().getMonth() + 1;
-  const currentYear = year
-    ? parseInt(year)
-    : new Date().getFullYear();
+  const now = new Date();
+  const parsedMonth = month ? parseInt(month, 10) : now.getMonth() + 1;
+  const parsedYear = year ? parseInt(year, 10) : now.getFullYear();
+
+  const currentMonth =
+    Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+      ? parsedMonth
+      : now.getMonth() + 1;
+  const currentYear =
+    Number.isFinite(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+      ? parsedYear
+      : now.getFullYear();
 
   // 4 query mandiri → jalankan bersamaan
   const [compTargetRes, customersRes, custTargetsRes, allSalesRes] =

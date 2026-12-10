@@ -1,73 +1,17 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCustomerHistoryAction, saveCompanyTargetAction, saveCustomerTargetAction } from './actions';
-import { getErrorMessage } from "@/lib/errors";
-import { fmtRp, fmtRpCompact } from "@/lib/format";
+import {
+  getCustomerHistoryAction,
+  saveCompanyTargetAction,
+  saveCustomerTargetAction,
+} from './actions';
+import { useToast } from '@/components/ui/Alert';
+import { getErrorMessage } from '@/lib/errors';
+import { fmtRp, fmtRpCompact } from '@/lib/format';
 
-// ─── ICONS ────────────────────────────────────────────────────────────────────
-// const IconTarget = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>;
-const IconChevron = ({ down }: { down: boolean }) => <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${down ? 'rotate-180' : 'rotate-0'}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>;
-const IconTrend = () => <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>;
-const IconSave = () => <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
-
-// ─── FORMATTERS ───────────────────────────────────────────────────────────────
-
-// ─── STATUS BADGE ─────────────────────────────────────────────────────────────
-const StatusBadge = ({ pct }: { pct: number }) => {
-  if (pct >= 100) return <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">ACHIEVED</span>;
-  if (pct >= 75) return <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">ON TRACK</span>;
-  return <span className="bg-red-100 text-red-800 text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">LAGGING</span>;
-};
-
-// ─── INLINE PROGRESS BAR ──────────────────────────────────────────────────────
-const ProgressBar = ({ pct }: { pct: number }) => {
-  const clipped = Math.min(pct, 100);
-  const colorClass = pct >= 100 ? 'bg-emerald-500 text-emerald-500' : pct >= 75 ? 'bg-amber-500 text-amber-500' : 'bg-blue-500 text-blue-500';
-  
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-        <div className={`h-full rounded-full transition-all duration-700 ease-out ${colorClass.split(' ')[0]}`} style={{ width: `${clipped}%` }} />
-      </div>
-      <span className={`min-w-[38px] text-right text-xs font-bold tabular-nums ${colorClass.split(' ')[1]}`}>
-        {pct.toFixed(1)}%
-      </span>
-    </div>
-  );
-};
-
-// ─── CUSTOMER TARGET INPUT ─────────────────────────────
-function CustTargetInput({ item, month, year, saving, onSave }: { item: CustomerTargetRow; month: number; year: number; saving: boolean; onSave: (id: string, val: string) => void; }) {
-  const [val, setVal] = React.useState(item.target > 0 ? String(item.target) : '');
-  const [dirty, setDirty] = React.useState(false);
-
-  React.useEffect(() => { 
-    setVal(item.target > 0 ? String(item.target) : ''); 
-    setDirty(false); 
-  }, [item.target, month, year]);
-
-  const handleSave = () => { if (!val.trim() || !dirty) return; onSave(item.id, val); setDirty(false); };
-
-  return (
-    <div className="flex items-center gap-1">
-      <input
-        type="number" value={val} placeholder="—"
-        onChange={e => { setVal(e.target.value); setDirty(true); }}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); handleSave(); } }}
-        className={`flex-1 text-center text-[13px] font-bold text-blue-700 rounded-md px-2 py-1.5 outline-none transition-colors border ${
-          dirty ? 'bg-blue-50 border-blue-300' : 'bg-slate-50 border-slate-200'
-        }`}
-      />
-      {dirty && (
-        <button onClick={handleSave} disabled={saving} className={`bg-blue-700 text-white rounded-md px-2 py-1 text-[11px] font-bold shrink-0 ${saving ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-800'}`}>✓</button>
-      )}
-    </div>
-  );
-}
-
-// Baris data dari server (per pelanggan, satu bulan target)
+// ─── TYPES ────────────────────────────────────────────────────────────────────
 type CustomerTargetData = {
   customer_id: string;
   company_name: string;
@@ -77,7 +21,6 @@ type CustomerTargetData = {
   achievement_percentage: number;
 };
 
-// Bentuk matang untuk UI setelah diterjemahkan dari CustomerTargetData
 type CustomerTargetRow = {
   id: string;
   name: string;
@@ -85,9 +28,12 @@ type CustomerTargetRow = {
   target_id: string | undefined;
   actual: number;
   percent: number;
+  status: 'achieved' | 'on_track' | 'lagging' | 'unset';
 };
 
-// ─── PROPS DARI SERVER ────────────────────────────────────────────────────────
+type StatusFilter = 'all' | 'achieved' | 'on_track' | 'lagging' | 'unset';
+type SortOption = 'actual_desc' | 'percent_desc' | 'target_desc' | 'name_asc';
+
 interface Props {
   initialMonth: number;
   initialYear: number;
@@ -95,331 +41,1278 @@ interface Props {
   initialCustomerData: CustomerTargetData[];
 }
 
+const MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Ags',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+function resolveCustomerStatus(
+  target: number,
+  percent: number,
+): CustomerTargetRow['status'] {
+  if (target <= 0) return 'unset';
+  if (percent >= 100) return 'achieved';
+  if (percent >= 75) return 'on_track';
+  return 'lagging';
+}
+
+// ─── BADGE STATUS ─────────────────────────────────────────────────────────────
+function StatusBadge({
+  status,
+}: {
+  status: CustomerTargetRow['status'];
+}) {
+  if (status === 'achieved') {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+        Tercapai
+      </span>
+    );
+  }
+  if (status === 'on_track') {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
+        Mendekati
+      </span>
+    );
+  }
+  if (status === 'lagging') {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20">
+        Perlu Dorongan
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-500/15">
+      Belum Diatur
+    </span>
+  );
+}
+
+// ─── PROGRESS BAR ─────────────────────────────────────────────────────────────
+function ProgressBar({
+  pct,
+  hasTarget,
+}: {
+  pct: number;
+  hasTarget: boolean;
+}) {
+  if (!hasTarget) {
+    return (
+      <div className="flex items-center gap-2.5 text-slate-400">
+        <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden" />
+        <span className="min-w-[44px] text-right text-xs font-semibold tabular-nums">
+          —
+        </span>
+      </div>
+    );
+  }
+
+  const clipped = Math.min(Math.max(pct, 0), 100);
+  const barColor =
+    pct >= 100
+      ? 'bg-emerald-500'
+      : pct >= 75
+        ? 'bg-amber-500'
+        : 'bg-blue-600';
+  const textColor =
+    pct >= 100
+      ? 'text-emerald-700'
+      : pct >= 75
+        ? 'text-amber-700'
+        : 'text-slate-700';
+
+  return (
+    <div className="flex items-center gap-2.5">
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(pct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"
+      >
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+          style={{ width: `${clipped}%` }}
+        />
+      </div>
+      <span
+        className={`min-w-[44px] text-right text-xs font-bold tabular-nums ${textColor}`}
+      >
+        {pct.toFixed(1)}%
+      </span>
+    </div>
+  );
+}
+
+// ─── INLINE INPUT TARGET PELANGGAN ────────────────────────────────────────────
+function CustTargetInput({
+  item,
+  month,
+  year,
+  savingId,
+  onSave,
+}: {
+  item: CustomerTargetRow;
+  month: number;
+  year: number;
+  savingId: string | null;
+  onSave: (id: string, val: string) => Promise<void>;
+}) {
+  const [val, setVal] = useState(item.target > 0 ? String(item.target) : '');
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    setVal(item.target > 0 ? String(item.target) : '');
+    setDirty(false);
+  }, [item.target, month, year]);
+
+  const isSavingThis = savingId === item.id;
+  const numericPreview = val.trim() === '' ? 0 : Number(val);
+  const validPreview = Number.isFinite(numericPreview) && numericPreview >= 0;
+
+  const handleSave = async () => {
+    if (!dirty || isSavingThis) return;
+    await onSave(item.id, val.trim() === '' ? '0' : val);
+    setDirty(false);
+  };
+
+  const handleCancel = () => {
+    setVal(item.target > 0 ? String(item.target) : '');
+    setDirty(false);
+  };
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5">
+        <div
+          className={`flex items-center flex-1 rounded-xl border px-2.5 py-1.5 transition-all ${
+            dirty
+              ? 'bg-blue-50/70 border-blue-400 ring-2 ring-blue-500/15'
+              : 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15'
+          }`}
+        >
+          <span className="text-[11px] font-bold text-slate-400 mr-1.5 select-none">
+            Rp
+          </span>
+          <input
+            type="number"
+            min={0}
+            step={100000}
+            value={val}
+            placeholder="0"
+            aria-label={`Target bulanan ${item.name}`}
+            onChange={(e) => {
+              setVal(e.target.value);
+              setDirty(true);
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
+                e.preventDefault();
+                void handleSave();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                handleCancel();
+              }
+            }}
+            className="w-full min-w-[90px] bg-transparent text-right text-xs sm:text-sm font-bold text-slate-800 tabular-nums outline-none"
+          />
+        </div>
+        {dirty && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={isSavingThis || !validPreview}
+              title="Simpan target (Enter)"
+              className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {isSavingThis ? '...' : 'Simpan'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={isSavingThis}
+              title="Batalkan perubahan (Esc)"
+              className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-500 text-xs font-bold transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
+      {dirty && validPreview && (
+        <div className="text-[10px] font-semibold text-blue-600 text-right tabular-nums pr-1">
+          {fmtRp(numericPreview)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── PANEL TREN 6 BULAN ───────────────────────────────────────────────────────
+function CustomerHistoryPanel({
+  item,
+  historyData,
+  loading,
+}: {
+  item: CustomerTargetRow;
+  historyData: { label: string; value: number }[];
+  loading: boolean;
+}) {
+  const maxHistory = Math.max(...historyData.map((h) => h.value), 1);
+  const avg6m =
+    historyData.length > 0
+      ? historyData.reduce((s, h) => s + h.value, 0) / historyData.length
+      : 0;
+  const diff = item.actual - item.target;
+
+  return (
+    <div className="bg-slate-50/90 border-t border-slate-200 px-4 sm:px-6 py-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Ringkasan Angka */}
+        <div className="lg:col-span-4 space-y-3">
+          <div>
+            <div className="text-xs font-extrabold text-slate-800">
+              Ringkasan &amp; Tren 6 Bulan
+            </div>
+            <p className="text-xs text-slate-500 truncate mt-0.5">
+              {item.name}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-white border border-slate-200 rounded-xl p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Realisasi Bulan Ini
+              </div>
+              <div className="text-sm font-black text-blue-700 tabular-nums mt-1">
+                {fmtRp(item.actual)}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Rata-rata 6 Bulan
+              </div>
+              <div className="text-sm font-black text-slate-800 tabular-nums mt-1">
+                {loading ? '—' : fmtRp(Math.round(avg6m))}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3 col-span-2 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Selisih terhadap Target
+                </div>
+                <div
+                  className={`text-sm font-black tabular-nums mt-0.5 ${
+                    item.target <= 0
+                      ? 'text-slate-400'
+                      : diff >= 0
+                        ? 'text-emerald-700'
+                        : 'text-rose-600'
+                  }`}
+                >
+                  {item.target <= 0
+                    ? 'Target belum diatur'
+                    : diff >= 0
+                      ? `+${fmtRp(diff)} (Melampaui)`
+                      : `-${fmtRp(Math.abs(diff))} (Sisa target)`}
+                </div>
+              </div>
+              <StatusBadge status={item.status} />
+            </div>
+          </div>
+        </div>
+
+        {/* Grafik Batang 6 Bulan */}
+        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Riwayat Omzet 6 Bulan Terakhir
+            </span>
+            <span className="text-[11px] font-semibold text-slate-400">
+              Berdasarkan invoice non-batal
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="h-[140px] flex items-center justify-center text-xs font-semibold text-slate-400">
+              Memuat riwayat transaksi...
+            </div>
+          ) : (
+            <div className="grid grid-cols-6 gap-2 sm:gap-3 items-end h-[148px] pt-6">
+              {historyData.map((h, i) => {
+                const heightPct =
+                  maxHistory > 0 ? (h.value / maxHistory) * 100 : 0;
+                const isCurrent = i === historyData.length - 1;
+                return (
+                  <div
+                    key={`${h.label}-${i}`}
+                    className="flex flex-col items-center justify-end h-full min-w-0"
+                  >
+                    <div
+                      className={`text-[10px] font-bold tabular-nums mb-1.5 truncate max-w-full ${
+                        isCurrent
+                          ? 'text-blue-700'
+                          : h.value > 0
+                            ? 'text-slate-500'
+                            : 'text-slate-300'
+                      }`}
+                      title={fmtRp(h.value)}
+                    >
+                      {h.value > 0 ? fmtRpCompact(h.value) : '—'}
+                    </div>
+                    <div className="w-full flex-1 flex items-end">
+                      <div
+                        className={`w-full rounded-t-lg transition-all duration-500 ${
+                          isCurrent
+                            ? 'bg-blue-600'
+                            : h.value > 0
+                              ? 'bg-blue-200 hover:bg-blue-300'
+                              : 'bg-slate-100'
+                        }`}
+                        style={{
+                          height: h.value > 0 ? `${Math.max(heightPct, 6)}%` : '4px',
+                        }}
+                      />
+                    </div>
+                    <div
+                      className={`text-[11px] font-bold mt-2 ${
+                        isCurrent ? 'text-blue-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {h.label}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
 export default function TargetManagementClient({
   initialMonth,
   initialYear,
   initialCompanyTarget,
-  initialCustomerData
+  initialCustomerData,
 }: Props) {
   const router = useRouter();
+  const toast = useToast();
 
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
-  
-  // Sinkronkan input company target ketika props dari Server berubah
-  const [compInputVal, setCompInputVal] = useState(initialCompanyTarget > 0 ? String(initialCompanyTarget) : '');
+  const [savingCompany, setSavingCompany] = useState(false);
+  const [savingCustId, setSavingCustId] = useState<string | null>(null);
+  const [isChangingPeriod, startPeriodTransition] = useTransition();
+
+  // Input target perusahaan
+  const [compInputVal, setCompInputVal] = useState(
+    initialCompanyTarget > 0 ? String(initialCompanyTarget) : '',
+  );
+  const [yearInputVal, setYearInputVal] = useState(String(initialYear));
+
   useEffect(() => {
-    setCompInputVal(initialCompanyTarget > 0 ? String(initialCompanyTarget) : '');
-  }, [initialCompanyTarget]);
+    setCompInputVal(
+      initialCompanyTarget > 0 ? String(initialCompanyTarget) : '',
+    );
+  }, [initialCompanyTarget, initialMonth, initialYear]);
 
+  useEffect(() => {
+    setYearInputVal(String(initialYear));
+  }, [initialYear]);
+
+  // Pencarian, filter, dan pengurutan
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('actual_desc');
+
+  // Expand riwayat 6 bulan
   const [expandedCustId, setExpandedCustId] = useState<string | null>(null);
-  const [historyData, setHistoryData] = useState<{ label: string; value: number }[]>([]);
+  const [historyData, setHistoryData] = useState<
+    { label: string; value: number }[]
+  >([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const monthShort = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
+  // Reset expand saat ganti periode
+  useEffect(() => {
+    setExpandedCustId(null);
+    setHistoryData([]);
+  }, [initialMonth, initialYear]);
 
-  const showSuccess = (msg: string) => { setSaveSuccess(msg); setTimeout(() => setSaveSuccess(null), 3000); };
-  const showError = (msg: string) => { setSaveError(msg); setTimeout(() => setSaveError(null), 6000); };
-
-  // Mengubah URL memicu Server Component untuk memuat ulang data secara instan
-  const handleFilterChange = (newMonth: number, newYear: number) => {
-    router.push(`/dashboard/customer-targets?month=${newMonth}&year=${newYear}`);
+  const navigatePeriod = (newMonth: number, newYear: number) => {
+    const safeYear = Math.min(2100, Math.max(2000, newYear));
+    startPeriodTransition(() => {
+      router.push(
+        `/dashboard/customer-targets?month=${newMonth}&year=${safeYear}`,
+      );
+    });
   };
 
-  // Menerjemahkan data matang dari Server ke format yang diharapkan oleh UI Anda
-  const customerData = initialCustomerData.map(item => ({
-    id: item.customer_id,
-    name: item.company_name,
-    target: Number(item.target_amount || 0),
-    target_id: item.target_id,
-    actual: Number(item.achieved_amount || 0),
-    percent: Number(item.achievement_percentage || 0)
-  }));
+  const handleStepMonth = (delta: -1 | 1) => {
+    let m = initialMonth + delta;
+    let y = initialYear;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    } else if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    navigatePeriod(m, y);
+  };
 
-  const companyActual = customerData.reduce((sum, item) => sum + item.actual, 0);
-  const compPercent = initialCompanyTarget > 0 ? (companyActual / initialCompanyTarget) * 100 : 0;
-  const maxHistory = Math.max(...historyData.map(h => h.value), 1);
+  const customerData = useMemo<CustomerTargetRow[]>(() => {
+    return initialCustomerData.map((item) => {
+      const target = Number(item.target_amount || 0);
+      const actual = Number(item.achieved_amount || 0);
+      const percent = target > 0 ? (actual / target) * 100 : 0;
+      return {
+        id: item.customer_id,
+        name: item.company_name,
+        target,
+        target_id: item.target_id,
+        actual,
+        percent,
+        status: resolveCustomerStatus(target, percent),
+      };
+    });
+  }, [initialCustomerData]);
+
+  // Agregat ringkasan
+  const companyActual = useMemo(
+    () => customerData.reduce((sum, item) => sum + item.actual, 0),
+    [customerData],
+  );
+  const totalAllocatedCustomerTarget = useMemo(
+    () => customerData.reduce((sum, item) => sum + item.target, 0),
+    [customerData],
+  );
+  const compPercent =
+    initialCompanyTarget > 0
+      ? (companyActual / initialCompanyTarget) * 100
+      : 0;
+  const companyStatus = resolveCustomerStatus(
+    initialCompanyTarget,
+    compPercent,
+  );
   const gap = initialCompanyTarget - companyActual;
 
-  const achieved = customerData.filter(c => c.percent >= 100).length;
-  const onTrack = customerData.filter(c => c.percent >= 75 && c.percent < 100).length;
-  const lagging = customerData.filter(c => c.percent < 75).length;
+  const counts = useMemo(() => {
+    let achieved = 0;
+    let on_track = 0;
+    let lagging = 0;
+    let unset = 0;
+    for (const c of customerData) {
+      if (c.status === 'achieved') achieved++;
+      else if (c.status === 'on_track') on_track++;
+      else if (c.status === 'lagging') lagging++;
+      else unset++;
+    }
+    return { achieved, on_track, lagging, unset };
+  }, [customerData]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = customerData.filter((c) => {
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      if (q && !c.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'actual_desc') {
+        return b.actual - a.actual || b.target - a.target || a.name.localeCompare(b.name, 'id');
+      }
+      if (sortBy === 'percent_desc') {
+        const pa = a.target > 0 ? a.percent : -1;
+        const pb = b.target > 0 ? b.percent : -1;
+        return pb - pa || b.actual - a.actual;
+      }
+      if (sortBy === 'target_desc') {
+        return b.target - a.target || b.actual - a.actual;
+      }
+      return a.name.localeCompare(b.name, 'id');
+    });
+  }, [customerData, searchQuery, statusFilter, sortBy]);
 
   const handleExpandRow = async (cust: CustomerTargetRow) => {
-    if (expandedCustId === cust.id) { setExpandedCustId(null); return; }
+    if (expandedCustId === cust.id) {
+      setExpandedCustId(null);
+      return;
+    }
     setExpandedCustId(cust.id);
     setHistoryLoading(true);
     try {
-      // Pembacaan grafik histori tidak memerlukan mutasi, jadi bisa memakai client statis
-      const res = await getCustomerHistoryAction(cust.id);  // ← panggil server
+      const res = await getCustomerHistoryAction(cust.id);
       const data = res.data;
-      const trend = [];
+      const trend: { label: string; value: number }[] = [];
       for (let i = 5; i >= 0; i--) {
         const d = new Date(initialYear, initialMonth - 1, 1);
         d.setMonth(d.getMonth() - i);
-        const m = d.getMonth(), y = d.getFullYear();
-        const total = data?.filter(trx => {
-          if (trx.payment_status === 'Uninvoiced') return false;
-          if (!trx.invoice_date) return false;
-          const td = new Date(trx.invoice_date);
-          return td.getMonth() === m && td.getFullYear() === y;
-        }).reduce((sum, item) => sum + Number(item.total_order_value), 0) || 0;
-        trend.push({ label: monthShort[m], value: total });
+        const m = d.getMonth();
+        const y = d.getFullYear();
+        const total =
+          data
+            ?.filter((trx) => {
+              if (trx.payment_status === 'Uninvoiced') return false;
+              if (!trx.invoice_date) return false;
+              const td = new Date(trx.invoice_date);
+              return td.getMonth() === m && td.getFullYear() === y;
+            })
+            .reduce((sum, item) => sum + Number(item.total_order_value), 0) || 0;
+        trend.push({ label: MONTH_SHORT[m], value: total });
       }
       setHistoryData(trend);
-    } finally { setHistoryLoading(false); }
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal Memuat Riwayat');
+      setHistoryData([]);
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
+  const compNumericVal = compInputVal.trim() === '' ? 0 : Number(compInputVal);
+  const compDirty =
+    Number.isFinite(compNumericVal) && compNumericVal !== initialCompanyTarget;
+
   const saveCompTarget = async (val: string) => {
-    const num = Number(val.trim());
-    if (isNaN(num) || num < 0) { showError('Nilai target tidak valid.'); return; }
-    setSaving(true); setSaveError(null);
+    const num = val.trim() === '' ? 0 : Number(val.trim());
+    if (!Number.isFinite(num) || num < 0) {
+      toast.error('Nilai target perusahaan tidak valid.', 'Validasi');
+      return;
+    }
+    setSavingCompany(true);
     try {
-      // ─────────────────────────────────────────────────────────────────
-      // Menggunakan Server Action, bukan menembak DB langsung dari Klien
-      // ─────────────────────────────────────────────────────────────────
       await saveCompanyTargetAction(initialMonth, initialYear, num);
-      showSuccess('Company target berhasil disimpan ✓');
-    } catch (err) { 
-      showError(`Error: ${getErrorMessage(err)}`); 
-    } finally { 
-      setSaving(false); 
+      toast.success(
+        `Target perusahaan ${MONTH_NAMES[initialMonth - 1]} ${initialYear} disimpan (${fmtRp(num)}).`,
+        'Target Tersimpan',
+      );
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal Menyimpan Target');
+    } finally {
+      setSavingCompany(false);
     }
   };
 
   const saveCustTarget = async (custId: string, val: string) => {
-    const num = Number(val.trim());
-    if (isNaN(num) || num < 0) { showError('Nilai target tidak valid.'); return; }
-    setSaving(true); setSaveError(null);
+    const num = val.trim() === '' ? 0 : Number(val.trim());
+    if (!Number.isFinite(num) || num < 0) {
+      toast.error('Nilai target pelanggan tidak valid.', 'Validasi');
+      return;
+    }
+    setSavingCustId(custId);
     try {
-      // ─────────────────────────────────────────────────────────────────
-      // Menggunakan Server Action, bukan menembak DB langsung dari Klien
-      // ─────────────────────────────────────────────────────────────────
       await saveCustomerTargetAction(custId, initialMonth, initialYear, num);
-      showSuccess('Target klien berhasil disimpan ✓');
-    } catch (err) { 
-      showError(`Error: ${getErrorMessage(err)}`); 
-    } finally { 
-      setSaving(false); 
+      const custName =
+        customerData.find((c) => c.id === custId)?.name ?? 'Pelanggan';
+      toast.success(
+        `Target ${custName} diperbarui menjadi ${fmtRp(num)}.`,
+        'Target Tersimpan',
+      );
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal Menyimpan Target');
+    } finally {
+      setSavingCustId(null);
     }
   };
 
+  const periodLabel = `${MONTH_NAMES[initialMonth - 1]} ${initialYear}`;
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
-      {/* ── TOPBAR ── */}
-      <div className="bg-slate-900 px-8 flex items-center justify-between h-16 border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]" />
-          <span className="text-sm font-bold text-slate-100 uppercase tracking-wider">KPI & Target Analysis</span>
-          {saving 
-            ? <span className="ml-5 flex items-center gap-1.5 bg-blue-700 text-blue-100 text-[11px] font-bold px-3 py-1 rounded tracking-wide"><IconSave /> Menyimpan perubahan...</span>
-            : <span className="ml-5 text-[11px] text-slate-400 font-medium">Reporting Period: {monthNames[initialMonth - 1]} {initialYear}</span>
-          }
+    <div className="space-y-6 max-w-[1500px] mx-auto pb-12 animate-in fade-in duration-500">
+      {/* ── HEADER HALAMAN (STANDAR CORPORATE TRUST) ── */}
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
+            Target &amp; KPI
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Kelola target omzet bulanan perusahaan &amp; pelanggan serta pantau
+            pencapaian periode{' '}
+            <strong className="text-slate-700">{periodLabel}</strong> (
+            {customerData.length} pelanggan).
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <select value={initialMonth} onChange={e => handleFilterChange(Number(e.target.value), initialYear)} className="bg-slate-800 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-md text-[13px] font-semibold outline-none cursor-pointer hover:bg-slate-700 transition-colors">
-            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{monthNames[i]}</option>)}
+
+        {/* Pemilih Periode */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+          {isChangingPeriod && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded-xl">
+              <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Memuat...
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={isChangingPeriod}
+            onClick={() => handleStepMonth(-1)}
+            aria-label="Bulan sebelumnya"
+            title="Bulan sebelumnya"
+            className="h-10 w-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center justify-center transition-colors shrink-0"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+          </button>
+
+          <select
+            aria-label="Pilih bulan periode"
+            value={initialMonth}
+            onChange={(e) =>
+              navigatePeriod(Number(e.target.value), initialYear)
+            }
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 text-sm font-bold text-slate-800 outline-none transition-all cursor-pointer"
+          >
+            {MONTH_NAMES.map((name, i) => (
+              <option key={name} value={i + 1}>
+                {name}
+              </option>
+            ))}
           </select>
-          <input type="number" value={initialYear} onChange={e => handleFilterChange(initialMonth, Number(e.target.value))} className="bg-slate-800 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-md text-[13px] font-semibold outline-none w-20 text-center hover:bg-slate-700 transition-colors" />
+
+          <input
+            type="number"
+            aria-label="Pilih tahun periode"
+            min={2000}
+            max={2100}
+            value={yearInputVal}
+            onChange={(e) => setYearInputVal(e.target.value)}
+            onBlur={() => {
+              const y = parseInt(yearInputVal, 10);
+              if (Number.isFinite(y) && y >= 2000 && y <= 2100 && y !== initialYear) {
+                navigatePeriod(initialMonth, y);
+              } else {
+                setYearInputVal(String(initialYear));
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const y = parseInt(yearInputVal, 10);
+                if (Number.isFinite(y) && y >= 2000 && y <= 2100) {
+                  navigatePeriod(initialMonth, y);
+                }
+              }
+            }}
+            className="h-10 w-24 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 text-sm font-bold text-slate-800 text-center tabular-nums outline-none transition-all"
+          />
+
+          <button
+            type="button"
+            onClick={() => handleStepMonth(1)}
+            aria-label="Bulan berikutnya"
+            title="Bulan berikutnya"
+            className="h-10 w-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center justify-center transition-colors shrink-0"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
         </div>
       </div>
 
-      <div className="p-8 max-w-[1280px] mx-auto space-y-5">
-        
-        {/* ── BANNERS ── */}
-        {saveError && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2.5">
-            <span className="text-base">⚠️</span>
-            <div>
-              <div className="text-xs font-bold text-red-800 mb-0.5">Gagal Menyimpan</div>
-              <div className="text-xs text-red-700">{saveError}</div>
-              <div className="text-[11px] text-red-500 mt-1">Kemungkinan RLS belum diizinkan atau kesalahan server.</div>
-            </div>
+      {/* ── STRIP 4 KARTU KPI UTAMA ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* 1. Target Perusahaan */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Target Perusahaan
           </div>
-        )}
-        {saveSuccess && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-center gap-2 text-[13px] font-semibold text-emerald-800">
-            ✅ {saveSuccess}
+          <div
+            className="text-2xl font-black text-slate-900 tabular-nums"
+            title={fmtRp(initialCompanyTarget)}
+          >
+            {initialCompanyTarget > 0
+              ? fmtRpCompact(initialCompanyTarget)
+              : 'Belum Diatur'}
           </div>
-        )}
-
-        {/* ── HERO KPI ROW ── */}
-        <div>
-          <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-3">Performance Overview</p>
-          <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1.8fr] gap-4">
-            
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2">Company Target</p>
-              <p className="text-2xl font-extrabold text-slate-900 leading-none">{fmtRpCompact(initialCompanyTarget)}</p>
-              <p className="text-[11px] text-slate-400 mt-1.5 font-medium">Target ditetapkan untuk periode ini</p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-5 border-t-4 border-t-blue-500">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2">Actual Revenue</p>
-              <p className="text-2xl font-extrabold text-blue-700 leading-none">{fmtRpCompact(companyActual)}</p>
-              <p className="text-[11px] text-slate-400 mt-1.5 font-medium">
-                {gap > 0 ? `Gap: ${fmtRpCompact(gap)} belum terpenuhi` : <span className="text-emerald-500 font-bold">Target terlampaui ✓</span>}
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2">Client Status</p>
-              <div className="flex gap-3 mt-1">
-                <div className="text-center">
-                  <div className="text-xl font-extrabold text-emerald-500">{achieved}</div>
-                  <div className="text-[9px] text-slate-400 font-bold tracking-wider">ACHIEVED</div>
-                </div>
-                <div className="w-px bg-slate-100" />
-                <div className="text-center">
-                  <div className="text-xl font-extrabold text-amber-500">{onTrack}</div>
-                  <div className="text-[9px] text-slate-400 font-bold tracking-wider">ON TRACK</div>
-                </div>
-                <div className="w-px bg-slate-100" />
-                <div className="text-center">
-                  <div className="text-xl font-extrabold text-red-500">{lagging}</div>
-                  <div className="text-[9px] text-slate-400 font-bold tracking-wider">LAGGING</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
-              <div>
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1.5">Overall Achievement</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[40px] font-black text-slate-50 leading-none tracking-tight">{compPercent.toFixed(1)}%</span>
-                  <StatusBadge pct={compPercent} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px] text-slate-400 font-semibold mb-1.5">
-                  <span>{fmtRpCompact(companyActual)} realized</span>
-                  <span>Target: {fmtRpCompact(initialCompanyTarget)}</span>
-                </div>
-                <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full transition-all duration-1000 ease-out ${compPercent >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-500 to-blue-400'}`} style={{ width: `${Math.min(compPercent, 100)}%` }} />
-                </div>
-              </div>
-            </div>
+          <div className="text-xs text-slate-500 tabular-nums">
+            Total target pelanggan:{' '}
+            <strong className="text-slate-700">
+              {fmtRpCompact(totalAllocatedCustomerTarget)}
+            </strong>
           </div>
         </div>
 
-        {/* ── TARGET SETTING ROW ── */}
-        <div>
-          <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-3">Target Configuration</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-3">Set Company Target — {monthNames[initialMonth - 1]} {initialYear}</p>
-              <div className="flex items-center gap-2 border-b-2 border-slate-200 pb-1.5 focus-within:border-blue-500 transition-colors">
-                <span className="text-[13px] font-bold text-slate-400">IDR</span>
-                <input type="number" value={compInputVal} onChange={e => setCompInputVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); saveCompTarget(compInputVal); } }} placeholder="0" className="text-[22px] font-extrabold text-slate-900 bg-transparent border-none outline-none w-full" />
-                <button onClick={() => saveCompTarget(compInputVal)} disabled={saving || !compInputVal} className={`rounded-md px-3.5 py-1.5 text-xs font-bold shrink-0 transition-colors ${saving || !compInputVal ? 'bg-blue-300 text-white cursor-not-allowed' : 'bg-blue-700 text-white hover:bg-blue-800'}`}>{saving ? '...' : 'Simpan'}</button>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1.5 font-medium">Tekan Enter atau klik Simpan untuk menyimpan</p>
-            </div>
-            
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2.5">Catatan Periode</p>
-              <p className="text-[13px] text-slate-600 leading-relaxed">
-                Anda sedang mengatur target untuk bulan <strong className="text-slate-900">{monthNames[initialMonth - 1]} {initialYear}</strong>. Perubahan target akan langsung tercermin pada semua panel di halaman ini. Target per-klien dapat diatur pada kolom tabel di bawah.
-              </p>
-            </div>
+        {/* 2. Realisasi Omzet */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Realisasi Omzet
           </div>
-        </div>
-
-        {/* ── CUSTOMER TABLE ── */}
-        <div>
-          <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-3">Client Performance Detail</p>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-            
-            <div className="grid grid-cols-[36px_1fr_220px_160px_200px_90px] bg-slate-50 border-b border-slate-200 px-2">
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest" />
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Client</div>
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest text-center">Target (IDR)</div>
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest text-right">Actual Revenue</div>
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Achievement</div>
-              <div className="p-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest text-center">Status</div>
-            </div>
-
-            {customerData.length === 0 ? (
-              <div className="p-10 text-center text-slate-400 text-[13px]">Tidak ada data klien untuk periode ini.</div>
+          <div
+            className="text-2xl font-black text-blue-700 tabular-nums"
+            title={fmtRp(companyActual)}
+          >
+            {fmtRpCompact(companyActual)}
+          </div>
+          <div className="text-xs font-medium tabular-nums">
+            {initialCompanyTarget <= 0 ? (
+              <span className="text-slate-400">
+                Atur target bulanan di bawah
+              </span>
+            ) : gap > 0 ? (
+              <span className="text-slate-500">
+                Kurang{' '}
+                <strong className="text-slate-700">
+                  {fmtRpCompact(gap)}
+                </strong>{' '}
+                menuju target
+              </span>
             ) : (
-              customerData.map((item, idx) => {
-                const isExpanded = expandedCustId === item.id;
-                return (
-                  <React.Fragment key={item.id}>
-                    <div 
-                      onClick={() => handleExpandRow(item)} 
-                      className={`grid grid-cols-[36px_1fr_220px_160px_200px_90px] px-2 items-center cursor-pointer border-b border-slate-100 transition-colors ${isExpanded ? 'bg-blue-50/50' : idx % 2 === 0 ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/50 hover:bg-slate-100'}`}
-                    >
-                      <div className="p-3 text-slate-400 flex items-center justify-center"><IconChevron down={isExpanded} /></div>
-                      <div className="p-3 text-[13px] font-bold text-slate-900 truncate">{item.name}</div>
-                      <div className="p-3" onClick={e => e.stopPropagation()}>
-                        <CustTargetInput item={item} month={initialMonth} year={initialYear} saving={saving} onSave={saveCustTarget} />
-                      </div>
-                      <div className="p-3 text-[13px] font-bold text-slate-800 text-right tabular-nums">{fmtRpCompact(item.actual)}</div>
-                      <div className="p-3 pr-4"><ProgressBar pct={item.percent} /></div>
-                      <div className="p-3 text-center"><StatusBadge pct={item.percent} /></div>
-                    </div>
-
-                    {/* DRILL DOWN (Historical Chart) */}
-                    {isExpanded && (
-                      <div className="bg-slate-50 border-b border-slate-200 px-8 py-6">
-                        <div className="flex flex-col md:flex-row gap-10 items-start">
-                          <div className="min-w-[220px]">
-                            <div className="flex items-center gap-1.5 mb-1"><IconTrend /><span className="text-xs font-extrabold text-slate-900">Revenue Trend</span></div>
-                            <p className="text-[11px] text-slate-500 font-medium mb-4">{item.name}</p>
-                            <div className="flex flex-col gap-2">
-                              <div className="bg-white border border-slate-200 rounded-lg py-2.5 px-3.5 shadow-sm">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Period Actual</div>
-                                <div className="text-base font-extrabold text-blue-700">{fmtRp(item.actual)}</div>
-                              </div>
-                              <div className="bg-white border border-slate-200 rounded-lg py-2.5 px-3.5 shadow-sm">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Achievement</div>
-                                <div className={`text-base font-extrabold ${item.percent >= 100 ? 'text-emerald-500' : 'text-slate-900'}`}>{item.percent.toFixed(1)}%</div>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="flex-1 w-full">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">6-Month Historical Revenue</p>
-                            {historyLoading ? (
-                              <div className="text-center text-slate-400 text-xs font-semibold py-5">Memuat riwayat transaksi...</div>
-                            ) : (
-                              <div className="flex items-end gap-2.5 h-[110px] border-b border-slate-200 pb-0">
-                                {historyData.map((h, i) => {
-                                  const heightPct = maxHistory > 0 ? (h.value / maxHistory) * 100 : 0;
-                                  const isLast = i === historyData.length - 1;
-                                  return (
-                                    <div key={i} className="flex-1 flex flex-col items-center justify-end h-full gap-0 relative group">
-                                      {h.value > 0 && <div className="text-[9px] font-bold text-slate-400 mb-1 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute -top-4">{fmtRpCompact(h.value)}</div>}
-                                      <div className={`w-full rounded-t-sm transition-all duration-700 ease-out ${isLast ? 'bg-blue-700' : 'bg-blue-200 group-hover:bg-blue-300'}`} style={{ height: `${heightPct}%`, minHeight: h.value > 0 ? '4px' : '0px' }} />
-                                      <div className={`text-[10px] font-bold mt-1 tracking-wide ${isLast ? 'text-blue-700' : 'text-slate-400'}`}>{h.label}</div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </React.Fragment>
-                );
-              })
+              <span className="text-emerald-700 font-bold">
+                Target terlampaui (+{fmtRpCompact(Math.abs(gap))})
+              </span>
             )}
           </div>
         </div>
 
-        {/* ── FOOTER ── */}
-        <div className="mt-8 pt-4 border-t border-slate-200 flex justify-between items-center pb-8">
-          <span className="text-[11px] text-slate-400 font-medium">KPI & Target Analysis — {monthNames[initialMonth - 1]} {initialYear}</span>
-          <span className="text-[11px] text-slate-400 font-medium">{customerData.length} clients tracked</span>
+        {/* 3. Pencapaian Keseluruhan */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Pencapaian Keseluruhan
+            </span>
+            <StatusBadge status={companyStatus} />
+          </div>
+          <div className="text-2xl font-black text-slate-900 tabular-nums">
+            {initialCompanyTarget > 0 ? `${compPercent.toFixed(1)}%` : '—'}
+          </div>
+          <ProgressBar
+            pct={compPercent}
+            hasTarget={initialCompanyTarget > 0}
+          />
         </div>
 
+        {/* 4. Sebaran Status Pelanggan */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Status Pelanggan
+          </div>
+          <div className="grid grid-cols-3 gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() =>
+                setStatusFilter(statusFilter === 'achieved' ? 'all' : 'achieved')
+              }
+              className={`rounded-xl p-2 text-center border transition-all ${
+                statusFilter === 'achieved'
+                  ? 'bg-emerald-50 border-emerald-300'
+                  : 'bg-slate-50/70 border-slate-100 hover:border-emerald-200'
+              }`}
+            >
+              <div className="text-lg font-black text-emerald-600 tabular-nums leading-tight">
+                {counts.achieved}
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                Tercapai
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setStatusFilter(statusFilter === 'on_track' ? 'all' : 'on_track')
+              }
+              className={`rounded-xl p-2 text-center border transition-all ${
+                statusFilter === 'on_track'
+                  ? 'bg-amber-50 border-amber-300'
+                  : 'bg-slate-50/70 border-slate-100 hover:border-amber-200'
+              }`}
+            >
+              <div className="text-lg font-black text-amber-600 tabular-nums leading-tight">
+                {counts.on_track}
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                Mendekati
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setStatusFilter(statusFilter === 'lagging' ? 'all' : 'lagging')
+              }
+              className={`rounded-xl p-2 text-center border transition-all ${
+                statusFilter === 'lagging'
+                  ? 'bg-rose-50 border-rose-300'
+                  : 'bg-slate-50/70 border-slate-100 hover:border-rose-200'
+              }`}
+            >
+              <div className="text-lg font-black text-rose-600 tabular-nums leading-tight">
+                {counts.lagging}
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                Kurang
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* ── PENGATURAN TARGET PERUSAHAAN (RINGKAS 1 BARIS) ── */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:px-6 sm:py-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-sm font-extrabold text-slate-800">
+              Atur Target Perusahaan — {periodLabel}
+            </h2>
+            {initialCompanyTarget > 0 &&
+              totalAllocatedCustomerTarget > 0 &&
+              totalAllocatedCustomerTarget < initialCompanyTarget && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  Alokasi pelanggan baru{' '}
+                  {Math.round(
+                    (totalAllocatedCustomerTarget / initialCompanyTarget) * 100,
+                  )}
+                  % dari target perusahaan
+                </span>
+              )}
+          </div>
+          <p className="text-xs text-slate-500">
+            Target ini juga otomatis disinkronkan ke kartu{' '}
+            <strong className="text-slate-700">Omzet Bulan Ini</strong> pada
+            halaman Monitoring Eksekutif.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[400px]">
+          <div className="flex-1">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/15 px-3.5 py-2 transition-all">
+              <span className="text-xs font-bold text-slate-400 mr-2 select-none">
+                Rp
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={1000000}
+                aria-label={`Target perusahaan ${periodLabel}`}
+                value={compInputVal}
+                placeholder="Masukkan nominal target..."
+                onChange={(e) => setCompInputVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229
+                  ) {
+                    e.preventDefault();
+                    void saveCompTarget(compInputVal);
+                  }
+                }}
+                className="w-full bg-transparent text-sm sm:text-base font-extrabold text-slate-900 tabular-nums outline-none"
+              />
+            </div>
+            {compDirty && Number.isFinite(compNumericVal) && compNumericVal >= 0 && (
+              <div className="text-[11px] font-semibold text-blue-600 mt-1 px-1 tabular-nums">
+                Pratinjau: {fmtRp(compNumericVal)}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void saveCompTarget(compInputVal)}
+            disabled={savingCompany || !compDirty}
+            className="btn-primary text-sm py-2.5 px-5 shrink-0"
+          >
+            {savingCompany ? 'Menyimpan...' : 'Simpan Target'}
+          </button>
+        </div>
+      </div>
+
+      {/* ── PENCARIAN & FILTER PELANGGAN ── */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          {/* Input Cari */}
+          <div className="relative flex-1 max-w-md">
+            <svg
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.25 5.25a7.5 7.5 0 0011.4 11.4z"
+              />
+            </svg>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama pelanggan..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 outline-none transition-all"
+            />
+          </div>
+
+          {/* Sort */}
+          <div className="flex items-center gap-2 shrink-0">
+            <label
+              htmlFor="target-sort"
+              className="text-xs font-bold text-slate-500 shrink-0"
+            >
+              Urutkan:
+            </label>
+            <select
+              id="target-sort"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:border-blue-500 outline-none cursor-pointer"
+            >
+              <option value="actual_desc">Realisasi Tertinggi</option>
+              <option value="percent_desc">Pencapaian Tertinggi</option>
+              <option value="target_desc">Target Tertinggi</option>
+              <option value="name_asc">Nama Pelanggan (A–Z)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Filter Status Pills */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          {(
+            [
+              { key: 'all', label: 'Semua', count: customerData.length },
+              { key: 'achieved', label: 'Tercapai', count: counts.achieved },
+              { key: 'on_track', label: 'Mendekati', count: counts.on_track },
+              {
+                key: 'lagging',
+                label: 'Perlu Dorongan',
+                count: counts.lagging,
+              },
+              { key: 'unset', label: 'Belum Diatur', count: counts.unset },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                  active
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-200'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}{' '}
+                <span
+                  className={`ml-1 tabular-nums ${
+                    active ? 'text-blue-100' : 'text-slate-400'
+                  }`}
+                >
+                  ({tab.count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── DAFTAR PENCAPAIAN PELANGGAN ── */}
+      {filteredCustomers.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
+          <div className="text-sm font-bold text-slate-700">
+            Tidak ada pelanggan yang sesuai filter
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Ubah kata kunci pencarian atau pilih status lain untuk melihat
+            daftar pelanggan.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* DESKTOP TABLE */}
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={`Tabel target dan pencapaian pelanggan periode ${periodLabel}`}
+            className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto"
+          >
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th scope="col" className="py-3.5 pl-4 pr-2 w-10">
+                    <span className="sr-only">Tren</span>
+                  </th>
+                  <th scope="col" className="py-3.5 px-3">
+                    Pelanggan
+                  </th>
+                  <th scope="col" className="py-3.5 px-3 w-[270px]">
+                    Target Bulan Ini (Rp)
+                  </th>
+                  <th scope="col" className="py-3.5 px-3 text-right w-[170px]">
+                    Realisasi Omzet
+                  </th>
+                  <th scope="col" className="py-3.5 px-3 w-[200px]">
+                    Pencapaian
+                  </th>
+                  <th scope="col" className="py-3.5 pl-3 pr-5 text-center w-[140px]">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredCustomers.map((item) => {
+                  const isExpanded = expandedCustId === item.id;
+                  return (
+                    <React.Fragment key={item.id}>
+                      <tr
+                        className={`transition-colors ${
+                          isExpanded ? 'bg-blue-50/40' : 'hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <td className="py-3.5 pl-4 pr-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleExpandRow(item)}
+                            aria-expanded={isExpanded}
+                            aria-label={`Lihat tren 6 bulan ${item.name}`}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                              isExpanded
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                            }`}
+                          >
+                            <svg
+                              className={`w-4 h-4 transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                              strokeWidth={2.2}
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M19 9l-7 7-7-7"
+                              />
+                            </svg>
+                          </button>
+                        </td>
+
+                        <th
+                          scope="row"
+                          className="py-3.5 px-3 font-bold text-sm text-slate-900 cursor-pointer"
+                          onClick={() => void handleExpandRow(item)}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 text-xs font-extrabold flex items-center justify-center shrink-0">
+                              {item.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="truncate max-w-[280px]">
+                              {item.name}
+                            </span>
+                          </div>
+                        </th>
+
+                        <td className="py-3.5 px-3">
+                          <CustTargetInput
+                            item={item}
+                            month={initialMonth}
+                            year={initialYear}
+                            savingId={savingCustId}
+                            onSave={saveCustTarget}
+                          />
+                        </td>
+
+                        <td
+                          className="py-3.5 px-3 text-right font-extrabold text-sm text-slate-800 tabular-nums"
+                          title={fmtRp(item.actual)}
+                        >
+                          {fmtRp(item.actual)}
+                        </td>
+
+                        <td className="py-3.5 px-3">
+                          <ProgressBar
+                            pct={item.percent}
+                            hasTarget={item.target > 0}
+                          />
+                        </td>
+
+                        <td className="py-3.5 pl-3 pr-5 text-center">
+                          <StatusBadge status={item.status} />
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={6} className="p-0">
+                            <CustomerHistoryPanel
+                              item={item}
+                              historyData={historyData}
+                              loading={historyLoading}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* MOBILE CARDS (< md) */}
+          <div className="md:hidden space-y-3">
+            {filteredCustomers.map((item) => {
+              const isExpanded = expandedCustId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+                >
+                  <div className="p-4 space-y-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          {item.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="font-bold text-sm text-slate-900 truncate">
+                          {item.name}
+                        </div>
+                      </div>
+                      <StatusBadge status={item.status} />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Realisasi
+                        </div>
+                        <div className="font-extrabold text-slate-800 tabular-nums mt-0.5">
+                          {fmtRp(item.actual)}
+                        </div>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Target Saat Ini
+                        </div>
+                        <div className="font-extrabold text-slate-800 tabular-nums mt-0.5">
+                          {item.target > 0 ? fmtRp(item.target) : 'Belum diatur'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ProgressBar
+                      pct={item.percent}
+                      hasTarget={item.target > 0}
+                    />
+
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Ubah Target Bulan Ini
+                      </div>
+                      <CustTargetInput
+                        item={item}
+                        month={initialMonth}
+                        year={initialYear}
+                        savingId={savingCustId}
+                        onSave={saveCustTarget}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleExpandRow(item)}
+                      aria-expanded={isExpanded}
+                      className="w-full py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-600 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <span>
+                        {isExpanded
+                          ? 'Sembunyikan Tren 6 Bulan'
+                          : 'Lihat Tren 6 Bulan'}
+                      </span>
+                      <svg
+                        className={`w-3.5 h-3.5 transition-transform ${
+                          isExpanded ? 'rotate-180' : ''
+                        }`}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M19 9l-7 7-7-7"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <CustomerHistoryPanel
+                      item={item}
+                      historyData={historyData}
+                      loading={historyLoading}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }
