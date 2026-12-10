@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
 import VendorFormClient from '../../VendorFormClient';
 
@@ -11,6 +11,21 @@ export default async function EditVendorPage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+  const role = profile?.role?.toLowerCase() ?? '';
+  if (role !== 'admin' && role !== 'superadmin') {
+    redirect('/dashboard/vendors');
+  }
 
   const { data: vendor } = await supabase
     .from('vendors')

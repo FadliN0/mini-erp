@@ -8,9 +8,10 @@ export const dynamic = 'force-dynamic';
 export default async function DeliveryOrderListPage() {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from('delivery_orders')
-    .select(`
+  const [{ data, error }, userRes] = await Promise.all([
+    supabase
+      .from('delivery_orders')
+      .select(`
       *,
       sales_orders (
         so_number,
@@ -20,7 +21,19 @@ export default async function DeliveryOrderListPage() {
       ),
       delivery_order_items ( qty_delivered, so_item_id )
     `)
-    .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
+  ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
   if (error) console.error('Gagal memuat data DO:', error.message);
 
@@ -51,7 +64,7 @@ export default async function DeliveryOrderListPage() {
 
   return (
     <Suspense fallback={null}>
-      <DeliveryOrderListClient initialOrders={initialOrders} />
+      <DeliveryOrderListClient initialOrders={initialOrders} userRole={userRole} />
     </Suspense>
   );
 }

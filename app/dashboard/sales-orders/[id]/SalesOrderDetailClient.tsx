@@ -73,7 +73,7 @@ export default function SalesOrderDetailClient({
   invoicedItemIds?: string[];
 }) {
   const isSuperAdmin = userRole === "superadmin";
-  const canOperateAdmin = userRole !== "atasan";
+  const canOperateAdmin = userRole === "admin" || isSuperAdmin;
   const router = useRouter();
   const [salesOrder, setSalesOrder] = useState<Tables<"sales_orders">>(initialSalesOrder);
   const toast = useToast();

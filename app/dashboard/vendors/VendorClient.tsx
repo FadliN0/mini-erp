@@ -10,9 +10,14 @@ import { getErrorMessage } from '@/lib/errors';
 
 type VendorClientProps = {
   initialVendors: Tables<'vendors'>[];
+  userRole?: string | null;
 };
 
-export default function VendorClient({ initialVendors }: VendorClientProps) {
+export default function VendorClient({
+  initialVendors,
+  userRole = null,
+}: VendorClientProps) {
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
   const router = useRouter();
   const toast = useToast();
   const [search, setSearch] = useState('');
@@ -80,27 +85,29 @@ export default function VendorClient({ initialVendors }: VendorClientProps) {
           </p>
         </div>
 
-        <Link
-          href="/dashboard/vendors/tambah"
-          title="Tambah Vendor"
-          aria-label="Tambah Vendor"
-          className="btn-primary btn-icon-mobile shrink-0 whitespace-nowrap"
-        >
-          <svg
-            className="w-5 h-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        {canMutate && (
+          <Link
+            href="/dashboard/vendors/tambah"
+            title="Tambah Vendor"
+            aria-label="Tambah Vendor"
+            className="btn-primary btn-icon-mobile shrink-0 whitespace-nowrap"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2.5}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
-          <span className="hidden lg:inline">Tambah Vendor</span>
-        </Link>
+            <svg
+              className="w-5 h-5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2.5}
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+            <span className="hidden lg:inline">Tambah Vendor</span>
+          </Link>
+        )}
       </div>
 
       {/* PENCARIAN & FILTER */}
@@ -150,7 +157,7 @@ export default function VendorClient({ initialVendors }: VendorClientProps) {
               ? 'Belum ada data vendor.'
               : 'Vendor tidak ditemukan.'}
           </p>
-          {initialVendors.length === 0 && (
+          {canMutate && initialVendors.length === 0 && (
             <p className="text-xs text-slate-400">
               Klik tombol &ldquo;Tambah Vendor&rdquo; untuk mendaftarkan pemasok
               pertama.
@@ -216,24 +223,28 @@ export default function VendorClient({ initialVendors }: VendorClientProps) {
                       >
                         Detail
                       </Link>
-                      <Link
-                        href={`/dashboard/vendors/${v.id}/edit`}
-                        className="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wide"
-                      >
-                        Edit
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={togglingId === v.id}
-                        onClick={() => handleToggleActive(v)}
-                        className={`font-bold text-xs uppercase tracking-wide disabled:opacity-50 ${
-                          v.is_active
-                            ? 'text-amber-600 hover:text-amber-800'
-                            : 'text-emerald-600 hover:text-emerald-800'
-                        }`}
-                      >
-                        {v.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
+                      {canMutate && (
+                        <>
+                          <Link
+                            href={`/dashboard/vendors/${v.id}/edit`}
+                            className="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wide"
+                          >
+                            Edit
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={togglingId === v.id}
+                            onClick={() => handleToggleActive(v)}
+                            className={`font-bold text-xs uppercase tracking-wide disabled:opacity-50 ${
+                              v.is_active
+                                ? 'text-amber-600 hover:text-amber-800'
+                                : 'text-emerald-600 hover:text-emerald-800'
+                            }`}
+                          >
+                            {v.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -286,22 +297,26 @@ export default function VendorClient({ initialVendors }: VendorClientProps) {
                   >
                     Detail
                   </Link>
-                  <Link
-                    href={`/dashboard/vendors/${v.id}/edit`}
-                    className="text-xs font-bold text-blue-600 uppercase"
-                  >
-                    Edit
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={togglingId === v.id}
-                    onClick={() => handleToggleActive(v)}
-                    className={`text-xs font-bold uppercase disabled:opacity-50 ${
-                      v.is_active ? 'text-amber-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    {v.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                  </button>
+                  {canMutate && (
+                    <>
+                      <Link
+                        href={`/dashboard/vendors/${v.id}/edit`}
+                        className="text-xs font-bold text-blue-600 uppercase"
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={togglingId === v.id}
+                        onClick={() => handleToggleActive(v)}
+                        className={`text-xs font-bold uppercase disabled:opacity-50 ${
+                          v.is_active ? 'text-amber-600' : 'text-emerald-600'
+                        }`}
+                      >
+                        {v.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

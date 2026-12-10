@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export default async function ProductsPage() {
   const supabase = await createClient();
 
-  const [{ data: products }, { data: purchaseItems, error: purchaseError }] =
+  const [{ data: products }, { data: purchaseItems, error: purchaseError }, userRes] =
     await Promise.all([
       supabase
         .from('products')
@@ -16,7 +16,18 @@ export default async function ProductsPage() {
       supabase
         .from('purchase_items')
         .select('product_id, unit_price, purchases(purchase_date, created_at)'),
+      supabase.auth.getUser(),
     ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
   const lastPurchasePrices: Record<string, number> = {};
 
@@ -60,6 +71,7 @@ export default async function ProductsPage() {
     <ProductClient
       initialProducts={products || []}
       lastPurchasePrices={lastPurchasePrices}
+      userRole={userRole}
     />
   );
 }

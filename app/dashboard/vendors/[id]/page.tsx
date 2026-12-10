@@ -13,7 +13,7 @@ export default async function VendorDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: vendor }, { data: purchases }] = await Promise.all([
+  const [{ data: vendor }, { data: purchases }, userRes] = await Promise.all([
     supabase.from('vendors').select('*').eq('id', id).single(),
     supabase
       .from('purchases')
@@ -21,11 +21,23 @@ export default async function VendorDetailPage({
       .eq('vendor_id', id)
       .order('purchase_date', { ascending: false })
       .order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
   ]);
 
   if (!vendor) {
     notFound();
   }
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
 
   const purchaseList = purchases ?? [];
   const totalSpent = purchaseList.reduce(
@@ -76,29 +88,31 @@ export default async function VendorDetailPage({
             <span className="hidden lg:inline">Kembali</span>
           </Link>
 
-          <Link
-            href={`/dashboard/vendors/${vendor.id}/edit`}
-            title="Edit Vendor"
-            aria-label="Edit Vendor"
-            className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
-          >
-            <svg
-              className="w-5 h-5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+          {canMutate && (
+            <Link
+              href={`/dashboard/vendors/${vendor.id}/edit`}
+              title="Edit Vendor"
+              aria-label="Edit Vendor"
+              className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-              />
-            </svg>
-            <span className="hidden lg:inline">Edit</span>
-          </Link>
+              <svg
+                className="w-5 h-5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                />
+              </svg>
+              <span className="hidden lg:inline">Edit</span>
+            </Link>
+          )}
 
-          {vendor.is_active && (
+          {canMutate && vendor.is_active && (
             <Link
               href={`/dashboard/purchases/tambah?vendor_id=${vendor.id}`}
               title="Catat Pembelian"

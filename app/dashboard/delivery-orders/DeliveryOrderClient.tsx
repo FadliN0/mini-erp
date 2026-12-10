@@ -21,9 +21,12 @@ const DO_FILTER_DEFAULTS = { q: "", customer: "" };
 
 export default function DeliveryOrderListClient({
   initialOrders,
+  userRole: _userRole = null,
 }: {
   initialOrders: DeliveryOrderListRow[];
+  userRole?: string | null;
 }) {
+  void _userRole;
   const { filters, setFilter, resetFilters, hasActiveFilters } =
     usePersistentFilters("filters:delivery-orders", DO_FILTER_DEFAULTS);
   const deliveryOrders = initialOrders;
