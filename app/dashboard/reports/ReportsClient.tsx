@@ -1,62 +1,1482 @@
 'use client';
 
 import { useState } from 'react';
-import TransactionsTab from './components/TransactionsTab';
+import Link from 'next/link';
+import {
+  BarChart3,
+  BookOpen,
+  Calendar,
+  Download,
+  Package,
+  Printer,
+  Receipt,
+  Search,
+  ShoppingCart,
+  Wallet,
+  AlertTriangle,
+} from 'lucide-react';
+import PageHeader from '@/components/ui/PageHeader';
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
+import EmptyState from '@/components/ui/EmptyState';
+import { InvoiceStatusBadge, StatusBadge } from '@/components/ui/status-badges';
+import { AgingStackedBar } from '@/components/DashboardCharts';
+import { useToast } from '@/components/ui/Alert';
+import { fmtDateID, fmtRp } from '@/lib/format';
+import type { Tables } from '@/lib/database.types';
+import type { AsOfReceivablesResult } from '@/lib/reporting';
+import {
+  fetchCustomerLedgerAction,
+  fetchPurchasingMarginReportAction,
+  fetchReceiptsReportAction,
+  fetchSalesReportAction,
+  fetchReceivablesAsOfReportAction,
+  type CustomerLedgerResult,
+  type PurchasingMarginReportResult,
+  type ReceiptsReportResult,
+  type SalesReportResult,
+} from './actions';
+import {
+  ReceiptsMonthlyAreaChart,
+  ReceivablesByCustomerBarChart,
+  SalesMonthlyBarChart,
+} from './components/ReportCharts';
 import ProductsTab from './components/ProductsTab';
-import type { Tables } from "@/lib/database.types";
+
+type ReportCatalogId =
+  | 'sales'
+  | 'receipts'
+  | 'receivables'
+  | 'purchasing-margin'
+  | 'item-movement'
+  | 'customer-ledger';
+
+const CATALOG_ITEMS: Array<{
+  id: ReportCatalogId;
+  title: string;
+  dateBasis: string;
+  icon: typeof BarChart3;
+}> = [
+  {
+    id: 'sales',
+    title: 'Penjualan',
+    dateBasis: 'Basis: Tgl Terbit Invoice',
+    icon: Receipt,
+  },
+  {
+    id: 'receipts',
+    title: 'Penerimaan',
+    dateBasis: 'Basis: Tgl Bayar',
+    icon: Wallet,
+  },
+  {
+    id: 'receivables',
+    title: 'Piutang & Aging',
+    dateBasis: 'Basis: Tanggal Potong (As-Of)',
+    icon: AlertTriangle,
+  },
+  {
+    id: 'purchasing-margin',
+    title: 'Pembelian & Margin',
+    dateBasis: 'Basis: Tgl Beli & Tgl Invoice',
+    icon: ShoppingCart,
+  },
+  {
+    id: 'item-movement',
+    title: 'Pergerakan Barang',
+    dateBasis: 'Basis: Rentang Tgl SO',
+    icon: Package,
+  },
+  {
+    id: 'customer-ledger',
+    title: 'Kartu Piutang',
+    dateBasis: 'Basis: Tgl Invoice & Tgl Bayar',
+    icon: BookOpen,
+  },
+];
+
+function downloadCsv(
+  headers: string[],
+  rows: (string | number)[][],
+  filename: string,
+) {
+  const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function ReportsClient({
   initialCustomers,
+  initialVendors,
+  todayISO,
 }: {
-  initialCustomers: Pick<Tables<"customers">, "id" | "company_name" | "logo_path">[];
+  initialCustomers: Pick<
+    Tables<'customers'>,
+    'id' | 'company_name' | 'logo_path'
+  >[];
+  initialVendors: Pick<Tables<'vendors'>, 'id' | 'name'>[];
+  todayISO: string;
 }) {
-  const [activeTab, setActiveTab] = useState<'transactions' | 'products'>(
-    'transactions',
+  const toast = useToast();
+  const monthStart = `${todayISO.slice(0, 7)}-01`;
+
+  const [activeReport, setActiveReport] = useState<ReportCatalogId>('sales');
+  const [loading, setLoading] = useState(false);
+
+  // Filter bersama
+  const [startDate, setStartDate] = useState(monthStart);
+  const [endDate, setEndDate] = useState(todayISO);
+  const [asOfDate, setAsOfDate] = useState(todayISO);
+  const [customerId, setCustomerId] = useState('');
+  const [vendorId, setVendorId] = useState('');
+
+  // Hasil tiap laporan
+  const [salesData, setSalesData] = useState<SalesReportResult | null>(null);
+  const [receiptsData, setReceiptsData] =
+    useState<ReceiptsReportResult | null>(null);
+  const [receivablesData, setReceivablesData] =
+    useState<AsOfReceivablesResult | null>(null);
+  const [purMarginData, setPurMarginData] =
+    useState<PurchasingMarginReportResult | null>(null);
+  const [ledgerData, setLedgerData] = useState<CustomerLedgerResult | null>(
+    null,
   );
-  const customersList = initialCustomers;
+
+  const runSalesReport = async () => {
+    setLoading(true);
+    try {
+      const res = await fetchSalesReportAction({
+        startDate,
+        endDate,
+        customerId: customerId || undefined,
+      });
+      if (!res.success) throw new Error(res.error);
+      setSalesData(res.data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memuat laporan.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runReceiptsReport = async () => {
+    setLoading(true);
+    try {
+      const res = await fetchReceiptsReportAction({
+        startDate,
+        endDate,
+        customerId: customerId || undefined,
+      });
+      if (!res.success) throw new Error(res.error);
+      setReceiptsData(res.data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memuat laporan.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runReceivablesReport = async () => {
+    setLoading(true);
+    try {
+      const res = await fetchReceivablesAsOfReportAction({
+        asOfDate,
+        customerId: customerId || undefined,
+      });
+      if (!res.success) throw new Error(res.error);
+      setReceivablesData(res.data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memuat laporan.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runPurchasingMarginReport = async () => {
+    setLoading(true);
+    try {
+      const res = await fetchPurchasingMarginReportAction({
+        startDate,
+        endDate,
+        customerId: customerId || undefined,
+        vendorId: vendorId || undefined,
+      });
+      if (!res.success) throw new Error(res.error);
+      setPurMarginData(res.data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memuat laporan.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runCustomerLedger = async () => {
+    if (!customerId) {
+      toast.warning('Silakan pilih pelanggan terlebih dahulu.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetchCustomerLedgerAction({
+        customerId,
+        startDate,
+        endDate,
+      });
+      if (!res.success) throw new Error(res.error);
+      setLedgerData(res.data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memuat kartu piutang.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-[1600px] mx-auto text-black">
-      {/* HEADER BANNER & NAVIGASI TAB */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-gray-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 border-l-4 border-l-slate-800">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800">
-            Pusat Laporan Eksekutif
-          </h1>
-          <p className="text-sm font-medium text-slate-500 mt-1">
-            Pantau pergerakan transaksi dan riwayat penjualan barang CV HJP.
-          </p>
-        </div>
+    <div className="space-y-5 max-w-[1520px] mx-auto pb-10">
+      <div className="print:hidden space-y-5">
+        <PageHeader
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/dashboard' },
+            { label: 'Pusat Laporan' },
+          ]}
+          title="Pusat Laporan"
+          subtitle="Katalog laporan penjualan, penerimaan kas, piutang per tanggal potong, pembelian & margin, pergerakan barang, dan kartu piutang pelanggan."
+        />
 
-        <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 w-full lg:w-auto">
-          <button
-            onClick={() => setActiveTab('transactions')}
-            className={`flex-1 lg:flex-none px-4 py-2.5 rounded-lg text-sm font-black transition-all ${
-              activeTab === 'transactions'
-                ? 'bg-white shadow-sm text-blue-700'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            📊 Laporan Transaksi (SO)
-          </button>
-          <button
-            onClick={() => setActiveTab('products')}
-            className={`flex-1 lg:flex-none px-4 py-2.5 rounded-lg text-sm font-black transition-all ${
-              activeTab === 'products'
-                ? 'bg-white shadow-sm text-emerald-700'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            📦 Riwayat Barang
-          </button>
+        {/* Katalog Laporan Bernama */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {CATALOG_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeReport === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveReport(item.id)}
+                className={`text-left p-3 rounded-xl border transition-all flex flex-col gap-1.5 ${
+                  isActive
+                    ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-sm'
+                    : 'bg-white border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                      isActive
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <span
+                    className={`text-xs font-bold truncate ${
+                      isActive ? 'text-blue-900' : 'text-slate-800'
+                    }`}
+                  >
+                    {item.title}
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-500 leading-tight">
+                  {item.dateBasis}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* RENDER KOMPONEN BERDASARKAN TAB YANG AKTIF */}
-      {activeTab === 'transactions' ? (
-        <TransactionsTab customersList={customersList} />
-      ) : (
-        <ProductsTab customersList={customersList} />
+      {/* ─── 1. PENJUALAN (TGL INVOICE) ─── */}
+      {activeReport === 'sales' && (
+        <div className="space-y-4">
+          <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
+            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              <strong>Basis Tanggal:</strong> Tanggal Terbit Invoice (
+              <code className="font-mono">invoices.created_at</code>), hanya
+              invoice aktif (non-Cancelled) — definisi seragam dengan Omset di
+              Dashboard, Monitoring &amp; KPI.
+            </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="label-modern">Pelanggan</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Pelanggan --</option>
+                {initialCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Dari Tgl Invoice</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <div>
+              <label className="label-modern">Sampai Tgl Invoice</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={runSalesReport}
+              disabled={loading}
+              className="btn-primary text-xs h-[42px]"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {loading ? 'Menarik...' : 'Tampilkan Penjualan'}
+            </button>
+          </div>
+
+          {salesData && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Total Omset Penjualan
+                  </p>
+                  <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+                    {fmtRp(salesData.totalOmset)}
+                  </p>
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Jumlah Invoice Aktif
+                  </p>
+                  <p className="text-xl font-bold text-blue-700 mt-1 tabular-nums">
+                    {salesData.invoiceCount} Dokumen
+                  </p>
+                </div>
+              </div>
+
+              <SalesMonthlyBarChart data={salesData.monthlyChart} />
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Rincian Invoice ({salesData.rows.length})
+                  </span>
+                  {salesData.rows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tgl Invoice',
+                            'No. Invoice',
+                            'No. SO',
+                            'Pelanggan',
+                            'Kategori',
+                            'Jatuh Tempo',
+                            'Nilai Invoice',
+                            'Terbayar',
+                            'Status',
+                          ],
+                          salesData.rows.map((r) => [
+                            r.invoice_date,
+                            r.invoice_number,
+                            r.so_number,
+                            `"${r.customer_name}"`,
+                            r.payment_category || '-',
+                            r.due_date,
+                            r.grand_total,
+                            r.amount_paid,
+                            r.status,
+                          ]),
+                          `Laporan_Penjualan_${startDate}_${endDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV
+                    </button>
+                  )}
+                </div>
+
+                {salesData.rows.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<Receipt className="w-5 h-5" />}
+                      title="Tidak ada penjualan"
+                      description="Tidak ada invoice aktif dalam rentang tanggal yang dipilih."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                    <table className="erp-table min-w-[820px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Tgl Invoice</th>
+                          <th>No. Invoice</th>
+                          <th>Pelanggan</th>
+                          <th>No. SO</th>
+                          <th>Jatuh Tempo</th>
+                          <th className="text-right">Nilai Invoice</th>
+                          <th className="text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {salesData.rows.map((r) => (
+                          <tr key={r.id}>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(r.invoice_date)}
+                            </td>
+                            <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/invoices/${r.id}`}
+                                className="hover:underline"
+                              >
+                                {r.invoice_number}
+                              </Link>
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={r.customer_name}
+                                  logoPath={r.customer_logo_path}
+                                  size="list"
+                                />
+                                <Link
+                                  href={`/dashboard/customers/${r.customer_id}`}
+                                  className="font-semibold text-slate-800 hover:text-blue-600 truncate max-w-[220px]"
+                                >
+                                  {r.customer_name}
+                                </Link>
+                              </div>
+                            </td>
+                            <td className="font-mono text-slate-600 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/sales-orders/${r.so_id}`}
+                                className="hover:underline"
+                              >
+                                {r.so_number}
+                              </Link>
+                            </td>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(r.due_date)}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(r.grand_total)}
+                            </td>
+                            <td className="text-center">
+                              <InvoiceStatusBadge status={r.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─── 2. PENERIMAAN / CASH-IN (TGL BAYAR) ─── */}
+      {activeReport === 'receipts' && (
+        <div className="space-y-4">
+          <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-emerald-900">
+            <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              <strong>Basis Tanggal:</strong> Tanggal Pembayaran Diterima (
+              <code className="font-mono">payments.payment_date</code>) — sesuai
+              angka Uang Masuk di Dashboard &amp; Monitoring.
+            </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="label-modern">Pelanggan</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Pelanggan --</option>
+                {initialCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Dari Tgl Bayar</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <div>
+              <label className="label-modern">Sampai Tgl Bayar</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={runReceiptsReport}
+              disabled={loading}
+              className="btn-primary text-xs h-[42px]"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {loading ? 'Menarik...' : 'Tampilkan Penerimaan'}
+            </button>
+          </div>
+
+          {receiptsData && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Total Uang Masuk
+                  </p>
+                  <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
+                    {fmtRp(receiptsData.totalCashIn)}
+                  </p>
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Jumlah Transaksi Bayar
+                  </p>
+                  <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+                    {receiptsData.paymentCount} Pembayaran
+                  </p>
+                </div>
+              </div>
+
+              <ReceiptsMonthlyAreaChart data={receiptsData.monthlyChart} />
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Rincian Pembayaran ({receiptsData.rows.length})
+                  </span>
+                  {receiptsData.rows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tgl Bayar',
+                            'No. Invoice',
+                            'Pelanggan',
+                            'Metode',
+                            'Referensi',
+                            'Nominal Bayar',
+                          ],
+                          receiptsData.rows.map((r) => [
+                            r.payment_date,
+                            r.invoice_number,
+                            `"${r.customer_name}"`,
+                            r.payment_method,
+                            `"${r.reference_number || '-'}"`,
+                            r.amount_paid,
+                          ]),
+                          `Laporan_Penerimaan_${startDate}_${endDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV
+                    </button>
+                  )}
+                </div>
+
+                {receiptsData.rows.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<Wallet className="w-5 h-5" />}
+                      title="Tidak ada penerimaan"
+                      description="Belum ada pembayaran tercatat dalam rentang tanggal tersebut."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                    <table className="erp-table min-w-[780px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Tgl Bayar</th>
+                          <th>No. Invoice</th>
+                          <th>Pelanggan</th>
+                          <th>Metode</th>
+                          <th>No. Referensi</th>
+                          <th className="text-right">Nominal Masuk</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {receiptsData.rows.map((r) => (
+                          <tr key={r.id}>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(r.payment_date)}
+                            </td>
+                            <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/invoices/${r.invoice_id}`}
+                                className="hover:underline"
+                              >
+                                {r.invoice_number}
+                              </Link>
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={r.customer_name}
+                                  logoPath={r.customer_logo_path}
+                                  size="list"
+                                />
+                                <Link
+                                  href={`/dashboard/customers/${r.customer_id}`}
+                                  className="font-semibold text-slate-800 hover:text-blue-600 truncate max-w-[220px]"
+                                >
+                                  {r.customer_name}
+                                </Link>
+                              </div>
+                            </td>
+                            <td className="text-slate-700">{r.payment_method}</td>
+                            <td className="font-mono text-slate-500">
+                              {r.reference_number || '—'}
+                            </td>
+                            <td className="text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                              {fmtRp(r.amount_paid)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─── 3. PIUTANG & AGING (AS-OF / TANGGAL POTONG) ─── */}
+      {activeReport === 'receivables' && (
+        <div className="space-y-4">
+          <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-amber-900">
+            <Calendar className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Basis Tanggal Potong (As-Of):</strong> Menghitung ulang
+              saldo piutang &amp; umur jatuh tempo dari invoice terbit &le;
+              tanggal potong dikurangi pembayaran diterima &le; tanggal potong
+              (reproduksibel untuk tanggal lampau).
+            </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label className="label-modern">Tanggal Potong (As-Of)</label>
+              <input
+                type="date"
+                value={asOfDate}
+                onChange={(e) => setAsOfDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <div>
+              <label className="label-modern">Pelanggan</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Pelanggan --</option>
+                {initialCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={runReceivablesReport}
+              disabled={loading}
+              className="btn-primary text-xs h-[42px]"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {loading ? 'Menghitung...' : 'Hitung Piutang Per Tanggal'}
+            </button>
+          </div>
+
+          {receivablesData && (
+            <>
+              <AgingStackedBar aging={receivablesData.totals} />
+
+              <ReceivablesByCustomerBarChart data={receivablesData.byCustomer} />
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs sm:text-sm font-bold text-slate-800">
+                      Rincian Invoice Belum Lunas per{' '}
+                      {fmtDateID(receivablesData.asOfDate)} (
+                      {receivablesData.invoices.length})
+                    </span>
+                  </div>
+                  {receivablesData.invoices.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tanggal Potong',
+                            'No. Invoice',
+                            'Pelanggan',
+                            'Tgl Invoice',
+                            'Jatuh Tempo',
+                            'Hari Telat',
+                            'Total Invoice',
+                            'Dibayar s/d Tgl Potong',
+                            'Saldo Piutang',
+                          ],
+                          receivablesData.invoices.map((r) => [
+                            receivablesData.asOfDate,
+                            r.invoice_number,
+                            `"${r.customer_name}"`,
+                            r.invoice_date,
+                            r.due_date,
+                            Math.max(0, r.days_past_due),
+                            r.grand_total,
+                            r.paid_as_of,
+                            r.balance_as_of,
+                          ]),
+                          `Piutang_Aging_AsOf_${receivablesData.asOfDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV
+                    </button>
+                  )}
+                </div>
+
+                {receivablesData.invoices.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<AlertTriangle className="w-5 h-5" />}
+                      title="Tidak ada piutang terbuka"
+                      description="Tidak ditemukan invoice belum lunas pada tanggal potong tersebut."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                    <table className="erp-table min-w-[860px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>No. Invoice</th>
+                          <th>Pelanggan</th>
+                          <th>Tgl Terbit</th>
+                          <th>Jatuh Tempo</th>
+                          <th className="text-center">Umur</th>
+                          <th className="text-right">Nilai</th>
+                          <th className="text-right">Bayar s/d Cut-Off</th>
+                          <th className="text-right">Saldo Piutang</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {receivablesData.invoices.map((inv) => (
+                          <tr key={inv.invoice_id}>
+                            <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/invoices/${inv.invoice_id}`}
+                                className="hover:underline"
+                              >
+                                {inv.invoice_number}
+                              </Link>
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={inv.customer_name}
+                                  logoPath={inv.customer_logo_path}
+                                  size="list"
+                                />
+                                <Link
+                                  href={`/dashboard/customers/${inv.customer_id}`}
+                                  className="font-semibold text-slate-800 hover:text-blue-600 truncate max-w-[200px]"
+                                >
+                                  {inv.customer_name}
+                                </Link>
+                              </div>
+                            </td>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(inv.invoice_date)}
+                            </td>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(inv.due_date)}
+                            </td>
+                            <td className="text-center whitespace-nowrap">
+                              {inv.days_past_due > 0 ? (
+                                <StatusBadge tone="danger">
+                                  +{inv.days_past_due} hr
+                                </StatusBadge>
+                              ) : (
+                                <StatusBadge tone="neutral">
+                                  Belum JT
+                                </StatusBadge>
+                              )}
+                            </td>
+                            <td className="text-right text-slate-700 tabular-nums whitespace-nowrap">
+                              {fmtRp(inv.grand_total)}
+                            </td>
+                            <td className="text-right text-emerald-700 tabular-nums whitespace-nowrap">
+                              {fmtRp(inv.paid_as_of)}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(inv.balance_as_of)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─── 4. PEMBELIAN & MARGIN ─── */}
+      {activeReport === 'purchasing-margin' && (
+        <div className="space-y-4">
+          <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
+            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              <strong>Basis Tanggal:</strong> Tanggal Nota Pembelian (
+              <code className="font-mono">purchases.purchase_date</code>) untuk
+              daftar belanja vendor, dan Tanggal SO untuk evaluasi margin per
+              pesanan (hanya SO dengan invoice &amp; data beli lengkap yang
+              dihitung ke total margin).
+            </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label className="label-modern">Vendor</label>
+              <select
+                value={vendorId}
+                onChange={(e) => setVendorId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Vendor --</option>
+                {initialVendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Pelanggan</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Pelanggan --</option>
+                {initialCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Dari Tanggal</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <div>
+              <label className="label-modern">Sampai Tanggal</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={runPurchasingMarginReport}
+              disabled={loading}
+              className="btn-primary text-xs h-[42px]"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {loading ? 'Menarik...' : 'Tampilkan Pembelian & Margin'}
+            </button>
+          </div>
+
+          {purMarginData && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Total Belanja Vendor (Periode)
+                  </p>
+                  <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+                    {fmtRp(purMarginData.totalPurchaseSpend)}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {purMarginData.purchases.length} nota pembelian
+                  </p>
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Margin SO Lengkap
+                  </p>
+                  <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
+                    {fmtRp(purMarginData.completeMarginTotal)}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                    {purMarginData.completeMarginPct !== null
+                      ? `Rata-rata ${purMarginData.completeMarginPct.toFixed(1)}%`
+                      : 'Belum ada SO lengkap'}
+                  </p>
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    SO Belum Lengkap Data Beli/INV
+                  </p>
+                  <p className="text-xl font-bold text-amber-700 mt-1 tabular-nums">
+                    {purMarginData.incompleteMarginCount} SO
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Tidak dimasukkan ke total margin
+                  </p>
+                </div>
+              </div>
+
+              {/* Tabel Margin per SO */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Evaluasi Margin per Sales Order ({purMarginData.soMargins.length})
+                  </span>
+                  {purMarginData.soMargins.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tanggal SO',
+                            'No. SO',
+                            'Pelanggan',
+                            'Nilai Jual',
+                            'Nilai Beli',
+                            'Margin Rp',
+                            'Margin %',
+                            'Keterangan',
+                          ],
+                          purMarginData.soMargins.map((m) => [
+                            m.so_date,
+                            m.so_number,
+                            `"${m.customer_name}"`,
+                            m.sell_total,
+                            m.buy_total,
+                            m.margin_amount ?? '',
+                            m.margin_pct !== null ? m.margin_pct.toFixed(2) : '',
+                            m.has_invoice && m.has_purchase
+                              ? 'Lengkap'
+                              : !m.has_purchase
+                                ? 'Data beli belum lengkap'
+                                : 'Menunggu invoice',
+                          ]),
+                          `Laporan_Margin_SO_${startDate}_${endDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV Margin
+                    </button>
+                  )}
+                </div>
+
+                {purMarginData.soMargins.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<ShoppingCart className="w-5 h-5" />}
+                      title="Tidak ada data SO pada periode ini"
+                      description="Ubah rentang tanggal atau filter pelanggan."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[55vh] custom-scrollbar">
+                    <table className="erp-table min-w-[780px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Tgl SO</th>
+                          <th>No. SO</th>
+                          <th>Pelanggan</th>
+                          <th className="text-right">Jual (INV)</th>
+                          <th className="text-right">Beli (Vendor)</th>
+                          <th className="text-right">Margin</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {purMarginData.soMargins.map((m) => (
+                          <tr key={m.so_id}>
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(m.so_date)}
+                            </td>
+                            <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/sales-orders/${m.so_id}`}
+                                className="hover:underline"
+                              >
+                                {m.so_number}
+                              </Link>
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={m.customer_name}
+                                  logoPath={m.customer_logo_path}
+                                  size="list"
+                                />
+                                <span className="font-semibold text-slate-800 truncate max-w-[200px]">
+                                  {m.customer_name}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="text-right tabular-nums whitespace-nowrap">
+                              {m.has_invoice ? (
+                                fmtRp(m.sell_total)
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="text-right tabular-nums whitespace-nowrap">
+                              {m.has_purchase ? (
+                                fmtRp(m.buy_total)
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="text-right whitespace-nowrap">
+                              {!m.has_purchase ? (
+                                <StatusBadge tone="warning">
+                                  Data beli belum lengkap
+                                </StatusBadge>
+                              ) : !m.has_invoice ? (
+                                <StatusBadge tone="neutral">
+                                  Menunggu invoice
+                                </StatusBadge>
+                              ) : (
+                                <span
+                                  className={`font-bold tabular-nums ${
+                                    (m.margin_amount ?? 0) < 0
+                                      ? 'text-rose-600'
+                                      : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {fmtRp(m.margin_amount ?? 0)}
+                                  {m.margin_pct !== null
+                                    ? ` (${m.margin_pct.toFixed(1)}%)`
+                                    : ''}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Tabel Nota Pembelian */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Daftar Nota Pembelian Vendor ({purMarginData.purchases.length})
+                  </span>
+                </div>
+                {purMarginData.purchases.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<ShoppingCart className="w-5 h-5" />}
+                      title="Belum ada transaksi pembelian"
+                      description="Tidak ada nota pembelian vendor pada periode/filter ini."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[50vh] custom-scrollbar">
+                    <table className="erp-table min-w-[780px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Tgl Beli</th>
+                          <th>Vendor</th>
+                          <th>No. Nota Vendor</th>
+                          <th>Ref. SO</th>
+                          <th className="text-right">Subtotal</th>
+                          <th className="text-right">PPN</th>
+                          <th className="text-right">Grand Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {purMarginData.purchases.map((p) => (
+                          <tr key={p.id}>
+                            <td className="whitespace-nowrap tabular-nums">
+                              <Link
+                                href={`/dashboard/purchases/${p.id}`}
+                                className="font-semibold text-blue-600 hover:underline"
+                              >
+                                {fmtDateID(p.purchase_date)}
+                              </Link>
+                            </td>
+                            <td className="font-semibold text-slate-800">
+                              <Link
+                                href={`/dashboard/vendors/${p.vendor_id}`}
+                                className="hover:text-blue-600"
+                              >
+                                {p.vendor_name}
+                              </Link>
+                            </td>
+                            <td className="font-mono text-slate-600">
+                              {p.vendor_invoice_no || '—'}
+                            </td>
+                            <td className="font-mono">
+                              {p.so_id && p.so_number ? (
+                                <Link
+                                  href={`/dashboard/sales-orders/${p.so_id}`}
+                                  className="text-blue-700 hover:underline"
+                                >
+                                  {p.so_number}
+                                </Link>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="text-right tabular-nums whitespace-nowrap">
+                              {fmtRp(p.subtotal)}
+                            </td>
+                            <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
+                              {p.ppn_amount > 0 ? fmtRp(p.ppn_amount) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(p.grand_total)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─── 5. PERGERAKAN BARANG PER PART ─── */}
+      {activeReport === 'item-movement' && (
+        <ProductsTab
+          customersList={initialCustomers}
+          defaultStartDate={monthStart}
+          defaultEndDate={todayISO}
+        />
+      )}
+
+      {/* ─── 6. KARTU PIUTANG PER CUSTOMER (PRINTABLE PDF + CSV) ─── */}
+      {activeReport === 'customer-ledger' && (
+        <div className="space-y-4">
+          <div className="print:hidden space-y-4">
+            <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
+              <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>
+                <strong>Basis Tanggal:</strong> Tanggal Terbit Invoice (Debit) &amp;
+                Tanggal Pembayaran (Kredit) per pelanggan, termasuk Saldo Awal
+                sebelum periode.
+              </span>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className="label-modern">Pilih Pelanggan *</label>
+                <select
+                  value={customerId}
+                  onChange={(e) => setCustomerId(e.target.value)}
+                  className="input-modern mt-1 font-semibold"
+                >
+                  <option value="">-- Pilih Pelanggan --</option>
+                  {initialCustomers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.company_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label-modern">Dari Tanggal</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="input-modern mt-1"
+                />
+              </div>
+              <div>
+                <label className="label-modern">Sampai Tanggal</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="input-modern mt-1"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={runCustomerLedger}
+                disabled={loading}
+                className="btn-primary text-xs h-[42px]"
+              >
+                <Search className="w-3.5 h-3.5" />
+                {loading ? 'Menarik...' : 'Tampilkan Kartu Piutang'}
+              </button>
+            </div>
+          </div>
+
+          {ledgerData && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden print:border-0 print:shadow-none">
+              {/* Toolbar Cetak & CSV (tersembunyi saat print) */}
+              <div className="print:hidden px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+                <span className="text-xs font-bold text-slate-700">
+                  Kartu Piutang · {ledgerData.customer.company_name}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsv(
+                        [
+                          'Tanggal',
+                          'Tipe',
+                          'No. Dokumen',
+                          'Keterangan',
+                          'Debit (Tagihan)',
+                          'Kredit (Bayar)',
+                          'Saldo Piutang',
+                        ],
+                        [
+                          [
+                            ledgerData.startDate,
+                            'SALDO AWAL',
+                            '-',
+                            `Saldo sebelum ${ledgerData.startDate}`,
+                            0,
+                            0,
+                            ledgerData.openingBalance,
+                          ],
+                          ...ledgerData.entries.map((e) => [
+                            e.date,
+                            e.type === 'invoice' ? 'INVOICE' : 'PEMBAYARAN',
+                            e.doc_number,
+                            `"${e.description}"`,
+                            e.debit,
+                            e.credit,
+                            e.balance,
+                          ]),
+                        ],
+                        `Kartu_Piutang_${ledgerData.customer.company_name.replace(/[^A-Za-z0-9]+/g, '_')}_${ledgerData.startDate}_${ledgerData.endDate}.csv`,
+                      )
+                    }
+                    className="btn-secondary text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="btn-primary text-xs"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Cetak / PDF
+                  </button>
+                </div>
+              </div>
+
+              {/* Area Cetak Kartu Piutang */}
+              <div className="p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      CV. HARMONISINDO JAYA PERKASA
+                    </p>
+                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                      Kartu Piutang Pelanggan (Statement of Account)
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Pelanggan:{' '}
+                      <strong className="text-slate-900">
+                        {ledgerData.customer.company_name}
+                      </strong>
+                      {ledgerData.customer.tax_id
+                        ? ` · NPWP: ${ledgerData.customer.tax_id}`
+                        : ''}
+                    </p>
+                  </div>
+                  <div className="text-xs text-slate-600 sm:text-right tabular-nums">
+                    <p>
+                      Periode:{' '}
+                      <strong>
+                        {fmtDateID(ledgerData.startDate)} –{' '}
+                        {fmtDateID(ledgerData.endDate)}
+                      </strong>
+                    </p>
+                    <p className="mt-1">
+                      Saldo Akhir:{' '}
+                      <strong className="text-sm text-slate-900">
+                        {fmtRp(ledgerData.closingBalance)}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] text-slate-500 block">
+                      Saldo Awal
+                    </span>
+                    <strong className="text-sm text-slate-800 tabular-nums">
+                      {fmtRp(ledgerData.openingBalance)}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] text-slate-500 block">
+                      Total Tagihan (Debit)
+                    </span>
+                    <strong className="text-sm text-blue-700 tabular-nums">
+                      {fmtRp(ledgerData.totalDebit)}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] text-slate-500 block">
+                      Total Bayar (Kredit)
+                    </span>
+                    <strong className="text-sm text-emerald-700 tabular-nums">
+                      {fmtRp(ledgerData.totalCredit)}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] text-slate-500 block">
+                      Saldo Akhir
+                    </span>
+                    <strong className="text-sm text-slate-900 tabular-nums">
+                      {fmtRp(ledgerData.closingBalance)}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="erp-table min-w-[700px] text-xs">
+                    <thead>
+                      <tr>
+                        <th>Tanggal</th>
+                        <th>No. Invoice</th>
+                        <th>Keterangan</th>
+                        <th className="text-right">Debit (Tagihan)</th>
+                        <th className="text-right">Kredit (Bayar)</th>
+                        <th className="text-right">Saldo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="bg-slate-50/80 font-semibold">
+                        <td className="tabular-nums">
+                          {fmtDateID(ledgerData.startDate)}
+                        </td>
+                        <td>—</td>
+                        <td>Saldo Awal sebelum periode</td>
+                        <td className="text-right tabular-nums">—</td>
+                        <td className="text-right tabular-nums">—</td>
+                        <td className="text-right tabular-nums">
+                          {fmtRp(ledgerData.openingBalance)}
+                        </td>
+                      </tr>
+                      {ledgerData.entries.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="py-8 text-center text-slate-400"
+                          >
+                            Tidak ada mutasi invoice maupun pembayaran pada
+                            periode ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        ledgerData.entries.map((entry) => (
+                          <tr key={entry.id}>
+                            <td className="whitespace-nowrap tabular-nums">
+                              {fmtDateID(entry.date)}
+                            </td>
+                            <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/invoices/${entry.doc_id}`}
+                                className="hover:underline print:no-underline print:text-slate-900"
+                              >
+                                {entry.doc_number}
+                              </Link>
+                            </td>
+                            <td className="text-slate-700">
+                              {entry.description}
+                            </td>
+                            <td className="text-right tabular-nums whitespace-nowrap">
+                              {entry.debit > 0 ? fmtRp(entry.debit) : '—'}
+                            </td>
+                            <td className="text-right text-emerald-700 tabular-nums whitespace-nowrap">
+                              {entry.credit > 0 ? fmtRp(entry.credit) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(entry.balance)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

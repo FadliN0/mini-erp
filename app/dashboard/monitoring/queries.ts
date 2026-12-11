@@ -1,21 +1,18 @@
 import type { createClient } from '@/lib/supabaseServer';
 import { todayJakartaISO } from '@/lib/invoice-terms';
 import { diffCalendarDays, getQuotationStaleInfo } from '@/lib/quotation-status';
+import {
+  computeMonthlyCashIn,
+  computeMonthlyOmset,
+  computeReceivablesAsOf,
+  toJakartaDateKey,
+  unwrapOne,
+} from '@/lib/reporting';
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
-function one<T>(v: T | T[] | null | undefined): T | null {
-  if (Array.isArray(v)) return v[0] ?? null;
-  return v ?? null;
-}
-
-function toJakartaDate(iso: string | null | undefined, fallback: string): string {
-  if (!iso) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return fallback;
-  return todayJakartaISO(d);
-}
+const one = unwrapOne;
+const toJakartaDate = toJakartaDateKey;
 
 export type BackorderItemRow = {
   so_item_id: string;
@@ -265,16 +262,13 @@ export async function fetchMonitoringData(
   checkCap('Pembelian', purchases.length, purRes.count);
   checkCap('Quotation Sent', sentQuotations.length, qoRes.count);
 
-  // 1. Index pembayaran per invoice + Cash-In bulan ini
+  // 1. Index pembayaran per invoice + Cash-In bulan ini (dari helper bersama)
   const paidByInvoice = new Map<string, number>();
-  let cashInBulanIni = 0;
   for (const p of payments) {
     const amt = Number(p.amount_paid ?? 0);
     paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) ?? 0) + amt);
-    if (p.payment_date && p.payment_date.startsWith(currentMonthKey)) {
-      cashInBulanIni += amt;
-    }
   }
+  const cashInBulanIni = computeMonthlyCashIn(payments, currentMonthKey);
 
   // 2. Index DO per SO + qty terkirim per so_item_id
   const dosBySo = new Map<string, typeof deliveryOrders>();
@@ -320,103 +314,38 @@ export async function fetchMonitoringData(
     }
   }
 
-  // 4. Index Invoice per SO + hitung Omzet bulan ini, Aging Piutang, dan Jatuh Tempo 14 hari
+  // 4. Index Invoice per SO + hitung Omzet bulan ini & Aging Piutang via helper bersama
   const invoicesBySo = new Map<string, typeof invoices>();
-  let omsetBulanIni = 0;
-  let totalPiutang = 0;
-  let totalOverdue = 0;
-  let overdueInvoiceCount = 0;
-
-  const agingMap = new Map<string, AgingCustomerRow>();
-  const agingTotals = {
-    not_due: 0,
-    d1_30: 0,
-    d31_60: 0,
-    d60_plus: 0,
-    total: 0,
-  };
-  const upcomingInvoices14d: UpcomingInvoiceRow[] = [];
-
   for (const inv of invoices) {
     if (inv.so_id) {
       const list = invoicesBySo.get(inv.so_id) ?? [];
       list.push(inv);
       invoicesBySo.set(inv.so_id, list);
     }
-
-    const invDate = toJakartaDate(inv.created_at, todayISO);
-    const invTotal = Number(inv.grand_total ?? 0);
-    if (invDate.startsWith(currentMonthKey)) {
-      omsetBulanIni += invTotal;
-    }
-
-    const paid = paidByInvoice.get(inv.id) ?? Number(inv.amount_paid ?? 0);
-    const balance = Math.max(0, invTotal - paid);
-    if (balance <= 0) continue;
-
-    totalPiutang += balance;
-
-    const cust = one(inv.customers);
-    const customerId = inv.customer_id;
-    const customerName = cust?.company_name ?? '-';
-    const customerLogoPath = cust?.logo_path ?? null;
-
-    const dueDate = toJakartaDate(inv.due_date, todayISO);
-    const daysPastDue = diffCalendarDays(todayISO, dueDate);
-
-    const bucket = agingMap.get(customerId) ?? {
-      customer_id: customerId,
-      customer_name: customerName,
-      customer_logo_path: customerLogoPath,
-      not_due: 0,
-      d1_30: 0,
-      d31_60: 0,
-      d60_plus: 0,
-      total: 0,
-      overdue_invoice_count: 0,
-    };
-
-    if (daysPastDue <= 0) {
-      bucket.not_due += balance;
-      agingTotals.not_due += balance;
-      const daysUntilDue = Math.abs(daysPastDue);
-      if (daysUntilDue <= 14) {
-        upcomingInvoices14d.push({
-          id: inv.id,
-          invoice_number: inv.invoice_number,
-          customer_id: customerId,
-          customer_name: customerName,
-          customer_logo_path: customerLogoPath,
-          due_date: dueDate,
-          days_until_due: daysUntilDue,
-          balance_due: balance,
-          payment_category: inv.payment_category,
-        });
-      }
-    } else {
-      totalOverdue += balance;
-      overdueInvoiceCount += 1;
-      bucket.overdue_invoice_count += 1;
-      if (daysPastDue <= 30) {
-        bucket.d1_30 += balance;
-        agingTotals.d1_30 += balance;
-      } else if (daysPastDue <= 60) {
-        bucket.d31_60 += balance;
-        agingTotals.d31_60 += balance;
-      } else {
-        bucket.d60_plus += balance;
-        agingTotals.d60_plus += balance;
-      }
-    }
-    bucket.total += balance;
-    agingTotals.total += balance;
-    agingMap.set(customerId, bucket);
   }
 
-  const agingByCustomer = Array.from(agingMap.values()).sort(
-    (a, b) => b.total - a.total,
-  );
-  upcomingInvoices14d.sort((a, b) => a.days_until_due - b.days_until_due);
+  const omsetBulanIni = computeMonthlyOmset(invoices, currentMonthKey);
+  const asOfReceivables = computeReceivablesAsOf(invoices, payments, todayISO);
+  const totalPiutang = asOfReceivables.totals.total;
+  const totalOverdue = asOfReceivables.totalOverdue;
+  const overdueInvoiceCount = asOfReceivables.overdueInvoiceCount;
+  const agingByCustomer: AgingCustomerRow[] = asOfReceivables.byCustomer;
+  const agingTotals = asOfReceivables.totals;
+
+  const upcomingInvoices14d: UpcomingInvoiceRow[] = asOfReceivables.invoices
+    .filter((inv) => inv.days_past_due <= 0 && Math.abs(inv.days_past_due) <= 14)
+    .map((inv) => ({
+      id: inv.invoice_id,
+      invoice_number: inv.invoice_number,
+      customer_id: inv.customer_id,
+      customer_name: inv.customer_name,
+      customer_logo_path: inv.customer_logo_path,
+      due_date: inv.due_date,
+      days_until_due: Math.abs(inv.days_past_due),
+      balance_due: inv.balance_as_of,
+      payment_category: inv.payment_category,
+    }))
+    .sort((a, b) => a.days_until_due - b.days_until_due);
 
   // 5. Bangun Monitoring Pesanan (5 tahap + Backorder) & Margin per Pesanan
   const orders: MonitoringOrderRow[] = [];

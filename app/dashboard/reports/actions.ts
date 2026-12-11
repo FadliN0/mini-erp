@@ -2,11 +2,511 @@
 
 import { createClient } from '@/lib/supabaseServer';
 import { requireUser } from '@/lib/auth-guards';
-import { getErrorMessage } from "@/lib/errors";
-import type { Tables } from "@/lib/database.types";
+import { getErrorMessage } from '@/lib/errors';
+import { todayJakartaISO } from '@/lib/invoice-terms';
+import {
+  computeReceivablesAsOf,
+  isActiveInvoiceStatus,
+  toJakartaDateKey,
+  unwrapOne,
+  type AsOfReceivablesResult,
+} from '@/lib/reporting';
+import type { Tables } from '@/lib/database.types';
 
-type ReportResult<T> = { success: boolean; data?: T[]; error?: string };
+type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Ags',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+function fmtMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-');
+  const idx = Number(m) - 1;
+  if (idx >= 0 && idx < 12) return `${MONTH_SHORT[idx]} ${y}`;
+  return monthKey;
+}
+
+// ─── 1. LAPORAN PENJUALAN (BASIS: TANGGAL TERBIT INVOICE) ────────────────────
+export type SalesReportRow = {
+  id: string;
+  invoice_number: string;
+  invoice_date: string;
+  due_date: string;
+  customer_id: string;
+  customer_name: string;
+  customer_logo_path: string | null;
+  so_id: string;
+  so_number: string;
+  payment_category: string | null;
+  status: string;
+  grand_total: number;
+  amount_paid: number;
+};
+
+export type MonthlyChartPoint = {
+  monthKey: string;
+  label: string;
+  amount: number;
+};
+
+export type SalesReportResult = {
+  rows: SalesReportRow[];
+  monthlyChart: MonthlyChartPoint[];
+  totalOmset: number;
+  invoiceCount: number;
+};
+
+export async function fetchSalesReportAction(filter: {
+  startDate: string;
+  endDate: string;
+  customerId?: string;
+}): Promise<ActionResult<SalesReportResult>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+
+    let query = supabase
+      .from('invoices')
+      .select(
+        'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name, logo_path), sales_orders(id, so_number)',
+      )
+      .neq('status', 'Cancelled')
+      .order('created_at', { ascending: false })
+      .limit(5000);
+
+    if (filter.customerId) {
+      query = query.eq('customer_id', filter.customerId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const rows: SalesReportRow[] = [];
+    const monthTotals = new Map<string, number>();
+    let totalOmset = 0;
+
+    for (const inv of data ?? []) {
+      if (!isActiveInvoiceStatus(inv.status)) continue;
+      const invDate = toJakartaDateKey(inv.created_at);
+      if (!invDate) continue;
+      if (filter.startDate && invDate < filter.startDate) continue;
+      if (filter.endDate && invDate > filter.endDate) continue;
+
+      const cust = unwrapOne(inv.customers);
+      const so = unwrapOne(inv.sales_orders);
+      const grandTotal = Number(inv.grand_total ?? 0);
+
+      rows.push({
+        id: inv.id,
+        invoice_number: inv.invoice_number,
+        invoice_date: invDate,
+        due_date: toJakartaDateKey(inv.due_date, invDate),
+        customer_id: inv.customer_id,
+        customer_name: cust?.company_name ?? '-',
+        customer_logo_path: cust?.logo_path ?? null,
+        so_id: inv.so_id,
+        so_number: so?.so_number ?? '-',
+        payment_category: inv.payment_category,
+        status: inv.status ?? 'Unpaid',
+        grand_total: grandTotal,
+        amount_paid: Number(inv.amount_paid ?? 0),
+      });
+
+      totalOmset += grandTotal;
+      const mKey = invDate.slice(0, 7);
+      monthTotals.set(mKey, (monthTotals.get(mKey) ?? 0) + grandTotal);
+    }
+
+    const monthlyChart: MonthlyChartPoint[] = Array.from(monthTotals.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([monthKey, amount]) => ({
+        monthKey,
+        label: fmtMonthLabel(monthKey),
+        amount,
+      }));
+
+    return {
+      success: true,
+      data: {
+        rows,
+        monthlyChart,
+        totalOmset,
+        invoiceCount: rows.length,
+      },
+    };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── 2. LAPORAN PENERIMAAN / CASH-IN (BASIS: TANGGAL BAYAR) ──────────────────
+export type ReceiptReportRow = {
+  id: string;
+  payment_date: string;
+  invoice_id: string;
+  invoice_number: string;
+  customer_id: string;
+  customer_name: string;
+  customer_logo_path: string | null;
+  payment_method: string;
+  reference_number: string | null;
+  amount_paid: number;
+};
+
+export type ReceiptsReportResult = {
+  rows: ReceiptReportRow[];
+  monthlyChart: MonthlyChartPoint[];
+  totalCashIn: number;
+  paymentCount: number;
+};
+
+export async function fetchReceiptsReportAction(filter: {
+  startDate: string;
+  endDate: string;
+  customerId?: string;
+}): Promise<ActionResult<ReceiptsReportResult>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+
+    let query = supabase
+      .from('payments')
+      .select(
+        'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, status, customers(id, company_name, logo_path))',
+      )
+      .order('payment_date', { ascending: false })
+      .limit(5000);
+
+    if (filter.startDate) {
+      query = query.gte('payment_date', filter.startDate);
+    }
+    if (filter.endDate) {
+      query = query.lte('payment_date', filter.endDate);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const rows: ReceiptReportRow[] = [];
+    const monthTotals = new Map<string, number>();
+    let totalCashIn = 0;
+
+    for (const p of data ?? []) {
+      const inv = unwrapOne(p.invoices);
+      if (!inv || !isActiveInvoiceStatus(inv.status)) continue;
+      if (filter.customerId && inv.customer_id !== filter.customerId) continue;
+
+      const payDate = toJakartaDateKey(p.payment_date);
+      if (!payDate) continue;
+      const cust = unwrapOne(inv.customers);
+      const amount = Number(p.amount_paid ?? 0);
+
+      rows.push({
+        id: p.id,
+        payment_date: payDate,
+        invoice_id: inv.id,
+        invoice_number: inv.invoice_number,
+        customer_id: inv.customer_id,
+        customer_name: cust?.company_name ?? '-',
+        customer_logo_path: cust?.logo_path ?? null,
+        payment_method: p.payment_method || '-',
+        reference_number: p.reference_number,
+        amount_paid: amount,
+      });
+
+      totalCashIn += amount;
+      const mKey = payDate.slice(0, 7);
+      monthTotals.set(mKey, (monthTotals.get(mKey) ?? 0) + amount);
+    }
+
+    const monthlyChart: MonthlyChartPoint[] = Array.from(monthTotals.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([monthKey, amount]) => ({
+        monthKey,
+        label: fmtMonthLabel(monthKey),
+        amount,
+      }));
+
+    return {
+      success: true,
+      data: {
+        rows,
+        monthlyChart,
+        totalCashIn,
+        paymentCount: rows.length,
+      },
+    };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── 3. LAPORAN PIUTANG & AGING (BASIS: TANGGAL POTONG / AS-OF) ──────────────
+export async function fetchReceivablesAsOfReportAction(filter: {
+  asOfDate: string;
+  customerId?: string;
+}): Promise<ActionResult<AsOfReceivablesResult>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+    const asOfDate = filter.asOfDate || todayJakartaISO();
+
+    const [invRes, payRes] = await Promise.all([
+      supabase
+        .from('invoices')
+        .select(
+          'id, invoice_number, customer_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path)',
+        )
+        .neq('status', 'Cancelled')
+        .limit(5000),
+      supabase
+        .from('payments')
+        .select('id, invoice_id, amount_paid, payment_date')
+        .lte('payment_date', asOfDate)
+        .limit(10000),
+    ]);
+
+    if (invRes.error) throw invRes.error;
+    if (payRes.error) throw payRes.error;
+
+    const result = computeReceivablesAsOf(
+      invRes.data ?? [],
+      payRes.data ?? [],
+      asOfDate,
+      filter.customerId || undefined,
+    );
+
+    return { success: true, data: result };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── 4. LAPORAN PEMBELIAN & MARGIN (BASIS: TGL BELI & TGL INVOICE) ───────────
+export type PurchaseReportRow = {
+  id: string;
+  purchase_date: string;
+  vendor_id: string;
+  vendor_name: string;
+  vendor_invoice_no: string | null;
+  so_id: string | null;
+  so_number: string | null;
+  customer_id: string | null;
+  customer_name: string | null;
+  customer_logo_path: string | null;
+  subtotal: number;
+  ppn_amount: number;
+  grand_total: number;
+};
+
+export type SoMarginReportRow = {
+  so_id: string;
+  so_number: string;
+  so_date: string;
+  customer_id: string;
+  customer_name: string;
+  customer_logo_path: string | null;
+  has_invoice: boolean;
+  has_purchase: boolean;
+  sell_total: number;
+  buy_total: number;
+  margin_amount: number | null;
+  margin_pct: number | null;
+};
+
+export type PurchasingMarginReportResult = {
+  purchases: PurchaseReportRow[];
+  totalPurchaseSpend: number;
+  soMargins: SoMarginReportRow[];
+  completeSellTotal: number;
+  completeBuyTotal: number;
+  completeMarginTotal: number;
+  completeMarginPct: number | null;
+  incompleteMarginCount: number;
+};
+
+export async function fetchPurchasingMarginReportAction(filter: {
+  startDate: string;
+  endDate: string;
+  customerId?: string;
+  vendorId?: string;
+}): Promise<ActionResult<PurchasingMarginReportResult>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+
+    let purQuery = supabase
+      .from('purchases')
+      .select(
+        'id, vendor_id, so_id, purchase_date, vendor_invoice_no, subtotal, ppn_amount, grand_total, vendors(id, name), sales_orders(id, so_number, customer_id, customers(id, company_name, logo_path))',
+      )
+      .order('purchase_date', { ascending: false })
+      .limit(3000);
+
+    if (filter.startDate) purQuery = purQuery.gte('purchase_date', filter.startDate);
+    if (filter.endDate) purQuery = purQuery.lte('purchase_date', filter.endDate);
+    if (filter.vendorId) purQuery = purQuery.eq('vendor_id', filter.vendorId);
+
+    const [purRes, soRes, invRes, allPurRes] = await Promise.all([
+      purQuery,
+      supabase
+        .from('sales_orders')
+        .select(
+          'id, so_number, customer_id, status, created_at, customers(id, company_name, logo_path)',
+        )
+        .neq('status', 'Cancelled')
+        .order('created_at', { ascending: false })
+        .limit(2000),
+      supabase
+        .from('invoices')
+        .select('id, so_id, grand_total, status, created_at')
+        .neq('status', 'Cancelled')
+        .limit(5000),
+      supabase
+        .from('purchases')
+        .select('id, so_id, grand_total')
+        .not('so_id', 'is', null)
+        .limit(5000),
+    ]);
+
+    if (purRes.error) throw purRes.error;
+    if (soRes.error) throw soRes.error;
+    if (invRes.error) throw invRes.error;
+    if (allPurRes.error) throw allPurRes.error;
+
+    const purchases: PurchaseReportRow[] = [];
+    let totalPurchaseSpend = 0;
+
+    for (const p of purRes.data ?? []) {
+      const vendor = unwrapOne(p.vendors);
+      const so = unwrapOne(p.sales_orders);
+      const cust = so ? unwrapOne(so.customers) : null;
+      const custId = so?.customer_id ?? cust?.id ?? null;
+
+      if (filter.customerId && custId !== filter.customerId) continue;
+
+      const gt = Number(p.grand_total ?? 0);
+      totalPurchaseSpend += gt;
+
+      purchases.push({
+        id: p.id,
+        purchase_date: p.purchase_date,
+        vendor_id: p.vendor_id,
+        vendor_name: vendor?.name ?? '-',
+        vendor_invoice_no: p.vendor_invoice_no,
+        so_id: p.so_id,
+        so_number: so?.so_number ?? null,
+        customer_id: custId,
+        customer_name: cust?.company_name ?? null,
+        customer_logo_path: cust?.logo_path ?? null,
+        subtotal: Number(p.subtotal ?? gt),
+        ppn_amount: Number(p.ppn_amount ?? 0),
+        grand_total: gt,
+      });
+    }
+
+    const invTotalBySo = new Map<string, number>();
+    const hasInvBySo = new Set<string>();
+    for (const inv of invRes.data ?? []) {
+      if (!inv.so_id || !isActiveInvoiceStatus(inv.status)) continue;
+      hasInvBySo.add(inv.so_id);
+      invTotalBySo.set(
+        inv.so_id,
+        (invTotalBySo.get(inv.so_id) ?? 0) + Number(inv.grand_total ?? 0),
+      );
+    }
+
+    const purTotalBySo = new Map<string, number>();
+    const hasPurBySo = new Set<string>();
+    for (const p of allPurRes.data ?? []) {
+      if (!p.so_id) continue;
+      hasPurBySo.add(p.so_id);
+      purTotalBySo.set(
+        p.so_id,
+        (purTotalBySo.get(p.so_id) ?? 0) + Number(p.grand_total ?? 0),
+      );
+    }
+
+    const soMargins: SoMarginReportRow[] = [];
+    let completeSellTotal = 0;
+    let completeBuyTotal = 0;
+    let incompleteMarginCount = 0;
+
+    for (const so of soRes.data ?? []) {
+      if (filter.customerId && so.customer_id !== filter.customerId) continue;
+      const soDate = toJakartaDateKey(so.created_at);
+      if (!soDate) continue;
+      if (filter.startDate && soDate < filter.startDate) continue;
+      if (filter.endDate && soDate > filter.endDate) continue;
+
+      const hasInvoice = hasInvBySo.has(so.id);
+      const hasPurchase = hasPurBySo.has(so.id);
+      const sellTotal = invTotalBySo.get(so.id) ?? 0;
+      const buyTotal = purTotalBySo.get(so.id) ?? 0;
+      const isComplete = hasInvoice && hasPurchase;
+
+      if (isComplete) {
+        completeSellTotal += sellTotal;
+        completeBuyTotal += buyTotal;
+      } else if (hasInvoice || hasPurchase) {
+        incompleteMarginCount += 1;
+      }
+
+      const cust = unwrapOne(so.customers);
+      const marginAmount = isComplete ? sellTotal - buyTotal : null;
+      const marginPct =
+        isComplete && sellTotal > 0 ? ((sellTotal - buyTotal) / sellTotal) * 100 : null;
+
+      soMargins.push({
+        so_id: so.id,
+        so_number: so.so_number,
+        so_date: soDate,
+        customer_id: so.customer_id,
+        customer_name: cust?.company_name ?? '-',
+        customer_logo_path: cust?.logo_path ?? null,
+        has_invoice: hasInvoice,
+        has_purchase: hasPurchase,
+        sell_total: sellTotal,
+        buy_total: buyTotal,
+        margin_amount: marginAmount,
+        margin_pct: marginPct,
+      });
+    }
+
+    const completeMarginTotal = completeSellTotal - completeBuyTotal;
+    const completeMarginPct =
+      completeSellTotal > 0 ? (completeMarginTotal / completeSellTotal) * 100 : null;
+
+    return {
+      success: true,
+      data: {
+        purchases,
+        totalPurchaseSpend,
+        soMargins,
+        completeSellTotal,
+        completeBuyTotal,
+        completeMarginTotal,
+        completeMarginPct,
+        incompleteMarginCount,
+      },
+    };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── 5. PERGERAKAN BARANG PER PART (DENGAN RENTANG TANGGAL) ─────────────────
 export type ProductPurchaseInfo = {
   purchase_id: string;
   vendor_name: string;
@@ -16,77 +516,41 @@ export type ProductPurchaseInfo = {
   purchase_date: string;
 };
 
-// Baris hasil query riwayat barang (sales_order_items + relasi inner join + info pembelian vendor)
 export type ProductHistoryRow = Pick<
-  Tables<"sales_order_items">,
-  "id" | "qty" | "unit_price" | "total_price"
+  Tables<'sales_order_items'>,
+  'id' | 'qty' | 'unit_price' | 'total_price'
 > & {
-  products: Pick<Tables<"products">, "part_code" | "part_name" | "unit">;
+  products: Pick<Tables<'products'>, 'part_code' | 'part_name' | 'unit'>;
   sales_orders: Pick<
-    Tables<"sales_orders">,
-    "so_number" | "created_at" | "customer_id"
+    Tables<'sales_orders'>,
+    'id' | 'so_number' | 'created_at' | 'customer_id'
   > & {
-    customers: Pick<Tables<"customers">, "company_name"> | null;
+    customers: Pick<Tables<'customers'>, 'company_name'> | null;
   };
   purchases: ProductPurchaseInfo[];
 };
 
-type TransactionsFilter = {
-  startDate: string;
-  endDate: string;
+export async function fetchProductHistoryAction(filter: {
+  search: string;
   customerId: string;
-};
-
-function relOne<T>(value: T | T[] | null | undefined): T | null {
-  if (Array.isArray(value)) return value[0] ?? null;
-  return value ?? null;
-}
-
-// Tarik laporan transaksi keuangan (Laporan Transaksi / SO)
-export async function fetchTransactionsReportAction(
-  filter: TransactionsFilter,
-): Promise<ReportResult<Tables<"view_finance_reports">>> {
+  startDate?: string;
+  endDate?: string;
+}): Promise<{ success: boolean; data?: ProductHistoryRow[]; error?: string }> {
   const supabase = await createClient();
   try {
     await requireUser();
     let query = supabase
-      .from('view_finance_reports')
-      .select('*')
-      .gte('so_date', filter.startDate)
-      .lte('so_date', filter.endDate)
-      .order('so_date', { ascending: false });
-
-    if (filter.customerId) query = query.eq('customer_id', filter.customerId);
-
-    const { data, error } = await query;
-    if (error) throw error;
-    return { success: true, data: data || [] };
-  } catch (error) {
-    return { success: false, error: getErrorMessage(error) };
-  }
-}
-
-type ProductHistoryFilter = {
-  search: string;
-  customerId: string;
-};
-
-// Tarik riwayat penjualan barang + informasi pembelian vendor (vendor mana & harga berapa)
-export async function fetchProductHistoryAction(
-  filter: ProductHistoryFilter,
-): Promise<ReportResult<ProductHistoryRow>> {
-  const supabase = await createClient();
-  try {
-    await requireUser();
-    let query = supabase.from('sales_order_items').select(`
+      .from('sales_order_items')
+      .select(`
       id, qty, unit_price, total_price,
       products!inner(part_code, part_name, unit),
-      sales_orders!inner(so_number, created_at, customer_id, customers(company_name))
-    `);
+      sales_orders!inner(id, so_number, created_at, customer_id, status, customers(company_name))
+    `)
+      .neq('sales_orders.status', 'Cancelled');
 
     if (filter.search.trim()) {
       query = query.or(
-        `part_code.ilike.%${filter.search}%,part_name.ilike.%${filter.search}%`,
+        `part_code.ilike.%${filter.search.trim()}%,part_name.ilike.%${filter.search.trim()}%`,
         { foreignTable: 'products' },
       );
     }
@@ -97,10 +561,15 @@ export async function fetchProductHistoryAction(
     const { data, error } = await query;
     if (error) throw error;
 
-    const rawRows = data || [];
-    const soItemIds = rawRows.map((r) => r.id);
+    // Filter rentang tanggal SO berdasarkan Asia/Jakarta date key
+    const rawRows = (data || []).filter((row) => {
+      const soDate = toJakartaDateKey(row.sales_orders?.created_at);
+      if (filter.startDate && (!soDate || soDate < filter.startDate)) return false;
+      if (filter.endDate && (!soDate || soDate > filter.endDate)) return false;
+      return true;
+    });
 
-    // Ambil data pembelian terkait per item SO (vendor & harga beli)
+    const soItemIds = rawRows.map((r) => r.id);
     const purchasesBySoItem = new Map<string, ProductPurchaseInfo[]>();
     const chunkSize = 200;
 
@@ -117,9 +586,9 @@ export async function fetchProductHistoryAction(
 
       for (const pi of purchaseItems ?? []) {
         if (!pi.so_item_id) continue;
-        const purchaseRel = relOne(pi.purchases);
+        const purchaseRel = unwrapOne(pi.purchases);
         if (!purchaseRel) continue;
-        const vendorRel = relOne(purchaseRel.vendors);
+        const vendorRel = unwrapOne(purchaseRel.vendors);
 
         const list = purchasesBySoItem.get(pi.so_item_id) ?? [];
         list.push({
@@ -140,6 +609,179 @@ export async function fetchProductHistoryAction(
     }));
 
     return { success: true, data: merged };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── 6. KARTU PIUTANG PER CUSTOMER (PRINTABLE / PDF + CSV) ───────────────────
+export type CustomerLedgerEntry = {
+  id: string;
+  date: string;
+  type: 'invoice' | 'payment';
+  doc_number: string;
+  doc_id: string;
+  description: string;
+  debit: number;
+  credit: number;
+  balance: number;
+};
+
+export type CustomerLedgerResult = {
+  customer: {
+    id: string;
+    company_name: string;
+    tax_id: string | null;
+    email: string | null;
+    phone: string | null;
+  };
+  startDate: string;
+  endDate: string;
+  openingBalance: number;
+  totalDebit: number;
+  totalCredit: number;
+  closingBalance: number;
+  entries: CustomerLedgerEntry[];
+};
+
+export async function fetchCustomerLedgerAction(filter: {
+  customerId: string;
+  startDate: string;
+  endDate: string;
+}): Promise<ActionResult<CustomerLedgerResult>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+
+    if (!filter.customerId) {
+      return { success: false, error: 'Silakan pilih pelanggan terlebih dahulu.' };
+    }
+
+    const [custRes, invRes, payRes] = await Promise.all([
+      supabase
+        .from('customers')
+        .select('id, company_name, tax_id, email, phone')
+        .eq('id', filter.customerId)
+        .single(),
+      supabase
+        .from('invoices')
+        .select('id, invoice_number, grand_total, status, created_at, due_date, sales_orders(so_number)')
+        .eq('customer_id', filter.customerId)
+        .neq('status', 'Cancelled')
+        .limit(5000),
+      supabase
+        .from('payments')
+        .select(
+          'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, status)',
+        )
+        .eq('invoices.customer_id', filter.customerId)
+        .limit(10000),
+    ]);
+
+    if (custRes.error || !custRes.data) {
+      return { success: false, error: 'Data pelanggan tidak ditemukan.' };
+    }
+    if (invRes.error) throw invRes.error;
+    if (payRes.error) throw payRes.error;
+
+    const start = filter.startDate || '1900-01-01';
+    const end = filter.endDate || todayJakartaISO();
+
+    let openingDebit = 0;
+    let openingCredit = 0;
+
+    type RawEvent = Omit<CustomerLedgerEntry, 'balance'> & { sortOrder: number };
+    const periodEvents: RawEvent[] = [];
+
+    for (const inv of invRes.data ?? []) {
+      if (!isActiveInvoiceStatus(inv.status)) continue;
+      const invDate = toJakartaDateKey(inv.created_at);
+      if (!invDate) continue;
+      const amt = Number(inv.grand_total ?? 0);
+
+      if (invDate < start) {
+        openingDebit += amt;
+      } else if (invDate <= end) {
+        const so = unwrapOne(inv.sales_orders);
+        periodEvents.push({
+          id: `inv-${inv.id}`,
+          date: invDate,
+          type: 'invoice',
+          doc_number: inv.invoice_number,
+          doc_id: inv.id,
+          description: `Tagihan Invoice${so?.so_number ? ` (${so.so_number})` : ''} · JT ${toJakartaDateKey(inv.due_date, '-')}`,
+          debit: amt,
+          credit: 0,
+          sortOrder: 0,
+        });
+      }
+    }
+
+    for (const p of payRes.data ?? []) {
+      const inv = unwrapOne(p.invoices);
+      if (!inv || !isActiveInvoiceStatus(inv.status)) continue;
+      const payDate = toJakartaDateKey(p.payment_date);
+      if (!payDate) continue;
+      const amt = Number(p.amount_paid ?? 0);
+
+      if (payDate < start) {
+        openingCredit += amt;
+      } else if (payDate <= end) {
+        periodEvents.push({
+          id: `pay-${p.id}`,
+          date: payDate,
+          type: 'payment',
+          doc_number: inv.invoice_number,
+          doc_id: inv.id,
+          description: `Pembayaran ${p.payment_method || '-'}${p.reference_number ? ` · Ref: ${p.reference_number}` : ''}`,
+          debit: 0,
+          credit: amt,
+          sortOrder: 1,
+        });
+      }
+    }
+
+    periodEvents.sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return a.doc_number.localeCompare(b.doc_number);
+    });
+
+    const openingBalance = openingDebit - openingCredit;
+    let running = openingBalance;
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    const entries: CustomerLedgerEntry[] = periodEvents.map((ev) => {
+      running += ev.debit - ev.credit;
+      totalDebit += ev.debit;
+      totalCredit += ev.credit;
+      return {
+        id: ev.id,
+        date: ev.date,
+        type: ev.type,
+        doc_number: ev.doc_number,
+        doc_id: ev.doc_id,
+        description: ev.description,
+        debit: ev.debit,
+        credit: ev.credit,
+        balance: running,
+      };
+    });
+
+    return {
+      success: true,
+      data: {
+        customer: custRes.data,
+        startDate: start,
+        endDate: end,
+        openingBalance,
+        totalDebit,
+        totalCredit,
+        closingBalance: running,
+        entries,
+      },
+    };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

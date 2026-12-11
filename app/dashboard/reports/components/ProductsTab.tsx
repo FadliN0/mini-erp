@@ -2,32 +2,41 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { fetchProductHistoryAction } from '../actions';
-import { getErrorMessage } from "@/lib/errors";
-import type { Tables } from "@/lib/database.types";
-import type { ProductHistoryRow } from "../actions";
-import { fmtRp } from "@/lib/format";
-import { useToast } from "@/components/ui/Alert";
+import { Calendar, Download, Package, Search } from 'lucide-react';
+import { fetchProductHistoryAction, type ProductHistoryRow } from '../actions';
+import { getErrorMessage } from '@/lib/errors';
+import type { Tables } from '@/lib/database.types';
+import { fmtDateID, fmtRp } from '@/lib/format';
+import { useToast } from '@/components/ui/Alert';
 import CustomerAvatar from '@/components/ui/CustomerAvatar';
+import EmptyState from '@/components/ui/EmptyState';
 
-// --- Utility Functions Khusus Tab Barang ---
-
-const downloadBlob = (headers: string[], rows: (string | number)[][], filename: string) => {
-  const csvContent = [headers.join(','), ...rows.map((e) => e.join(','))].join(
-    '\n',
-  );
-  const blob = new Blob([csvContent], { type: 'text/csv' });
+function downloadBlob(
+  headers: string[],
+  rows: (string | number)[][],
+  filename: string,
+) {
+  const csvContent = [
+    headers.join(','),
+    ...rows.map((e) => e.join(',')),
+  ].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
-};
+  URL.revokeObjectURL(url);
+}
 
 export default function ProductsTab({
   customersList,
+  defaultStartDate,
+  defaultEndDate,
 }: {
-  customersList: Pick<Tables<"customers">, "id" | "company_name" | "logo_path">[];
+  customersList: Pick<Tables<'customers'>, 'id' | 'company_name' | 'logo_path'>[];
+  defaultStartDate: string;
+  defaultEndDate: string;
 }) {
   const logoByCustomerId = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -36,18 +45,23 @@ export default function ProductsTab({
     }
     return map;
   }, [customersList]);
+
   const toast = useToast();
   const [productSearch, setProductSearch] = useState('');
   const [selectedProductCustomerId, setSelectedProductCustomerId] =
     useState('');
+  const [startDate, setStartDate] = useState(defaultStartDate);
+  const [endDate, setEndDate] = useState(defaultEndDate);
   const [productHistory, setProductHistory] = useState<ProductHistoryRow[]>([]);
   const [productLoading, setProductLoading] = useState(false);
   const [hasSearchedProduct, setHasSearchedProduct] = useState(false);
 
   const fetchProductHistory = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!productSearch.trim() && !selectedProductCustomerId) {
-      return toast.warning('Silakan pilih Klien atau ketik nama barang untuk mencari!');
+    if (!productSearch.trim() && !selectedProductCustomerId && !startDate && !endDate) {
+      return toast.warning(
+        'Silakan isi rentang tanggal, pilih klien, atau ketik Part Code / Nama barang.',
+      );
     }
 
     setProductLoading(true);
@@ -56,6 +70,8 @@ export default function ProductsTab({
       const res = await fetchProductHistoryAction({
         search: productSearch,
         customerId: selectedProductCustomerId,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
       });
       if (!res.success) throw new Error(res.error);
 
@@ -74,7 +90,7 @@ export default function ProductsTab({
 
   const exportCSV = () => {
     const headers = [
-      'Tanggal',
+      'Tanggal SO',
       'Klien',
       'No. SO',
       'Part Number',
@@ -103,7 +119,9 @@ export default function ProductsTab({
           : '-';
 
       return [
-        new Date(item.sales_orders?.created_at || '').toLocaleDateString('id-ID'),
+        item.sales_orders?.created_at
+          ? fmtDateID(item.sales_orders.created_at)
+          : '-',
         `"${item.sales_orders?.customers?.company_name || '-'}"`,
         item.sales_orders?.so_number ?? '',
         `"${item.products.part_code}"`,
@@ -116,103 +134,133 @@ export default function ProductsTab({
         `"${buyPrices}"`,
       ];
     });
-    downloadBlob(headers, rows, `Riwayat_Barang_${productSearch || 'Klien'}.csv`);
+    downloadBlob(
+      headers,
+      rows,
+      `Pergerakan_Barang_${startDate || 'awal'}_${endDate || 'akhir'}.csv`,
+    );
   };
 
   return (
-    <div className="space-y-6">
-      <div className="bg-emerald-50 p-5 md:p-6 rounded-2xl border border-emerald-100 shadow-sm space-y-4">
-        <h2 className="text-lg font-black text-emerald-900">
-          Tarik Rincian Barang per Klien
-        </h2>
-        <form
-          onSubmit={fetchProductHistory}
-          className="flex flex-col md:flex-row gap-4 items-end"
-        >
-          <div className="w-full md:w-1/3">
-            <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest block mb-1">
-              Filter Klien (Opsional)
-            </label>
-            <select
-              value={selectedProductCustomerId}
-              onChange={(e) => setSelectedProductCustomerId(e.target.value)}
-              className="input-modern w-full font-bold text-emerald-900 focus:border-emerald-500 bg-white"
-            >
-              <option value="">-- Semua Klien --</option>
-              {customersList.map((cust) => (
-                <option key={cust.id} value={cust.id}>
-                  {cust.company_name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="w-full md:w-auto flex-1 relative">
-            <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest block mb-1">
-              Cari Barang (Opsional)
-            </label>
-            <input
-              type="text"
-              placeholder="Ketik Part Number (PN) atau Nama Barang..."
-              value={productSearch}
-              onChange={(e) => setProductSearch(e.target.value)}
-              className="input-modern w-full pl-3 text-emerald-900 font-bold focus:border-emerald-500 bg-white"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={productLoading}
-            className="w-full md:w-auto bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-emerald-700 disabled:bg-emerald-300 shadow-sm h-[48px]"
-          >
-            {productLoading ? 'Menarik...' : 'Tarik Rincian'}
-          </button>
-        </form>
+    <div className="space-y-4">
+      {/* Basis Tanggal */}
+      <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
+        <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+        <span>
+          <strong>Basis Tanggal:</strong> Tanggal Pembuatan Sales Order (
+          <code className="font-mono">sales_orders.created_at</code>, non-Cancelled) beserta rincian pembelian vendor yang terhubung.
+        </span>
       </div>
 
+      {/* Filter Form */}
+      <form
+        onSubmit={fetchProductHistory}
+        className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+      >
+        <div>
+          <label className="label-modern">Part Code / Nama Part</label>
+          <input
+            type="text"
+            placeholder="Ketik kode atau nama part..."
+            value={productSearch}
+            onChange={(e) => setProductSearch(e.target.value)}
+            className="input-modern mt-1"
+          />
+        </div>
+        <div>
+          <label className="label-modern">Pelanggan</label>
+          <select
+            value={selectedProductCustomerId}
+            onChange={(e) => setSelectedProductCustomerId(e.target.value)}
+            className="input-modern mt-1"
+          >
+            <option value="">-- Semua Pelanggan --</option>
+            {customersList.map((cust) => (
+              <option key={cust.id} value={cust.id}>
+                {cust.company_name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label-modern">Dari Tanggal SO</label>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="input-modern mt-1"
+          />
+        </div>
+        <div>
+          <label className="label-modern">Sampai Tanggal SO</label>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="input-modern mt-1"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={productLoading}
+          className="btn-primary text-xs h-[42px]"
+        >
+          <Search className="w-3.5 h-3.5" />
+          {productLoading ? 'Mencari...' : 'Tampilkan Pergerakan'}
+        </button>
+      </form>
+
       {hasSearchedProduct && (
-        <div className="card-modern overflow-hidden bg-white rounded-2xl border border-gray-100 shadow-sm">
-          <div className="p-4 md:p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/50">
-            <span className="font-black text-slate-800 text-lg">
-              {productHistory.length > 0
-                ? `${productHistory.length} Riwayat Ditemukan`
-                : 'Tidak ada riwayat.'}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-bold text-slate-800 tabular-nums">
+              {productHistory.length} baris pergerakan barang ditemukan
             </span>
             {productHistory.length > 0 && (
               <button
+                type="button"
                 onClick={exportCSV}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm"
+                className="btn-secondary text-xs"
               >
-                📥 Export CSV
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
               </button>
             )}
           </div>
-          {productHistory.length > 0 && (
+
+          {productHistory.length === 0 ? (
+            <div className="p-8">
+              <EmptyState
+                icon={<Package className="w-5 h-5" />}
+                title="Tidak ada pergerakan barang"
+                description="Coba ubah rentang tanggal, part code, atau filter pelanggan."
+              />
+            </div>
+          ) : (
             <div className="overflow-auto max-h-[65vh] custom-scrollbar">
-              <table className="w-full text-left text-sm border-collapse min-w-[960px]">
-                <thead className="bg-slate-100 font-black text-slate-600 uppercase text-[10px] tracking-wider sticky top-0 z-20 shadow-inner">
+              <table className="erp-table min-w-[980px] text-xs">
+                <thead className="sticky top-0 z-10">
                   <tr>
-                    <th className="p-4 border-b">Tanggal</th>
-                    <th className="p-4 border-b">Klien</th>
-                    <th className="p-4 border-b">No. SO</th>
-                    <th className="p-4 border-b">Barang</th>
-                    <th className="p-4 border-b text-center">Qty</th>
-                    <th className="p-4 border-b text-right">Harga Jual</th>
-                    <th className="p-4 border-b text-right">Total Pendapatan</th>
-                    <th className="p-4 border-b">Vendor</th>
-                    <th className="p-4 border-b text-right">Harga Beli</th>
+                    <th>Tanggal SO</th>
+                    <th>Pelanggan</th>
+                    <th>No. SO</th>
+                    <th>Barang</th>
+                    <th className="text-right">Qty</th>
+                    <th className="text-right">Harga Jual</th>
+                    <th className="text-right">Total Jual</th>
+                    <th>Vendor</th>
+                    <th className="text-right">Harga Beli</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {productHistory.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="hover:bg-emerald-50/50 transition-colors"
-                    >
-                      <td className="p-4 font-medium text-slate-600 whitespace-nowrap">
-                        {new Date(
-                          item.sales_orders?.created_at || '',
-                        ).toLocaleDateString('id-ID')}
+                    <tr key={item.id}>
+                      <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                        {item.sales_orders?.created_at
+                          ? fmtDateID(item.sales_orders.created_at)
+                          : '—'}
                       </td>
-                      <td className="p-4 font-bold text-slate-900 uppercase">
+                      <td>
                         <div className="flex items-center gap-2.5 min-w-0">
                           <CustomerAvatar
                             companyName={
@@ -227,44 +275,46 @@ export default function ProductsTab({
                             }
                             size="list"
                           />
-                          <span className="truncate">
-                            {item.sales_orders?.customers?.company_name}
+                          <span className="font-semibold text-slate-800 truncate max-w-[200px]">
+                            {item.sales_orders?.customers?.company_name || '-'}
                           </span>
                         </div>
                       </td>
-                      <td className="p-4 font-mono font-bold text-blue-600 text-xs whitespace-nowrap">
-                        {item.sales_orders?.so_number}
+                      <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                        <Link
+                          href={`/dashboard/sales-orders/${item.sales_orders?.id}`}
+                          className="hover:underline"
+                        >
+                          {item.sales_orders?.so_number}
+                        </Link>
                       </td>
-                      <td className="p-4">
-                        <div className="font-mono font-black text-slate-800">
+                      <td>
+                        <div className="font-mono font-semibold text-slate-800">
                           {item.products?.part_code}
                         </div>
-                        <div className="text-xs text-slate-500 font-semibold">
+                        <div className="text-[11px] text-slate-500">
                           {item.products?.part_name}
                         </div>
                       </td>
-                      <td className="p-4 text-center font-black text-emerald-600 whitespace-nowrap tabular-nums">
+                      <td className="text-right font-semibold text-slate-800 whitespace-nowrap tabular-nums">
                         {item.qty} {item.products?.unit}
                       </td>
-                      <td className="p-4 text-right font-medium text-slate-600 whitespace-nowrap tabular-nums">
+                      <td className="text-right text-slate-700 whitespace-nowrap tabular-nums">
                         {fmtRp(item.unit_price)}
                       </td>
-                      <td className="p-4 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">
+                      <td className="text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                         {fmtRp(item.total_price)}
                       </td>
-                      <td className="p-4">
+                      <td>
                         {item.purchases.length === 0 ? (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-slate-400">—</span>
                         ) : (
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             {item.purchases.map((p, pIdx) => (
-                              <div
-                                key={`${p.purchase_id}-v-${pIdx}`}
-                                className="text-xs leading-snug"
-                              >
+                              <div key={`${p.purchase_id}-v-${pIdx}`}>
                                 <Link
                                   href={`/dashboard/purchases/${p.purchase_id}`}
-                                  className="font-bold text-slate-800 hover:text-blue-600 transition-colors"
+                                  className="font-semibold text-slate-800 hover:text-blue-600"
                                 >
                                   {p.vendor_name}
                                 </Link>
@@ -273,15 +323,15 @@ export default function ProductsTab({
                           </div>
                         )}
                       </td>
-                      <td className="p-4 text-right whitespace-nowrap">
+                      <td className="text-right whitespace-nowrap tabular-nums">
                         {item.purchases.length === 0 ? (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-slate-400">—</span>
                         ) : (
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             {item.purchases.map((p, pIdx) => (
                               <div
                                 key={`${p.purchase_id}-p-${pIdx}`}
-                                className="text-xs leading-snug font-bold text-amber-700 tabular-nums"
+                                className="font-semibold text-amber-700"
                               >
                                 {fmtRp(p.unit_price)}
                                 {item.purchases.length > 1 ||

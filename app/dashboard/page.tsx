@@ -1,31 +1,29 @@
 import DashboardClient from './Dashboard';
 import { createClient } from '@/lib/supabaseServer';
 import { todayJakartaISO } from '@/lib/invoice-terms';
-import { diffCalendarDays } from '@/lib/quotation-status';
+import {
+  computeMonthlyCashIn,
+  computeMonthlyOmset,
+  computeReceivablesAsOf,
+  isActiveInvoiceStatus,
+  toJakartaDateKey,
+  toMonthKey,
+  unwrapOne,
+} from '@/lib/reporting';
 import {
   fetchMonitoringData,
   type MonitoringSummaryAlerts,
 } from './monitoring/queries';
 import type {
-  AgingSummary,
   CustomerCashInPoint,
   MonthlyTrendPoint,
 } from '@/components/DashboardCharts';
 
-export const dynamic = 'force-dynamic'; // Selalu ambil data terbaru
-
-function toDateOnly(iso: string | null | undefined, fallback: string): string {
-  if (!iso) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return fallback;
-  return todayJakartaISO(d);
-}
+export const dynamic = 'force-dynamic';
 
 export default async function DashboardHome() {
   const supabase = await createClient();
 
-  // 1. Ambil Nama User (getUser memverifikasi token ke server Supabase Auth)
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -42,52 +40,58 @@ export default async function DashboardHome() {
   }
 
   let monitoringAlerts: MonitoringSummaryAlerts | null = null;
-  let monitoringCashInMonth: number | null = null;
-  let monitoringAgingTotals: AgingSummary | null = null;
   if (userRole === 'atasan' || userRole === 'superadmin') {
     const mon = await fetchMonitoringData(supabase);
     monitoringAlerts = mon.alerts;
-    monitoringCashInMonth = mon.kpi.cashInBulanIni;
-    monitoringAgingTotals = mon.agingTotals;
   }
 
-  // 2. Persiapan Waktu (6 Bulan Terakhir)
-  const now = new Date();
-  const todayISO = todayJakartaISO(now);
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const sixMonthsAgo = new Date(currentYear, currentMonth - 5, 1).toISOString();
+  const todayISO = todayJakartaISO();
+  const [yearStr, monthStr] = todayISO.split('-');
+  const currentYear = Number(yearStr);
+  const currentMonth = Number(monthStr); // 1-12
+  const currentMonthKey = `${yearStr}-${monthStr}`;
+  const sixMonthsAgo = new Date(currentYear, currentMonth - 6, 1).toISOString();
 
-  // 3. Tarik Data dari Database
-  const [{ data: allTrx, error }, { data: soRows }, { data: custLogoRows }] =
-    await Promise.all([
-      supabase
-        .from('v_transaction_lifecycle')
-        .select('*')
-        .or(
-          `so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`,
-        )
-        .order('so_date', { ascending: false }),
-      supabase.from('sales_orders').select('id, status, delivery_orders(id)'),
-      supabase.from('customers').select('id, company_name, logo_path'),
-    ]);
-
-  const customerLogos: Record<string, string | null> = {};
-  const customerIdByName = new Map<string, string>();
-  for (const c of custLogoRows ?? []) {
-    customerLogos[c.id] = c.logo_path ?? null;
-    if (c.company_name) {
-      customerIdByName.set(c.company_name.trim(), c.id);
-    }
-  }
+  // Query seragam dari invoices & payments + 6 transaksi SO terbaru
+  const [
+    { data: allTrx, error },
+    { data: soRows },
+    { data: custLogoRows },
+    { data: invoiceRows },
+    { data: paymentRows },
+  ] = await Promise.all([
+    supabase
+      .from('v_transaction_lifecycle')
+      .select('*')
+      .or(
+        `so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`,
+      )
+      .order('so_date', { ascending: false })
+      .limit(20),
+    supabase.from('sales_orders').select('id, status, created_at, delivery_orders(id)'),
+    supabase.from('customers').select('id, company_name, logo_path'),
+    supabase
+      .from('invoices')
+      .select(
+        'id, invoice_number, customer_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path)',
+      )
+      .neq('status', 'Cancelled')
+      .limit(5000),
+    supabase
+      .from('payments')
+      .select('id, invoice_id, amount_paid, payment_date')
+      .limit(10000),
+  ]);
 
   if (error) console.error('Error fetching dashboard data:', error);
   const data = allTrx || [];
+  const invoices = invoiceRows ?? [];
+  const payments = paymentRows ?? [];
 
-  // 4. Hitung KPI, Tren 6 Bulan, Top 8 Customer Cash-In, dan Aging Piutang di Server
-  let omset = 0;
-  let piutang = 0;
-  let uangMasukDariTrxBulanIni = 0;
+  const customerLogos: Record<string, string | null> = {};
+  for (const c of custLogoRows ?? []) {
+    customerLogos[c.id] = c.logo_path ?? null;
+  }
 
   // Hitung SO yang belum dikirim sama sekali (konsisten dengan filter SO "Belum Dikirim")
   const pesanan = (soRows || []).filter((so) => {
@@ -99,6 +103,12 @@ export default async function DashboardHome() {
     return !isCancelled && !isCompleted && doCount === 0;
   }).length;
 
+  // Definisi angka bersama dari lib/reporting.ts (sama persis dengan Monitoring & KPI)
+  const omsetBulanIni = computeMonthlyOmset(invoices, currentMonthKey);
+  const uangMasukBulanIni = computeMonthlyCashIn(payments, currentMonthKey);
+  const receivables = computeReceivablesAsOf(invoices, payments, todayISO);
+
+  // Bangun 6 bulan terakhir untuk grafik tren & sparkline
   const monthNames = [
     'Jan',
     'Feb',
@@ -114,10 +124,10 @@ export default async function DashboardHome() {
     'Des',
   ];
   const chartMap = new Map<string, MonthlyTrendPoint>();
-
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(currentYear, currentMonth - i, 1);
-    chartMap.set(`${d.getFullYear()}-${d.getMonth()}`, {
+    const d = new Date(currentYear, currentMonth - 1 - i, 1);
+    const mKey = toMonthKey(d.getFullYear(), d.getMonth() + 1);
+    chartMap.set(mKey, {
       bulan: monthNames[d.getMonth()],
       omset: 0,
       uangMasuk: 0,
@@ -126,119 +136,98 @@ export default async function DashboardHome() {
     });
   }
 
+  // Hitung SO count per bulan
+  for (const so of soRows ?? []) {
+    const s = (so.status ?? '').toLowerCase();
+    if (s === 'cancelled' || s === 'canceled') continue;
+    const soDate = toJakartaDateKey(so.created_at);
+    if (!soDate) continue;
+    const bucket = chartMap.get(soDate.slice(0, 7));
+    if (bucket) bucket.soCount += 1;
+  }
+
+  // Index invoice -> customer untuk Top 8 Cash-In per Customer + hitung Omset 6 bulan
+  const invCustomerMap = new Map<
+    string,
+    { customerId: string | null; customerName: string; logoPath: string | null }
+  >();
+  for (const inv of invoices) {
+    if (!isActiveInvoiceStatus(inv.status)) continue;
+    const cust = unwrapOne(inv.customers);
+    const custId = inv.customer_id ?? cust?.id ?? null;
+    const custName = cust?.company_name?.trim() || 'Tanpa Nama';
+    const logoPath = cust?.logo_path ?? (custId ? customerLogos[custId] ?? null : null);
+    invCustomerMap.set(inv.id, {
+      customerId: custId,
+      customerName: custName,
+      logoPath,
+    });
+
+    const invDate = toJakartaDateKey(inv.created_at);
+    if (invDate) {
+      const bucket = chartMap.get(invDate.slice(0, 7));
+      if (bucket) {
+        bucket.omset += Number(inv.grand_total ?? 0);
+      }
+    }
+  }
+
+  // Hitung Uang Masuk per bulan & Top 8 Customer Cash-In (berdasarkan tanggal bayar)
   const customerCashMap = new Map<
     string,
-    { customerId: string | null; customer: string; amount: number }
+    {
+      customerId: string | null;
+      customer: string;
+      logoPath: string | null;
+      amount: number;
+    }
   >();
-  const computedAging: AgingSummary = {
-    not_due: 0,
-    d1_30: 0,
-    d31_60: 0,
-    d60_plus: 0,
-    total: 0,
-  };
 
-  data.forEach((trx) => {
-    const paid = Number(trx.total_paid_amount) || 0;
-    const invTotal = Number(trx.invoice_total) || 0;
-    const invStatus = (trx.invoice_status || '').toLowerCase();
+  for (const p of payments) {
+    const amt = Number(p.amount_paid ?? 0);
+    if (amt <= 0) continue;
 
-    // Hitung jumlah SO per bulan untuk sparkline pesanan
-    if (trx.so_date) {
-      const soDate = new Date(trx.so_date);
-      const soKey = `${soDate.getFullYear()}-${soDate.getMonth()}`;
-      const bucket = chartMap.get(soKey);
-      if (bucket) {
-        bucket.soCount += 1;
-      }
+    const payDate = toJakartaDateKey(p.payment_date);
+    if (payDate) {
+      const bucket = chartMap.get(payDate.slice(0, 7));
+      if (bucket) bucket.uangMasuk += amt;
     }
 
-    // Pastikan BUKAN Uninvoiced dan BUKAN Cancelled
-    if (
-      trx.invoice_date &&
-      invStatus !== 'uninvoiced' &&
-      invStatus !== 'cancelled' &&
-      invStatus !== 'canceled'
-    ) {
-      const invDate = new Date(trx.invoice_date);
-      const balance = Math.max(0, invTotal - paid);
-
-      // Omset & Uang Masuk Bulan Ini
-      if (
-        invDate.getMonth() === currentMonth &&
-        invDate.getFullYear() === currentYear
-      ) {
-        omset += invTotal;
-        uangMasukDariTrxBulanIni += paid;
-      }
-
-      // Masukkan ke Grafik Tren 6 Bulan (Omset vs Uang Masuk)
-      const key = `${invDate.getFullYear()}-${invDate.getMonth()}`;
-      const current = chartMap.get(key);
-      if (current) {
-        current.omset += invTotal;
-        current.uangMasuk += paid;
-        current.piutang += balance;
-      }
-
-      // Uang Masuk per Customer (Top 8)
-      if (paid > 0) {
-        const custName = (trx.company_name || 'Tanpa Nama').trim();
-        const custId = trx.customer_id ?? customerIdByName.get(custName) ?? null;
-        const mapKey = custId ?? custName;
-        const existingCash = customerCashMap.get(mapKey);
-        if (existingCash) {
-          existingCash.amount += paid;
-        } else {
-          customerCashMap.set(mapKey, {
-            customerId: custId,
-            customer: custName,
-            amount: paid,
-          });
-        }
-      }
-
-      // Hitung Piutang & Aging (Hanya dari invoice aktif yang belum lunas)
-      if (balance > 0) {
-        piutang += balance;
-        const dueDate = toDateOnly(trx.due_date, todayISO);
-        const daysPastDue = diffCalendarDays(todayISO, dueDate);
-
-        if (daysPastDue <= 0) {
-          computedAging.not_due += balance;
-        } else if (daysPastDue <= 30) {
-          computedAging.d1_30 += balance;
-        } else if (daysPastDue <= 60) {
-          computedAging.d31_60 += balance;
-        } else {
-          computedAging.d60_plus += balance;
-        }
-        computedAging.total += balance;
-      }
+    const custInfo = invCustomerMap.get(p.invoice_id);
+    if (!custInfo) continue;
+    const key = custInfo.customerId ?? custInfo.customerName;
+    const existing = customerCashMap.get(key);
+    if (existing) {
+      existing.amount += amt;
+    } else {
+      customerCashMap.set(key, {
+        customerId: custInfo.customerId,
+        customer: custInfo.customerName,
+        logoPath: custInfo.logoPath,
+        amount: amt,
+      });
     }
-  });
+  }
+
+  // Isi saldo piutang per bulan (kumulatif invoice aktif - cashIn atau dari sisa invoice terbit bulan itu)
+  for (const entry of chartMap.values()) {
+    entry.piutang = Math.max(0, entry.omset - entry.uangMasuk);
+  }
 
   const cashInByCustomer: CustomerCashInPoint[] = Array.from(
     customerCashMap.values(),
   )
-    .map((entry) => ({
-      customerId: entry.customerId,
-      customer: entry.customer,
-      logoPath: entry.customerId ? (customerLogos[entry.customerId] ?? null) : null,
-      amount: entry.amount,
-    }))
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 8);
 
   const kpi = {
-    omsetBulanIni: omset,
-    uangMasukBulanIni: monitoringCashInMonth ?? uangMasukDariTrxBulanIni,
-    piutangBeredar: piutang,
+    omsetBulanIni,
+    uangMasukBulanIni,
+    piutangBeredar: receivables.totals.total,
     pesananAktif: pesanan,
   };
   const recentTrx = data.slice(0, 6);
   const trendData = Array.from(chartMap.values());
-  const agingTotals = monitoringAgingTotals ?? computedAging;
 
   return (
     <DashboardClient
@@ -251,7 +240,7 @@ export default async function DashboardHome() {
       customerLogos={customerLogos}
       trendData={trendData}
       cashInByCustomer={cashInByCustomer}
-      agingTotals={agingTotals}
+      agingTotals={receivables.totals}
     />
   );
 }

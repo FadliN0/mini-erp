@@ -72,7 +72,7 @@ export function QuotationStatusBadge({ status }: { status: string | null }) {
     case 'Approved':
       return <StatusBadge tone="success" dot>Disetujui</StatusBadge>;
     case 'Processed':
-      return <StatusBadge tone="info" dot>Diproses</StatusBadge>;
+      return <StatusBadge tone="warning" dot>Diproses</StatusBadge>;
     case 'Cancelled':
     case 'Canceled':
       return <StatusBadge tone="danger" dot>Batal</StatusBadge>;

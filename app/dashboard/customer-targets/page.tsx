@@ -1,6 +1,7 @@
 // app/dashboard/customer-targets/page.tsx
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { computeOmsetByCustomer, toMonthKey } from '@/lib/reporting';
 import TargetManagementClient from './TargetClient';
 
 export const dynamic = 'force-dynamic';
@@ -42,8 +43,8 @@ export default async function TargetManagementPage({
       ? parsedYear
       : now.getFullYear();
 
-  // 4 query mandiri → jalankan bersamaan
-  const [compTargetRes, customersRes, custTargetsRes, allSalesRes] =
+  // 4 query mandiri → jalankan bersamaan (omset memakai tabel invoices via lib/reporting.ts)
+  const [compTargetRes, customersRes, custTargetsRes, invoicesRes] =
     await Promise.all([
       supabase
         .from('company_targets')
@@ -61,32 +62,26 @@ export default async function TargetManagementPage({
         .eq('month', currentMonth)
         .eq('year', currentYear),
       supabase
-        .from('v_transaction_lifecycle')
-        .select('customer_id, invoice_date, payment_status, total_order_value'),
+        .from('invoices')
+        .select('id, customer_id, grand_total, due_date, status, created_at')
+        .neq('status', 'Cancelled')
+        .limit(5000),
     ]);
 
-  // Ambil .data dari tiap respons
   const compTarget = compTargetRes.data;
   const customers = customersRes.data;
   const custTargets = custTargetsRes.data;
-  const allSales = allSalesRes.data;
-
-  // --- Sisanya SAMA PERSIS seperti kodemu ---
-  const filteredSales =
-    allSales?.filter((trx) => {
-      if (trx.payment_status === 'Uninvoiced') return false;
-      if (!trx.invoice_date) return false;
-      const d = new Date(trx.invoice_date);
-      return d.getMonth() + 1 === currentMonth && d.getFullYear() === currentYear;
-    }) || [];
+  const monthKey = toMonthKey(currentYear, currentMonth);
+  const omsetByCustomer = computeOmsetByCustomer(
+    invoicesRes.data ?? [],
+    monthKey,
+  );
 
   const initialCustomerData =
     (customers ?? []).flatMap((cust) => {
       const targetRow = custTargets?.find((t) => t.customer_id === cust.id);
       const targetAmount = Number(targetRow?.target_amount || 0);
-      const actual = filteredSales
-        .filter((s) => s.customer_id === cust.id)
-        .reduce((sum, item) => sum + Number(item.total_order_value || 0), 0);
+      const actual = omsetByCustomer.get(cust.id) ?? 0;
       if (!cust.is_active && targetAmount <= 0 && actual <= 0) {
         return [];
       }
