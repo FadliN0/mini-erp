@@ -1,15 +1,22 @@
 import { createClient } from '@/lib/supabaseServer';
 import { notFound } from 'next/navigation';
+import {
+  fetchDocumentAuditHistory,
+  fetchDocumentChain,
+} from '@/lib/document-detail';
 import SalesOrderDetailClient from './SalesOrderDetailClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SalesOrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ print?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const initialPrintPreview = sp.print === '1';
   const supabase = await createClient();
 
   const { data: salesOrder } = await supabase
@@ -20,32 +27,51 @@ export default async function SalesOrderDetailPage({
 
   if (!salesOrder) notFound();
 
-  // Ambil data pendukung secara paralel
+  // Ambil data pendukung + progress kirim/beli untuk SEMUA role yang berhak
   const [
     customerRes,
     addressRes,
     itemsRes,
-    doRes,
-    invRes,
+    doItemsRes,
+    purchaseItemsRes,
     quotationRes,
     allAddressesRes,
-    purchasesRes,
     userRes,
+    documentChain,
+    auditLogs,
   ] = await Promise.all([
     salesOrder.customer_id
-      ? supabase.from('customers').select('*').eq('id', salesOrder.customer_id).single()
+      ? supabase
+          .from('customers')
+          .select('*')
+          .eq('id', salesOrder.customer_id)
+          .single()
       : Promise.resolve({ data: null }),
     salesOrder.address_id
-      ? supabase.from('customer_addresses').select('*').eq('id', salesOrder.address_id).single()
+      ? supabase
+          .from('customer_addresses')
+          .select('*')
+          .eq('id', salesOrder.address_id)
+          .single()
       : Promise.resolve({ data: null }),
     supabase
       .from('sales_order_items')
       .select(`*, products ( part_code, part_name, unit, remark )`)
       .eq('so_id', id),
-    supabase.from('delivery_orders').select('id', { count: 'exact', head: true }).eq('so_id', id),
-    supabase.from('invoices').select('id', { count: 'exact', head: true }).eq('so_id', id).neq('status', 'Cancelled'),
+    supabase
+      .from('delivery_order_items')
+      .select('so_item_id, qty_delivered, delivery_orders!inner(so_id)')
+      .eq('delivery_orders.so_id', id),
+    supabase
+      .from('purchase_items')
+      .select('so_item_id, product_id, qty, purchases!inner(so_id)')
+      .eq('purchases.so_id', id),
     salesOrder.quotation_id
-      ? supabase.from('quotations').select('franco').eq('id', salesOrder.quotation_id).maybeSingle()
+      ? supabase
+          .from('quotations')
+          .select('franco')
+          .eq('id', salesOrder.quotation_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     salesOrder.customer_id
       ? supabase
@@ -53,13 +79,12 @@ export default async function SalesOrderDetailPage({
           .select('id, address_type, complete_address, pic_name, pic_phone')
           .eq('customer_id', salesOrder.customer_id)
       : Promise.resolve({ data: [] }),
-    supabase
-      .from('purchases')
-      .select('id, purchase_date, vendor_invoice_no, grand_total, vendors(name)')
-      .eq('so_id', id)
-      .order('purchase_date', { ascending: false })
-      .order('created_at', { ascending: false }),
     supabase.auth.getUser(),
+    fetchDocumentChain(supabase, {
+      soId: id,
+      quotationId: salesOrder.quotation_id,
+    }),
+    fetchDocumentAuditHistory(supabase, id),
   ]);
 
   let userRole: string | null = null;
@@ -72,6 +97,37 @@ export default async function SalesOrderDetailPage({
     userRole = profile?.role?.toLowerCase() ?? null;
   }
 
+  const items = itemsRes.data || [];
+
+  // Akumulasi qty terkirim per item SO (untuk SEMUA role yang berhak)
+  const deliveredQtyByItem: Record<string, number> = {};
+  for (const di of doItemsRes.data ?? []) {
+    if (!di.so_item_id) continue;
+    deliveredQtyByItem[di.so_item_id] =
+      (deliveredQtyByItem[di.so_item_id] ?? 0) + Number(di.qty_delivered ?? 0);
+  }
+
+  // Akumulasi qty dibeli vendor per item SO (exact so_item_id + fallback product_id)
+  const boughtExactByItem: Record<string, number> = {};
+  const boughtFallbackByProduct: Record<string, number> = {};
+  for (const pi of purchaseItemsRes.data ?? []) {
+    const qty = Number(pi.qty ?? 0);
+    if (pi.so_item_id) {
+      boughtExactByItem[pi.so_item_id] =
+        (boughtExactByItem[pi.so_item_id] ?? 0) + qty;
+    } else if (pi.product_id) {
+      boughtFallbackByProduct[pi.product_id] =
+        (boughtFallbackByProduct[pi.product_id] ?? 0) + qty;
+    }
+  }
+
+  const boughtQtyByItem: Record<string, number> = {};
+  for (const item of items) {
+    const exact = boughtExactByItem[item.id] ?? 0;
+    boughtQtyByItem[item.id] =
+      exact > 0 ? exact : boughtFallbackByProduct[item.product_id] ?? 0;
+  }
+
   // Data tambahan khusus Superadmin untuk editor item SO
   let allProducts: Array<{
     id: string;
@@ -81,20 +137,15 @@ export default async function SalesOrderDetailPage({
     price: number;
     remark: string | null;
   }> = [];
-  const deliveredQtyByItem: Record<string, number> = {};
   let invoicedItemIds: string[] = [];
 
   if (userRole === 'superadmin') {
-    const soItemIds = (itemsRes.data ?? []).map((it) => it.id);
-    const [prodRes, doItemsRes, invItemsRes] = await Promise.all([
+    const soItemIds = items.map((it) => it.id);
+    const [prodRes, invItemsRes] = await Promise.all([
       supabase
         .from('products')
         .select('id, part_code, part_name, unit, price, remark')
         .order('part_code', { ascending: true }),
-      supabase
-        .from('delivery_order_items')
-        .select('so_item_id, qty_delivered, delivery_orders!inner(so_id)')
-        .eq('delivery_orders.so_id', id),
       soItemIds.length > 0
         ? supabase
             .from('invoice_items')
@@ -112,43 +163,37 @@ export default async function SalesOrderDetailPage({
       remark: p.remark,
     }));
 
-    for (const di of doItemsRes.data ?? []) {
-      if (!di.so_item_id) continue;
-      deliveredQtyByItem[di.so_item_id] =
-        (deliveredQtyByItem[di.so_item_id] ?? 0) + Number(di.qty_delivered ?? 0);
-    }
-
     invoicedItemIds = Array.from(
       new Set((invItemsRes.data ?? []).map((ii) => ii.so_item_id)),
     );
   }
 
-  const relatedPurchases = (purchasesRes.data ?? []).map((p) => {
-    const vendorRel = Array.isArray(p.vendors) ? p.vendors[0] : p.vendors;
-    return {
-      id: p.id,
-      purchase_date: p.purchase_date,
-      vendor_name: vendorRel?.name ?? '-',
-      vendor_invoice_no: p.vendor_invoice_no,
-      grand_total: Number(p.grand_total ?? 0),
-    };
-  });
+  const hasDO = documentChain.deliveryOrders.length > 0;
+  const hasInvoice = documentChain.invoices.some(
+    (inv) =>
+      inv.status?.toLowerCase() !== 'cancelled' &&
+      inv.status?.toLowerCase() !== 'canceled',
+  );
 
   return (
     <SalesOrderDetailClient
       salesOrder={salesOrder}
       customer={customerRes.data}
       address={addressRes.data}
-      items={itemsRes.data || []}
-      hasDO={(doRes.count || 0) > 0}
-      hasInvoice={(invRes.count || 0) > 0}
+      items={items}
+      hasDO={hasDO}
+      hasInvoice={hasInvoice}
       initialFranco={quotationRes.data?.franco ?? ''}
       customerAddresses={allAddressesRes.data || []}
-      relatedPurchases={relatedPurchases}
+      relatedPurchases={documentChain.purchases}
       userRole={userRole}
       allProducts={allProducts}
       deliveredQtyByItem={deliveredQtyByItem}
+      boughtQtyByItem={boughtQtyByItem}
       invoicedItemIds={invoicedItemIds}
+      documentChain={documentChain}
+      auditLogs={auditLogs}
+      initialPrintPreview={initialPrintPreview}
     />
   );
 }

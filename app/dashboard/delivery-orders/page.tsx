@@ -1,6 +1,11 @@
 // app/dashboard/delivery-orders/page.tsx
 import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
+import {
+  buildDeliveredQtyMap,
+  isOrderDeliveryPartial,
+  type DeliveredQtyRow,
+} from '@/lib/delivery-status';
 import DeliveryOrderListClient from './DeliveryOrderClient';
 
 export const dynamic = 'force-dynamic';
@@ -37,29 +42,37 @@ export default async function DeliveryOrderListPage() {
 
   if (error) console.error('Gagal memuat data DO:', error.message);
 
-  // OFFLOADING COMPUTATION: deteksi Partial/Completed di server
-  // OFFLOADING COMPUTATION: deteksi Partial/Completed di server
-  const initialOrders = (data || []).map((doItem) => {
+  // Samakan definisi Partial/Completed dengan halaman detail DO:
+  // akumulasi qty_delivered dari SELURUH DO milik Sales Order yang sama.
+  const rows = data || [];
+  const deliveredRowsBySo = new Map<string, DeliveredQtyRow[]>();
+  for (const doItem of rows) {
+    if (!doItem.so_id) continue;
+    const bucket = deliveredRowsBySo.get(doItem.so_id) ?? [];
+    for (const doi of doItem.delivery_order_items || []) {
+      bucket.push(doi);
+    }
+    deliveredRowsBySo.set(doItem.so_id, bucket);
+  }
+
+  const deliveredMapBySo = new Map<string, Record<string, number>>();
+  deliveredRowsBySo.forEach((deliveredList, soId) => {
+    deliveredMapBySo.set(soId, buildDeliveredQtyMap(deliveredList));
+  });
+
+  const initialOrders = rows.map((doItem) => {
     const soItems = doItem.sales_orders?.sales_order_items || [];
-    const doItems = doItem.delivery_order_items || [];
+    const deliveredMap = doItem.so_id
+      ? deliveredMapBySo.get(doItem.so_id) ?? {}
+      : buildDeliveredQtyMap(doItem.delivery_order_items || []);
+    const isPartial = isOrderDeliveryPartial(soItems, deliveredMap);
 
-    // qty yang dikirim di DO INI, diakumulasi per so_item_id
-    const deliveredInThisDO: Record<string, number> = {};
-    for (const doi of doItems) {
-      if (!doi.so_item_id) continue;
-      deliveredInThisDO[doi.so_item_id] =
-        (deliveredInThisDO[doi.so_item_id] || 0) + Number(doi.qty_delivered || 0);
-    }
-
-    // Partial jika ADA baris SO yang belum terpenuhi
-    // (termasuk baris SO yang sama sekali tidak ada di DO ini)
-    let isPartial = false;
-    for (const si of soItems) {
-      const delivered = deliveredInThisDO[si.id] || 0;
-      if (delivered < Number(si.qty || 0)) { isPartial = true; break; }
-    }
-
-    return { ...doItem, calculatedStatus: (isPartial ? 'Partial' : 'Completed') as 'Partial' | 'Completed' };
+    return {
+      ...doItem,
+      calculatedStatus: (isPartial ? 'Partial' : 'Completed') as
+        | 'Partial'
+        | 'Completed',
+    };
   });
 
   return (

@@ -65,16 +65,11 @@ type InvoicePrintSheetsProps = {
   todayFormatted: string;
   isCancelled: boolean;
   isPaid: boolean;
-  isEditable: boolean;
   francoTerm: string;
-  onEditAddress: () => void;
-  onEditTerms?: () => void;
-  onInvoiceNoteChange: (value: string) => void;
-  onItemNotesChange: (notes: Record<string, string>) => void;
 };
 
 // Seluruh lembar cetak invoice (surat non-PKP + invoice resmi per halaman).
-// Dipisah dari InvoiceDetailClient agar file induk fokus ke logika & panel kontrol.
+// Bersih dari tombol/input — seluruh aksi pengeditan berada di workspace detail.
 export default function InvoicePrintSheets({
   printMode,
   invoice,
@@ -91,12 +86,7 @@ export default function InvoicePrintSheets({
   todayFormatted,
   isCancelled,
   isPaid,
-  isEditable,
   francoTerm,
-  onEditAddress,
-  onEditTerms,
-  onInvoiceNoteChange,
-  onItemNotesChange,
 }: InvoicePrintSheetsProps) {
   const borderCell = "1px solid #000";
   const font = "Arial, Helvetica, sans-serif";
@@ -382,17 +372,7 @@ export default function InvoicePrintSheets({
                           <td style={{ width: 45, fontWeight: 700, verticalAlign: "top" }}>TO</td>
                           <td style={{ width: 15, fontWeight: 700, verticalAlign: "top" }}>:</td>
                           <td style={{ fontWeight: 900, textTransform: "uppercase", verticalAlign: "top" }}>
-                            {/* Bungkus nama perusahaan dan tombol dalam flexbox agar sejajar kiri-kanan */}
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                              <span>{customer?.company_name}</span>
-                              <button
-                                type="button"
-                                onClick={onEditAddress}
-                                className="print:hidden text-[9px] bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-300 whitespace-nowrap"
-                              >
-                                ✎ Ubah Alamat
-                              </button>
-                            </div>
+                            <span>{customer?.company_name}</span>
                           </td>
                         </tr>
                         <tr>
@@ -435,18 +415,7 @@ export default function InvoicePrintSheets({
                           <td style={ { width: 122, whiteSpace: "nowrap", paddingBottom: 3, verticalAlign: "top" } }>No PO</td>
                           <td style={ { width: 15, paddingBottom: 3, verticalAlign: "top" } }>:</td>
                           <td style={ { paddingBottom: 3, verticalAlign: "top" } }>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                              <span>{salesOrder?.po_number || "-"}</span>
-                              {onEditTerms && (
-                                <button
-                                  type="button"
-                                  onClick={onEditTerms}
-                                  className="print:hidden text-[9px] bg-purple-100 hover:bg-purple-200 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-300 whitespace-nowrap"
-                                >
-                                  ✎ Ubah Term
-                                </button>
-                              )}
-                            </div>
+                            <span>{salesOrder?.po_number || "-"}</span>
                           </td>
                         </tr>
                         <tr>
@@ -538,20 +507,8 @@ export default function InvoicePrintSheets({
                               <span>{amount.toLocaleString("id-ID")}</span>
                             </div>
                           </td>
-                          <td style={ { ...tdItem, padding: 0, verticalAlign: "center" } }>
-                            <textarea
-                              rows={1}
-                              value={itemNotes[noteTargetId] !== undefined ? itemNotes[noteTargetId] : ""}
-                              onChange={(e) => {
-                                onItemNotesChange({ ...itemNotes, [noteTargetId]: e.target.value });
-                                e.target.style.height = "auto";
-                                e.target.style.height = e.target.scrollHeight + "px";
-                              }}
-                              disabled={!isEditable}
-                              placeholder=""
-                              className="w-full bg-transparent border-none outline-none px-2 py-1.5 text-[10px] text-center focus:bg-purple-50 print:p-0 print:focus:bg-transparent disabled:text-black font-medium resize-none overflow-hidden"
-                              style={ { minHeight: "26px" } }
-                            />
+                          <td style={ { ...tdItem, padding: "4px 6px", verticalAlign: "middle", textAlign: "center", fontSize: 10, whiteSpace: "pre-wrap", wordBreak: "break-word" } }>
+                            {itemNotes[noteTargetId] || ""}
                           </td>
                         </tr>
                       );
@@ -581,13 +538,18 @@ export default function InvoicePrintSheets({
                             <p style={ { margin: "0 0 6px", fontWeight: 900, fontSize: "13px", textDecoration: "underline" } }>
                               PAYMENT INSTRUCTION / NOTES :
                             </p>
-                            <textarea
-                              value={invoiceNote}
-                              onChange={(e) => onInvoiceNoteChange(e.target.value)}
-                              disabled={!isEditable}
-                              className="w-full h-16 bg-transparent border-none outline-none resize-none text-[13px] leading-relaxed disabled:text-black font-medium"
-                              placeholder="Tulis instruksi transfer di sini..."
-                            />
+                            <div
+                              style={{
+                                minHeight: "64px",
+                                fontSize: "13px",
+                                lineHeight: 1.625,
+                                fontWeight: 500,
+                                whiteSpace: "pre-wrap",
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {invoiceNote}
+                            </div>
                           </td>
                           <td style={ { border: borderCell, borderTop: "3px double #000", padding: "3px 10px", fontWeight: 700 } }>
                             Sub Total

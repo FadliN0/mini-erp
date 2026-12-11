@@ -1,16 +1,23 @@
 import { createClient } from '@/lib/supabaseServer';
 import { createAdminClient } from '@/lib/supabaseAdmin';
 import { notFound } from 'next/navigation';
+import {
+  fetchDocumentAuditHistory,
+  fetchDocumentChain,
+} from '@/lib/document-detail';
 import QuotationDetailClient from './QuotationDetailClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function QuotationDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ print?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const initialPrintPreview = sp.print === '1';
   const supabase = await createClient();
 
   const { data: quotation } = await supabase
@@ -21,8 +28,16 @@ export default async function QuotationDetailPage({
 
   if (!quotation) notFound();
 
-  // Cek apakah Quotation ini sudah punya Sales Order + ambil role user
-  const [soRes, customerRes, addressRes, itemsRes, userRes] = await Promise.all([
+  // Ambil relasi dokumen, rantai terkait, dan riwayat audit secara paralel
+  const [
+    soRes,
+    customerRes,
+    addressRes,
+    itemsRes,
+    userRes,
+    documentChain,
+    auditLogs,
+  ] = await Promise.all([
     supabase
       .from('sales_orders')
       .select('id, so_number')
@@ -30,23 +45,25 @@ export default async function QuotationDetailPage({
       .maybeSingle(),
     quotation.customer_id
       ? supabase
-        .from('customers')
-        .select('*')
-        .eq('id', quotation.customer_id)
-        .single()
+          .from('customers')
+          .select('*')
+          .eq('id', quotation.customer_id)
+          .single()
       : Promise.resolve({ data: null }),
     quotation.address_id
       ? supabase
-        .from('customer_addresses')
-        .select('*')
-        .eq('id', quotation.address_id)
-        .single()
+          .from('customer_addresses')
+          .select('*')
+          .eq('id', quotation.address_id)
+          .single()
       : Promise.resolve({ data: null }),
     supabase
       .from('quotation_items')
       .select('*, products(*)')
       .eq('quotation_id', id),
     supabase.auth.getUser(),
+    fetchDocumentChain(supabase, { quotationId: id }),
+    fetchDocumentAuditHistory(supabase, id),
   ]);
 
   let userRole: string | null = null;
@@ -58,7 +75,7 @@ export default async function QuotationDetailPage({
       .maybeSingle();
     userRole = profile?.role?.toLowerCase() ?? null;
   }
-  
+
   const existingSO = soRes.data;
   const customer = customerRes.data;
   const address = addressRes.data;
@@ -90,7 +107,6 @@ export default async function QuotationDetailPage({
       effectiveSignaturePath = creatorProfile?.signature_path ?? null;
     }
 
-    // Fallback untuk QO lama sebelum kolom created_by_id terisi: cocokkan nama pembuat
     if (!effectiveSignaturePath && quotation.created_by?.trim()) {
       const { data: byName } = await reader
         .from('profiles')
@@ -110,7 +126,6 @@ export default async function QuotationDetailPage({
       .createSignedUrl(effectiveSignaturePath, 3600);
     signatureUrl = signed?.signedUrl ?? null;
 
-    // Fallback jika policy SELECT storage.objects belum mengizinkan baca lintas user
     if (!signatureUrl) {
       const admin = getAdminClient();
       if (admin) {
@@ -132,6 +147,9 @@ export default async function QuotationDetailPage({
       initialExistingSO={existingSO}
       signatureUrl={signatureUrl}
       userRole={userRole}
+      documentChain={documentChain}
+      auditLogs={auditLogs}
+      initialPrintPreview={initialPrintPreview}
     />
   );
 }

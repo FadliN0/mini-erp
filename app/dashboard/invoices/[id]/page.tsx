@@ -1,17 +1,23 @@
 import { createClient } from '@/lib/supabaseServer';
 import { notFound } from 'next/navigation';
+import {
+  fetchDocumentAuditHistory,
+  fetchDocumentChain,
+} from '@/lib/document-detail';
 import InvoiceDetailClient from './InvoiceDetailClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function InvoiceDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ print?: string }>;
 }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const initialPrintPreview = sp.print === '1';
   const supabase = await createClient();
-  const { id } = await params;
-  
 
   // 1. Ambil Invoice sekaligus relasi SO, Customer, dan Address dalam 1 langkah
   const { data: invoice } = await supabase
@@ -27,8 +33,15 @@ export default async function InvoiceDetailPage({
 
   if (!invoice) notFound();
 
-    // 2. Ambil History Pembayaran dan Item Invoice secara paralel
-  const [{ data: paymentsHistory }, { data: invItemsData }] = await Promise.all([
+  // 2. Ambil History Pembayaran, Item Invoice, Alamat, Role, Rantai Dokumen, dan Audit Log secara paralel
+  const [
+    { data: paymentsHistory },
+    { data: invItemsData },
+    { data: allAddresses },
+    userRes,
+    documentChain,
+    auditLogs,
+  ] = await Promise.all([
     supabase
       .from('payments')
       .select('*')
@@ -56,15 +69,27 @@ export default async function InvoiceDetailPage({
         )
       `)
       .eq('invoice_id', id),
+    supabase
+      .from('customer_addresses')
+      .select('id, address_type, complete_address, pic_name, pic_phone')
+      .eq('customer_id', invoice.customer_id)
+      .order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
+    fetchDocumentChain(supabase, { soId: invoice.so_id }),
+    fetchDocumentAuditHistory(supabase, id),
   ]);
 
-  const { data: allAddresses } = await supabase
-    .from('customer_addresses')
-    .select('id, address_type, complete_address, pic_name, pic_phone')
-    .eq('customer_id', invoice.customer_id)
-    .order('created_at', { ascending: false });
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
-  // 3. Mapping item berbasis invoice_items (tetap mempertahankan struktur prop untuk UI)
+  // 3. Mapping item berbasis invoice_items
   const items = (invItemsData || []).map((invItem) => {
     const soItem = invItem.sales_order_items || {};
     return {
@@ -78,14 +103,13 @@ export default async function InvoiceDetailPage({
       qty: soItem.qty ?? invItem.qty_billed,
       invoice_item_id: invItem.id,
       qty_billed: invItem.qty_billed,
-      unit_price: invItem.unit_price,   // Murni dari invoice_items
-      discount: invItem.discount ?? 0,  // Murni dari invoice_items
-      total_price: invItem.total_price, // Murni dari invoice_items
+      unit_price: invItem.unit_price,
+      discount: invItem.discount ?? 0,
+      total_price: invItem.total_price,
       item_note: invItem.item_note || '',
     };
   });
 
-  // Pisahkan objek relasi agar prop invoice tetap bersih seperti sebelumnya
   const {
     sales_orders: salesOrder,
     customers: customer,
@@ -102,6 +126,10 @@ export default async function InvoiceDetailPage({
       items={items}
       paymentsHistory={paymentsHistory || []}
       allAddresses={allAddresses || []}
+      initialUserRole={userRole}
+      documentChain={documentChain}
+      auditLogs={auditLogs}
+      initialPrintPreview={initialPrintPreview}
     />
   );
 }
