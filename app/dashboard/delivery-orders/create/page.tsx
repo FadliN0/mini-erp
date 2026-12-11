@@ -10,10 +10,25 @@ export default async function DeliveryOrderCreatePage({
 }: {
   searchParams: Promise<{ so_id?: string }>;
 }) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+  const role = profile?.role?.toLowerCase() ?? '';
+  if (role !== 'admin' && role !== 'superadmin') {
+    redirect('/dashboard/delivery-orders');
+  }
+
   const { so_id } = await searchParams;
   if (!so_id) redirect('/dashboard/sales-orders');
-
-  const supabase = await createClient();
 
   // === TAHAP 1: salesOrder + backorders (keduanya hanya butuh so_id) ===
   const [salesOrderRes, backordersRes] = await Promise.all([

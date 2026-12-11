@@ -21,7 +21,7 @@ export default async function QuotationDetailPage({
   if (!quotation) notFound();
 
   // Cek apakah Quotation ini sudah punya Sales Order
-  const [soRes, customerRes, addressRes, itemsRes] = await Promise.all([
+  const [soRes, customerRes, addressRes, itemsRes, userRes] = await Promise.all([
     supabase
       .from('sales_orders')
       .select('id, so_number')
@@ -45,7 +45,18 @@ export default async function QuotationDetailPage({
       .from('quotation_items')
       .select('*, products(*)')
       .eq('quotation_id', id),
+    supabase.auth.getUser(),
   ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
   
   const existingSO = soRes.data;
   const customer = customerRes.data;
@@ -80,6 +91,7 @@ export default async function QuotationDetailPage({
       items={items}
       initialExistingSO={existingSO}
       signatureUrl={signatureUrl}
+      userRole={userRole}
     />
   );
 }

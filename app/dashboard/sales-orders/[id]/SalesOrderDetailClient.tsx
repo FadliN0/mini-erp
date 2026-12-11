@@ -40,6 +40,7 @@ export default function SalesOrderDetailClient({
   hasInvoice,
   initialFranco = "",
   customerAddresses = [],
+  userRole = null,
 }: {
   salesOrder: Tables<"sales_orders">;
   customer: Tables<"customers"> | null;
@@ -49,7 +50,9 @@ export default function SalesOrderDetailClient({
   hasInvoice: boolean;
   initialFranco?: string;
   customerAddresses?: BillingAddressOption[];
+  userRole?: string | null;
 }) {
+  const canOperateAdmin = userRole === "admin" || userRole === "superadmin";
   const router = useRouter();
   const [salesOrder, setSalesOrder] = useState<Tables<"sales_orders">>(initialSalesOrder);
   const toast = useToast();
@@ -215,10 +218,10 @@ export default function SalesOrderDetailClient({
               <select
                 value={salesOrder.status || ""}
                 onChange={(e) => handleUpdateStatus(e.target.value)}
-                disabled={isStatusLocked || isUpdatingStatus}
+                disabled={!canOperateAdmin || isStatusLocked || isUpdatingStatus}
                 title="Status Sales Order"
                 className={`input-modern font-bold h-10 sm:h-[42px] w-[112px] text-[10px] px-2 sm:text-sm sm:px-3 sm:w-44 ${
-                  isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
+                  !canOperateAdmin || isStatusLocked ? "opacity-80 cursor-not-allowed" : ""
                 }`}
               >
                 <option value="Open">Open</option>
@@ -235,7 +238,7 @@ export default function SalesOrderDetailClient({
             {(isActionable || hasDO || hasInvoice) && (
               <div className="flex items-center gap-2 sm:gap-2.5">
                 {/* Tombol Buat DO: tetap tersedia selama SO belum Completed/Cancelled → mendukung DO partial */}
-                {isActionable && (
+                {canOperateAdmin && isActionable && (
                   <button
                     onClick={handleCreateDO}
                     title="Buat Surat Jalan (DO)"
@@ -263,7 +266,7 @@ export default function SalesOrderDetailClient({
                     <span className="btn-label">Lihat DO</span>
                   </Link>
                 )}
-                {!hasInvoice && salesOrder.status !== "Cancelled" ? (
+                {canOperateAdmin && !hasInvoice && salesOrder.status !== "Cancelled" ? (
                   <button
                     onClick={handleOpenInvoiceModal}
                     disabled={isCreatingInvoice}
