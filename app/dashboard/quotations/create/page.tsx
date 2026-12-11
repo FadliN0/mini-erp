@@ -27,10 +27,18 @@ export default async function CreateQuotationPage() {
   const yearMonth = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
   const prefix = `QO-HJP-${yearMonth}-`;
 
-  // 3 query mandiri → jalankan bersamaan
+  // 3 query mandiri → jalankan bersamaan (hanya produk & pelanggan aktif untuk form baru)
   const [productsRes, customersRes, lastDocRes] = await Promise.all([
-    supabase.from('products').select('*').order('part_code'),
-    supabase.from('customers').select('*').order('company_name'),
+    supabase
+      .from('products')
+      .select('*')
+      .eq('is_active', true)
+      .order('part_code'),
+    supabase
+      .from('customers')
+      .select('*')
+      .eq('is_active', true)
+      .order('company_name'),
     supabase
       .from('quotations')
       .select('quotation_number')

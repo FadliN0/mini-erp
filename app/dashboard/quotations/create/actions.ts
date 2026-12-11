@@ -41,6 +41,46 @@ export async function createQuotationAction(
   const supabase = await createClient();
   try {
     await requireAdmin();
+
+    // Penegakan server: pelanggan wajib aktif (pola sama seperti vendor)
+    const { data: customerRow, error: custErr } = await supabase
+      .from('customers')
+      .select('id, company_name, is_active')
+      .eq('id', payload.customerId)
+      .single();
+    if (custErr || !customerRow) {
+      return { success: false, error: 'Pelanggan tidak ditemukan.' };
+    }
+    if (!customerRow.is_active) {
+      return {
+        success: false,
+        error: `Pelanggan "${customerRow.company_name}" sedang nonaktif dan tidak dapat dipakai untuk Quotation baru.`,
+      };
+    }
+
+    // Penegakan server: seluruh produk pada item wajib aktif
+    const productIds = Array.from(
+      new Set(
+        (payload.items ?? [])
+          .map((it) => it.product_id)
+          .filter((v): v is string => Boolean(v)),
+      ),
+    );
+    if (productIds.length > 0) {
+      const { data: prodRows, error: prodErr } = await supabase
+        .from('products')
+        .select('id, part_code, is_active')
+        .in('id', productIds);
+      if (prodErr) throw prodErr;
+      const inactiveProd = (prodRows ?? []).find((p) => !p.is_active);
+      if (inactiveProd) {
+        return {
+          success: false,
+          error: `Produk "${inactiveProd.part_code}" sedang nonaktif dan tidak dapat dipakai untuk Quotation baru.`,
+        };
+      }
+    }
+
     const { data, error } = await supabase.rpc('create_quotation_transaction', {
       p_quotation_number: payload.quotationNumber,
       p_customer_id: payload.customerId,

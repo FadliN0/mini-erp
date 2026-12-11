@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchTransactionsReportAction } from '../actions';
 import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
 import { fmtRp, fmtDateID } from "@/lib/format";
 import { useToast } from "@/components/ui/Alert";
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 
 // --- Utility Functions Khusus Tab Transaksi ---
 
@@ -40,8 +41,15 @@ const downloadBlob = (headers: string[], rows: (string | number)[][], filename: 
 export default function TransactionsTab({
   customersList,
 }: {
-  customersList: Pick<Tables<"customers">, "id" | "company_name">[];
+  customersList: Pick<Tables<"customers">, "id" | "company_name" | "logo_path">[];
 }) {
+  const logoByCustomerId = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const c of customersList) {
+      map.set(c.id, c.logo_path ?? null);
+    }
+    return map;
+  }, [customersList]);
   const router = useRouter();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
@@ -246,9 +254,20 @@ export default function TransactionsTab({
                         {fmtDateID(item.so_date)}
                       </td>
                       <td
-                        className={`p-4 font-black uppercase ${isCancelled ? 'text-slate-500' : 'text-slate-900'}`}
+                        className={`p-4 font-bold uppercase ${isCancelled ? 'text-slate-500' : 'text-slate-900'}`}
                       >
-                        {item.company_name}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CustomerAvatar
+                            companyName={item.company_name || '-'}
+                            logoPath={
+                              item.customer_id
+                                ? (logoByCustomerId.get(item.customer_id) ?? null)
+                                : null
+                            }
+                            size="list"
+                          />
+                          <span className="truncate">{item.company_name}</span>
+                        </div>
                       </td>
                       <td className="p-4">
                         <div

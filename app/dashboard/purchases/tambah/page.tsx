@@ -41,6 +41,7 @@ export default async function AddPurchasePage({
       supabase
         .from('products')
         .select('id, part_code, part_name, unit, remark')
+        .eq('is_active', true)
         .order('part_code', { ascending: true })
         .limit(5000),
       supabase

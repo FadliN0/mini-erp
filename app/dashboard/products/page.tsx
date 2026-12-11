@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 type ProductSearchParams = {
   q?: string;
+  status?: string;
   page?: string;
   pageSize?: string;
 };
@@ -23,16 +24,29 @@ export default async function ProductsPage({
   const supabase = await createClient();
   const { pageIndex, pageSize, from, to } = parsePaginationParams(sp);
   const q = sanitizeSearchPattern(sp.q);
+  const status = sp.status ?? 'all';
 
   let query = supabase.from('products').select('*', { count: 'exact' });
+  if (status === 'active') {
+    query = query.eq('is_active', true);
+  } else if (status === 'inactive') {
+    query = query.eq('is_active', false);
+  }
   if (q) {
     query = query.or(
       `part_code.ilike.%${q}%,part_name.ilike.%${q}%,remark.ilike.%${q}%`,
     );
   }
 
-  const [{ data: products, count }, userRes] = await Promise.all([
-    query.order('part_code', { ascending: true }).range(from, to),
+  const [{ data: products, count }, activeCountRes, userRes] = await Promise.all([
+    query
+      .order('is_active', { ascending: false })
+      .order('part_code', { ascending: true })
+      .range(from, to),
+    supabase
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true),
     supabase.auth.getUser(),
   ]);
 
@@ -99,6 +113,7 @@ export default async function ProductsPage({
       <ProductClient
         initialProducts={pageProducts}
         totalCount={count ?? 0}
+        activeCount={activeCountRes.count ?? 0}
         pageIndex={pageIndex}
         pageSize={pageSize}
         lastPurchasePrices={lastPurchasePrices}

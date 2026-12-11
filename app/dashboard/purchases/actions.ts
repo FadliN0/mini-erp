@@ -147,6 +147,30 @@ export async function createPurchaseAction(
       });
     }
 
+    // Penegakan server: produk nonaktif tidak boleh dipakai pada pembelian baru
+    // (kecuali bila item tersebut memang sudah terikat langsung ke so_item_id historis)
+    const standaloneProductIds = Array.from(
+      new Set(
+        normalizedItems
+          .filter((it) => !it.so_item_id)
+          .map((it) => it.product_id),
+      ),
+    );
+    if (standaloneProductIds.length > 0) {
+      const { data: prodRows, error: prodErr } = await supabase
+        .from('products')
+        .select('id, part_code, is_active')
+        .in('id', standaloneProductIds);
+      if (prodErr) throw prodErr;
+      const inactiveProd = (prodRows ?? []).find((p) => !p.is_active);
+      if (inactiveProd) {
+        return {
+          success: false,
+          error: `Produk "${inactiveProd.part_code}" sedang nonaktif dan tidak dapat dipakai untuk pembelian baru.`,
+        };
+      }
+    }
+
     const ppnRate = Number(payload.ppn_rate ?? 0);
     if (!Number.isFinite(ppnRate) || ppnRate < 0 || ppnRate > 100) {
       return { success: false, error: 'Tarif PPN harus antara 0% sampai 100%.' };

@@ -43,6 +43,29 @@ export async function updateProductAction(
       .eq('id', id);
     if (error) throw error;
     revalidatePath('/dashboard/products');
+    revalidatePath(`/dashboard/products/${id}`);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+export async function toggleProductActiveAction(
+  id: string,
+  nextActive: boolean,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+    const { error } = await supabase
+      .from('products')
+      .update({ is_active: nextActive })
+      .eq('id', id);
+    if (error) throw error;
+    revalidatePath('/dashboard/products');
+    revalidatePath(`/dashboard/products/${id}`);
+    revalidatePath('/dashboard/quotations/create');
+    revalidatePath('/dashboard/purchases/tambah');
     return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };

@@ -34,6 +34,7 @@ export type MonitoringOrderRow = {
   po_number: string;
   customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   so_date: string; // YYYY-MM-DD
   so_grand_total: number;
   purchase_status: 'belum' | 'sebagian' | 'sudah';
@@ -55,6 +56,7 @@ export type MonitoringMarginRow = {
   so_number: string;
   customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   month_key: string; // YYYY-MM
   so_date: string;
   has_invoice: boolean;
@@ -68,6 +70,7 @@ export type MonitoringMarginRow = {
 export type MarginCustomerAggregate = {
   customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   complete_count: number;
   incomplete_count: number;
   sell_total: number;
@@ -89,7 +92,9 @@ export type MarginMonthAggregate = {
 export type StaleQuotationRow = {
   id: string;
   quotation_number: string;
+  customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   grand_total: number;
   valid_until: string | null;
   days_overdue: number;
@@ -100,6 +105,7 @@ export type StaleQuotationRow = {
 export type AgingCustomerRow = {
   customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   not_due: number;
   d1_30: number;
   d31_60: number;
@@ -111,7 +117,9 @@ export type AgingCustomerRow = {
 export type UpcomingInvoiceRow = {
   id: string;
   invoice_number: string;
+  customer_id: string;
   customer_name: string;
+  customer_logo_path: string | null;
   due_date: string;
   days_until_due: number;
   balance_due: number;
@@ -182,7 +190,7 @@ export async function fetchMonitoringData(
       .from('sales_orders')
       .select(
         `id, so_number, po_number, status, grand_total, created_at, customer_id,
-         customers(id, company_name),
+         customers(id, company_name, logo_path),
          sales_order_items(id, product_id, qty, part_code, part_name, unit, products(part_code, part_name, unit))`,
         { count: 'exact' },
       )
@@ -199,7 +207,7 @@ export async function fetchMonitoringData(
     supabase
       .from('invoices')
       .select(
-        'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name)',
+        'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name, logo_path)',
         { count: 'exact' },
       )
       .neq('status', 'Cancelled')
@@ -219,7 +227,7 @@ export async function fetchMonitoringData(
     supabase
       .from('quotations')
       .select(
-        'id, quotation_number, customer_id, valid_until, grand_total, status, created_by, created_at, updated_at, customers(id, company_name)',
+        'id, quotation_number, customer_id, valid_until, grand_total, status, created_by, created_at, updated_at, customers(id, company_name, logo_path)',
         { count: 'exact' },
       )
       .eq('status', 'Sent')
@@ -351,6 +359,7 @@ export async function fetchMonitoringData(
     const cust = one(inv.customers);
     const customerId = inv.customer_id;
     const customerName = cust?.company_name ?? '-';
+    const customerLogoPath = cust?.logo_path ?? null;
 
     const dueDate = toJakartaDate(inv.due_date, todayISO);
     const daysPastDue = diffCalendarDays(todayISO, dueDate);
@@ -358,6 +367,7 @@ export async function fetchMonitoringData(
     const bucket = agingMap.get(customerId) ?? {
       customer_id: customerId,
       customer_name: customerName,
+      customer_logo_path: customerLogoPath,
       not_due: 0,
       d1_30: 0,
       d31_60: 0,
@@ -374,7 +384,9 @@ export async function fetchMonitoringData(
         upcomingInvoices14d.push({
           id: inv.id,
           invoice_number: inv.invoice_number,
+          customer_id: customerId,
           customer_name: customerName,
+          customer_logo_path: customerLogoPath,
           due_date: dueDate,
           days_until_due: daysUntilDue,
           balance_due: balance,
@@ -424,6 +436,7 @@ export async function fetchMonitoringData(
   for (const so of salesOrders) {
     const cust = one(so.customers);
     const customerName = cust?.company_name ?? '-';
+    const customerLogoPath = cust?.logo_path ?? null;
     const soDate = toJakartaDate(so.created_at, todayISO);
     const daysSinceSo = Math.max(0, diffCalendarDays(todayISO, soDate));
 
@@ -563,6 +576,7 @@ export async function fetchMonitoringData(
       po_number: so.po_number,
       customer_id: so.customer_id,
       customer_name: customerName,
+      customer_logo_path: customerLogoPath,
       so_date: soDate,
       so_grand_total: Number(so.grand_total ?? 0),
       purchase_status: purchaseStatus,
@@ -600,6 +614,7 @@ export async function fetchMonitoringData(
       so_number: so.so_number,
       customer_id: so.customer_id,
       customer_name: customerName,
+      customer_logo_path: customerLogoPath,
       month_key: monthKey,
       so_date: soDate,
       has_invoice: hasInvoice,
@@ -625,6 +640,7 @@ export async function fetchMonitoringData(
       const cAgg = marginCustomerMap.get(so.customer_id) ?? {
         customer_id: so.customer_id,
         customer_name: customerName,
+        customer_logo_path: customerLogoPath,
         complete_count: 0,
         incomplete_count: 0,
         sell_total: 0,
@@ -691,7 +707,9 @@ export async function fetchMonitoringData(
     staleQuotations.push({
       id: q.id,
       quotation_number: q.quotation_number,
+      customer_id: q.customer_id,
       customer_name: cust?.company_name ?? '-',
+      customer_logo_path: cust?.logo_path ?? null,
       grand_total: gt,
       valid_until: q.valid_until,
       days_overdue: info.daysOverdue,

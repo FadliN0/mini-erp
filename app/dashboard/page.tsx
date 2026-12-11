@@ -58,17 +58,28 @@ export default async function DashboardHome() {
   const currentYear = now.getFullYear();
   const sixMonthsAgo = new Date(currentYear, currentMonth - 5, 1).toISOString();
 
-  // 3. Tarik Data dari Database (query eksisting — tidak menambah query baru)
-  const [{ data: allTrx, error }, { data: soRows }] = await Promise.all([
-    supabase
-      .from('v_transaction_lifecycle')
-      .select('*')
-      .or(
-        `so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`,
-      )
-      .order('so_date', { ascending: false }),
-    supabase.from('sales_orders').select('id, status, delivery_orders(id)'),
-  ]);
+  // 3. Tarik Data dari Database
+  const [{ data: allTrx, error }, { data: soRows }, { data: custLogoRows }] =
+    await Promise.all([
+      supabase
+        .from('v_transaction_lifecycle')
+        .select('*')
+        .or(
+          `so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`,
+        )
+        .order('so_date', { ascending: false }),
+      supabase.from('sales_orders').select('id, status, delivery_orders(id)'),
+      supabase.from('customers').select('id, company_name, logo_path'),
+    ]);
+
+  const customerLogos: Record<string, string | null> = {};
+  const customerIdByName = new Map<string, string>();
+  for (const c of custLogoRows ?? []) {
+    customerLogos[c.id] = c.logo_path ?? null;
+    if (c.company_name) {
+      customerIdByName.set(c.company_name.trim(), c.id);
+    }
+  }
 
   if (error) console.error('Error fetching dashboard data:', error);
   const data = allTrx || [];
@@ -115,7 +126,10 @@ export default async function DashboardHome() {
     });
   }
 
-  const customerCashMap = new Map<string, number>();
+  const customerCashMap = new Map<
+    string,
+    { customerId: string | null; customer: string; amount: number }
+  >();
   const computedAging: AgingSummary = {
     not_due: 0,
     d1_30: 0,
@@ -170,10 +184,18 @@ export default async function DashboardHome() {
       // Uang Masuk per Customer (Top 8)
       if (paid > 0) {
         const custName = (trx.company_name || 'Tanpa Nama').trim();
-        customerCashMap.set(
-          custName,
-          (customerCashMap.get(custName) ?? 0) + paid,
-        );
+        const custId = trx.customer_id ?? customerIdByName.get(custName) ?? null;
+        const mapKey = custId ?? custName;
+        const existingCash = customerCashMap.get(mapKey);
+        if (existingCash) {
+          existingCash.amount += paid;
+        } else {
+          customerCashMap.set(mapKey, {
+            customerId: custId,
+            customer: custName,
+            amount: paid,
+          });
+        }
       }
 
       // Hitung Piutang & Aging (Hanya dari invoice aktif yang belum lunas)
@@ -197,9 +219,14 @@ export default async function DashboardHome() {
   });
 
   const cashInByCustomer: CustomerCashInPoint[] = Array.from(
-    customerCashMap.entries(),
+    customerCashMap.values(),
   )
-    .map(([customer, amount]) => ({ customer, amount }))
+    .map((entry) => ({
+      customerId: entry.customerId,
+      customer: entry.customer,
+      logoPath: entry.customerId ? (customerLogos[entry.customerId] ?? null) : null,
+      amount: entry.amount,
+    }))
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 8);
 
@@ -221,6 +248,7 @@ export default async function DashboardHome() {
       monitoringAlerts={monitoringAlerts}
       kpi={kpi}
       recentTrx={recentTrx}
+      customerLogos={customerLogos}
       trendData={trendData}
       cashInByCustomer={cashInByCustomer}
       agingTotals={agingTotals}

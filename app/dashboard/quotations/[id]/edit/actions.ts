@@ -30,12 +30,52 @@ export async function updateQuotationAction(
 
     const { data: existing, error: fetchErr } = await supabase
       .from('quotations')
-      .select('status')
+      .select('status, customer_id')
       .eq('id', id)
       .single();
     if (fetchErr || !existing) throw new Error('Quotation tidak ditemukan.');
     if (isQuotationCancelled(existing.status)) {
       throw new Error('Quotation berstatus Batal tidak dapat diedit.');
+    }
+
+    // Jika pelanggan diganti, pastikan pelanggan tujuan aktif
+    if (payload.customerId !== existing.customer_id) {
+      const { data: nextCust } = await supabase
+        .from('customers')
+        .select('id, company_name, is_active')
+        .eq('id', payload.customerId)
+        .maybeSingle();
+      if (!nextCust || !nextCust.is_active) {
+        throw new Error(
+          'Pelanggan yang dipilih sedang nonaktif dan tidak dapat dipakai.',
+        );
+      }
+    }
+
+    // Jika ada produk baru ditambahkan (bukan bagian dari item lama), pastikan produk aktif
+    const { data: oldItems } = await supabase
+      .from('quotation_items')
+      .select('product_id')
+      .eq('quotation_id', id);
+    const oldProdIds = new Set((oldItems ?? []).map((it) => it.product_id));
+    const newlyAddedProdIds = Array.from(
+      new Set(
+        (payload.items ?? [])
+          .map((it) => it.product_id)
+          .filter((pid): pid is string => Boolean(pid) && !oldProdIds.has(pid)),
+      ),
+    );
+    if (newlyAddedProdIds.length > 0) {
+      const { data: newProds } = await supabase
+        .from('products')
+        .select('id, part_code, is_active')
+        .in('id', newlyAddedProdIds);
+      const inactiveProd = (newProds ?? []).find((p) => !p.is_active);
+      if (inactiveProd) {
+        throw new Error(
+          `Produk "${inactiveProd.part_code}" sedang nonaktif dan tidak dapat ditambahkan.`,
+        );
+      }
     }
 
     const { error: qErr } = await supabase

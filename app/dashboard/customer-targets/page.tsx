@@ -53,7 +53,7 @@ export default async function TargetManagementPage({
         .maybeSingle(),
       supabase
         .from('customers')
-        .select('id, company_name')
+        .select('id, company_name, is_active')
         .order('company_name'),
       supabase
         .from('customer_targets')
@@ -81,22 +81,27 @@ export default async function TargetManagementPage({
     }) || [];
 
   const initialCustomerData =
-    customers?.map((cust) => {
+    (customers ?? []).flatMap((cust) => {
       const targetRow = custTargets?.find((t) => t.customer_id === cust.id);
       const targetAmount = Number(targetRow?.target_amount || 0);
       const actual = filteredSales
         .filter((s) => s.customer_id === cust.id)
         .reduce((sum, item) => sum + Number(item.total_order_value || 0), 0);
-      return {
-        customer_id: cust.id,
-        company_name: cust.company_name,
-        target_amount: targetAmount,
-        target_id: targetRow?.id,
-        achieved_amount: actual,
-        achievement_percentage:
-          targetAmount > 0 ? (actual / targetAmount) * 100 : 0,
-      };
-    }) || [];
+      if (!cust.is_active && targetAmount <= 0 && actual <= 0) {
+        return [];
+      }
+      return [
+        {
+          customer_id: cust.id,
+          company_name: cust.company_name,
+          target_amount: targetAmount,
+          target_id: targetRow?.id,
+          achieved_amount: actual,
+          achievement_percentage:
+            targetAmount > 0 ? (actual / targetAmount) * 100 : 0,
+        },
+      ];
+    });
 
   return (
     <TargetManagementClient

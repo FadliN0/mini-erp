@@ -26,6 +26,7 @@ interface DetailLayoutProps {
   title: string;
   subtitle?: string;
   statusBadge?: React.ReactNode;
+  leadingVisual?: React.ReactNode;
   actions?: React.ReactNode;
   summaryCards?: DetailSummaryCard[];
   tabs?: DetailTabItem[];
@@ -53,6 +54,7 @@ export default function DetailLayout({
   title,
   subtitle,
   statusBadge,
+  leadingVisual,
   actions,
   summaryCards,
   tabs,
@@ -91,6 +93,7 @@ export default function DetailLayout({
           title={title}
           subtitle={subtitle}
           badge={statusBadge}
+          leadingVisual={leadingVisual}
           actions={actions}
         />
       </div>

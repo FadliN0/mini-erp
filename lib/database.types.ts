@@ -44,6 +44,50 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_activities: {
+        Row: {
+          id: string
+          customer_id: string
+          activity_date: string
+          pic_contacted: string | null
+          notes: string
+          follow_up: string | null
+          created_by: string | null
+          created_by_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          customer_id: string
+          activity_date?: string
+          pic_contacted?: string | null
+          notes: string
+          follow_up?: string | null
+          created_by?: string | null
+          created_by_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          customer_id?: string
+          activity_date?: string
+          pic_contacted?: string | null
+          notes?: string
+          follow_up?: string | null
+          created_by?: string | null
+          created_by_id?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_activities_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_addresses: {
         Row: {
           id: string
@@ -129,6 +173,8 @@ export type Database = {
           email: string | null
           phone: string | null
           requires_invoice_on_do: boolean
+          is_active: boolean
+          logo_path: string | null
         }
         Insert: {
           id?: string
@@ -138,6 +184,8 @@ export type Database = {
           email?: string | null
           phone?: string | null
           requires_invoice_on_do?: boolean
+          is_active?: boolean
+          logo_path?: string | null
         }
         Update: {
           id?: string
@@ -147,6 +195,8 @@ export type Database = {
           email?: string | null
           phone?: string | null
           requires_invoice_on_do?: boolean
+          is_active?: boolean
+          logo_path?: string | null
         }
         Relationships: []
       }
@@ -417,6 +467,7 @@ export type Database = {
           price: number
           remark: string | null
           created_at: string | null
+          is_active: boolean
         }
         Insert: {
           id?: string
@@ -426,6 +477,7 @@ export type Database = {
           price?: number
           remark?: string | null
           created_at?: string | null
+          is_active?: boolean
         }
         Update: {
           id?: string
@@ -435,6 +487,7 @@ export type Database = {
           price?: number
           remark?: string | null
           created_at?: string | null
+          is_active?: boolean
         }
         Relationships: []
       }

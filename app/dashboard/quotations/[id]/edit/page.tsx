@@ -29,16 +29,24 @@ export default async function EditQuotationPage({
   }
 
   const [productsRes, customerRes, quoteRes] = await Promise.all([
-    supabase.from("products").select("*").order("part_code"),
+    supabase
+      .from("products")
+      .select("*")
+      .eq("is_active", true)
+      .order("part_code"),
 
-    supabase.from("customers").select("*").order("company_name"),
+    supabase
+      .from("customers")
+      .select("*")
+      .eq("is_active", true)
+      .order("company_name"),
 
     supabase.from("quotations").select("*").eq("id", id).single(),
   ]);
 
   const quote = quoteRes.data;
-  const products = productsRes.data;
-  const customers = customerRes.data;
+  let products = productsRes.data ?? [];
+  let customers = customerRes.data ?? [];
 
   if (!quote) notFound();
   if (isQuotationCancelled(quote.status)) {
@@ -55,6 +63,33 @@ export default async function EditQuotationPage({
       .select(`*, products(part_code, part_name, unit, price, remark)`)
       .eq("quotation_id", id),
   ]);
+
+  // Pertahankan pelanggan/produk lama yang sudah terikat di dokumen ini meski sekarang nonaktif
+  if (quote.customer_id && !customers.some((c) => c.id === quote.customer_id)) {
+    const { data: currentCust } = await supabase
+      .from("customers")
+      .select("*")
+      .eq("id", quote.customer_id)
+      .maybeSingle();
+    if (currentCust) customers = [currentCust, ...customers];
+  }
+
+  const existingItemProdIds = Array.from(
+    new Set((itemsRes.data ?? []).map((i) => i.product_id).filter(Boolean)),
+  );
+  const loadedProdIdSet = new Set(products.map((p) => p.id));
+  const missingProdIds = existingItemProdIds.filter(
+    (pid) => !loadedProdIdSet.has(pid),
+  );
+  if (missingProdIds.length > 0) {
+    const { data: extraProds } = await supabase
+      .from("products")
+      .select("*")
+      .in("id", missingProdIds);
+    if (extraProds && extraProds.length > 0) {
+      products = [...extraProds, ...products];
+    }
+  }
 
   const addresses = addressesRes.data;
   const itemsData = itemsRes.data;

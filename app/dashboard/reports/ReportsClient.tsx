@@ -8,7 +8,7 @@ import type { Tables } from "@/lib/database.types";
 export default function ReportsClient({
   initialCustomers,
 }: {
-  initialCustomers: Pick<Tables<"customers">, "id" | "company_name">[];
+  initialCustomers: Pick<Tables<"customers">, "id" | "company_name" | "logo_path">[];
 }) {
   const [activeTab, setActiveTab] = useState<'transactions' | 'products'>(
     'transactions',

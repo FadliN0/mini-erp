@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { fetchProductHistoryAction } from '../actions';
 import { getErrorMessage } from "@/lib/errors";
@@ -8,6 +8,7 @@ import type { Tables } from "@/lib/database.types";
 import type { ProductHistoryRow } from "../actions";
 import { fmtRp } from "@/lib/format";
 import { useToast } from "@/components/ui/Alert";
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 
 // --- Utility Functions Khusus Tab Barang ---
 
@@ -26,8 +27,15 @@ const downloadBlob = (headers: string[], rows: (string | number)[][], filename: 
 export default function ProductsTab({
   customersList,
 }: {
-  customersList: Pick<Tables<"customers">, "id" | "company_name">[];
+  customersList: Pick<Tables<"customers">, "id" | "company_name" | "logo_path">[];
 }) {
+  const logoByCustomerId = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const c of customersList) {
+      map.set(c.id, c.logo_path ?? null);
+    }
+    return map;
+  }, [customersList]);
   const toast = useToast();
   const [productSearch, setProductSearch] = useState('');
   const [selectedProductCustomerId, setSelectedProductCustomerId] =
@@ -204,8 +212,25 @@ export default function ProductsTab({
                           item.sales_orders?.created_at || '',
                         ).toLocaleDateString('id-ID')}
                       </td>
-                      <td className="p-4 font-black text-slate-900 uppercase">
-                        {item.sales_orders?.customers?.company_name}
+                      <td className="p-4 font-bold text-slate-900 uppercase">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CustomerAvatar
+                            companyName={
+                              item.sales_orders?.customers?.company_name || '-'
+                            }
+                            logoPath={
+                              item.sales_orders?.customer_id
+                                ? (logoByCustomerId.get(
+                                    item.sales_orders.customer_id,
+                                  ) ?? null)
+                                : null
+                            }
+                            size="list"
+                          />
+                          <span className="truncate">
+                            {item.sales_orders?.customers?.company_name}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-4 font-mono font-bold text-blue-600 text-xs whitespace-nowrap">
                         {item.sales_orders?.so_number}

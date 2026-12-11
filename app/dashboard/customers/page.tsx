@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 type CustomersSearchParams = {
   q?: string;
+  status?: string;
   page?: string;
   pageSize?: string;
 };
@@ -24,14 +25,19 @@ export default async function CustomersPage({
   const supabase = await createClient();
   const { pageIndex, pageSize, from, to } = parsePaginationParams(sp);
   const q = sanitizeSearchPattern(sp.q);
+  const status = sp.status ?? 'all';
 
-  const [matchedAddrRes, userRes] = await Promise.all([
+  const [matchedAddrRes, activeCountRes, userRes] = await Promise.all([
     q
       ? supabase
           .from('customer_addresses')
           .select('customer_id')
           .ilike('pic_name', `%${q}%`)
       : Promise.resolve({ data: [] as { customer_id: string }[] }),
+    supabase
+      .from('customers')
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true),
     supabase.auth.getUser(),
   ]);
 
@@ -49,12 +55,19 @@ export default async function CustomersPage({
     .from('customers')
     .select(`*, customer_addresses (*)`, { count: 'exact' });
 
+  if (status === 'active') {
+    query = query.eq('is_active', true);
+  } else if (status === 'inactive') {
+    query = query.eq('is_active', false);
+  }
+
   if (q) {
     const addrCustIds = Array.from(
       new Set((matchedAddrRes.data ?? []).map((a) => a.customer_id)),
     );
     const orParts = [
       `company_name.ilike.%${q}%`,
+      `tax_id.ilike.%${q}%`,
       `email.ilike.%${q}%`,
       `phone.ilike.%${q}%`,
     ];
@@ -65,6 +78,7 @@ export default async function CustomersPage({
   }
 
   const { data: customers, count } = await query
+    .order('is_active', { ascending: false })
     .order('company_name', { ascending: true })
     .range(from, to);
 
@@ -73,6 +87,7 @@ export default async function CustomersPage({
       <CustomersClient
         initialCustomers={customers || []}
         totalCount={count ?? 0}
+        activeCount={activeCountRes.count ?? 0}
         pageIndex={pageIndex}
         pageSize={pageSize}
         userRole={userRole}

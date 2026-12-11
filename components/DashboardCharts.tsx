@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Area,
   AreaChart,
@@ -17,6 +18,7 @@ import {
 import { BarChart3, CheckCircle2, Users } from 'lucide-react';
 import { fmtRp, fmtRpCompact } from '@/lib/format';
 import EmptyState from '@/components/ui/EmptyState';
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 
 export interface MonthlyTrendPoint {
   bulan: string;
@@ -27,7 +29,9 @@ export interface MonthlyTrendPoint {
 }
 
 export interface CustomerCashInPoint {
+  customerId?: string | null;
   customer: string;
+  logoPath?: string | null;
   amount: number;
 }
 
@@ -332,50 +336,88 @@ export function CashInByCustomerChart({
           description="Peringkat pelanggan akan tampil setelah pembayaran invoice tercatat."
         />
       ) : (
-        <div
-          className="w-full"
-          style={{ height: Math.max(190, data.length * 32 + 24) }}
-        >
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={data}
-              layout="vertical"
-              margin={{ top: 4, right: 14, left: 4, bottom: 4 }}
-            >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="#e2e8f0"
-                vertical={false}
-              />
-              <XAxis
-                type="number"
-                tickFormatter={fmtAxisRp}
-                tick={{ fontSize: 12, fill: '#64748b' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                type="category"
-                dataKey="customer"
-                width={136}
-                tickFormatter={(v: string) => truncateLabel(v, 18)}
-                tick={{ fontSize: 12, fill: '#475569' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                content={<CustomerCashTooltip />}
-                cursor={{ fill: '#f8fafc' }}
-              />
-              <Bar
-                dataKey="amount"
-                fill="#059669"
-                radius={[0, 4, 4, 0]}
-                barSize={16}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        <>
+          <div
+            className="w-full"
+            style={{ height: Math.max(170, data.length * 28 + 20) }}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={data}
+                layout="vertical"
+                margin={{ top: 4, right: 14, left: 4, bottom: 4 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#e2e8f0"
+                  vertical={false}
+                />
+                <XAxis
+                  type="number"
+                  tickFormatter={fmtAxisRp}
+                  tick={{ fontSize: 12, fill: '#64748b' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="customer"
+                  width={136}
+                  tickFormatter={(v: string) => truncateLabel(v, 18)}
+                  tick={{ fontSize: 12, fill: '#475569' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  content={<CustomerCashTooltip />}
+                  cursor={{ fill: '#f8fafc' }}
+                />
+                <Bar
+                  dataKey="amount"
+                  fill="#059669"
+                  radius={[0, 4, 4, 0]}
+                  barSize={16}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {data.slice(0, 6).map((item, idx) => (
+              <div
+                key={`${item.customerId ?? item.customer}-${idx}`}
+                className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-slate-50/70 border border-slate-100 min-w-0"
+              >
+                <CustomerAvatar
+                  companyName={item.customer}
+                  logoPath={item.logoPath}
+                  size="list"
+                />
+                <div className="min-w-0 flex-1">
+                  {item.customerId ? (
+                    <Link
+                      href={`/dashboard/customers/${item.customerId}`}
+                      className="text-xs font-semibold text-slate-800 hover:text-blue-600 truncate block"
+                      title={item.customer}
+                    >
+                      {item.customer}
+                    </Link>
+                  ) : (
+                    <span
+                      className="text-xs font-semibold text-slate-800 truncate block"
+                      title={item.customer}
+                    >
+                      {item.customer}
+                    </span>
+                  )}
+                  <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                    {fmtRpCompact(item.amount)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

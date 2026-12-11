@@ -1,38 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
-import { Pencil, Plus, Trash2, Users, X } from 'lucide-react';
-import Modal from '@/components/ui/Modal';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Eye, Pencil, Plus, Power, Users } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import DataTable, { type DataTableColumnDef } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/status-badges';
-import { addCustomer, updateCustomer, deleteCustomer } from './actions';
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 import { useToast } from '@/components/ui/Alert';
 import { getErrorMessage } from '@/lib/errors';
 import { usePersistentFilters } from '@/lib/use-persistent-filters';
-
-interface Address {
-  id: string;
-  address_type: string;
-  pic_name: string;
-  pic_phone: string | null;
-  complete_address: string;
-  is_default: boolean | null;
-}
-
-interface Customer {
-  id: string;
-  company_name: string;
-  email: string | null;
-  phone: string | null;
-  requires_invoice_on_do: boolean;
-  customer_addresses: Address[];
-}
+import { toggleCustomerActiveAction } from './actions';
+import CustomerFormModal, {
+  type CustomerEditable,
+} from './CustomerFormModal';
 
 interface Props {
-  initialCustomers: Customer[];
+  initialCustomers: CustomerEditable[];
   totalCount: number;
+  activeCount: number;
   pageIndex: number;
   pageSize: number;
   userRole?: string | null;
@@ -40,42 +28,28 @@ interface Props {
 
 const CUSTOMER_FILTER_DEFAULTS = {
   q: '',
+  status: 'all',
   page: '1',
   pageSize: '25',
-};
-
-const emptyForm = {
-  id: '',
-  company_name: '',
-  email: '',
-  phone: '',
-  requires_invoice_on_do: false,
-  addresses: [
-    {
-      id: '',
-      address_type: 'Billing',
-      pic_name: '',
-      pic_phone: '',
-      complete_address: '',
-      is_default: true,
-    },
-  ],
 };
 
 export default function CustomersClient({
   initialCustomers,
   totalCount,
+  activeCount,
   pageIndex,
   pageSize,
   userRole = null,
 }: Props) {
   const canMutate = userRole === 'admin' || userRole === 'superadmin';
-  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  const toast = useToast();
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
-  const [formData, setFormData] = useState(emptyForm);
-  const [error, setError] = useState<string | null>(null);
-  const toast = useToast();
+  const [editingCustomer, setEditingCustomer] =
+    useState<CustomerEditable | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const { filters, setFilter, setPageState, resetFilters, hasActiveFilters } =
     usePersistentFilters('filters:customers', CUSTOMER_FILTER_DEFAULTS);
@@ -92,137 +66,79 @@ export default function CustomersClient({
   }, [searchDraft, filters.q, setFilter]);
 
   const openModal = useCallback(
-    (mode: 'add' | 'edit', customer: Customer | null = null) => {
+    (mode: 'add' | 'edit', customer: CustomerEditable | null = null) => {
       if (!canMutate) return;
-      setError(null);
       setModalMode(mode);
-      if (mode === 'edit' && customer) {
-        setFormData({
-          id: customer.id,
-          company_name: customer.company_name || '',
-          email: customer.email || '',
-          phone: customer.phone || '',
-          requires_invoice_on_do: customer.requires_invoice_on_do || false,
-          addresses:
-            customer.customer_addresses?.length > 0
-              ? customer.customer_addresses.map((addr) => ({
-                  ...addr,
-                  pic_phone: addr.pic_phone || '',
-                  is_default: addr.is_default ?? false,
-                }))
-              : [
-                  {
-                    id: '',
-                    address_type: 'Billing',
-                    pic_name: '',
-                    pic_phone: '',
-                    complete_address: '',
-                    is_default: true,
-                  },
-                ],
-        });
-      } else {
-        setFormData(emptyForm);
-      }
+      setEditingCustomer(customer);
       setIsModalOpen(true);
     },
     [canMutate],
   );
 
-  const addAddressField = () => {
-    setFormData({
-      ...formData,
-      addresses: [
-        ...formData.addresses,
-        {
-          id: '',
-          address_type: 'Shipping',
-          pic_name: '',
-          pic_phone: '',
-          complete_address: '',
-          is_default: false,
-        },
-      ],
-    });
-  };
-
-  const removeAddressField = (i: number) => {
-    setFormData({
-      ...formData,
-      addresses: formData.addresses.filter((_, idx) => idx !== i),
-    });
-  };
-
-  const updateAddressField = (
-    index: number,
-    field: 'address_type' | 'pic_name' | 'pic_phone' | 'complete_address',
-    value: string,
-  ) => {
-    const updated = [...formData.addresses];
-    updated[index] = { ...updated[index], [field]: value };
-    setFormData({ ...formData, addresses: updated });
-  };
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    startTransition(async () => {
-      try {
-        if (modalMode === 'add') {
-          await addCustomer(formData);
-        } else {
-          await updateCustomer(formData);
-        }
-        toast.success('Pelanggan berhasil disimpan!', 'Sukses');
-        setIsModalOpen(false);
-      } catch (err) {
-        setError(getErrorMessage(err));
-        toast.error(
-          `Gagal menyimpan pelanggan: ${getErrorMessage(err)}`,
-          'Error',
-        );
-      }
-    });
-  };
-
-  const handleDelete = useCallback(
-    (id: string, company_name: string) => {
+  const handleToggleActive = useCallback(
+    async (customer: CustomerEditable) => {
+      const nextActive = !customer.is_active;
+      const label = nextActive ? 'mengaktifkan' : 'menonaktifkan';
       if (
         !window.confirm(
-          `Yakin ingin menghapus "${company_name}" beserta semua alamatnya?\n(Akan ditolak jika klien sudah punya transaksi)`,
+          `Yakin ingin ${label} pelanggan "${customer.company_name}"?${
+            !nextActive
+              ? '\nPelanggan nonaktif tidak akan muncul di pilihan form dokumen baru, namun semua dokumen lama tetap utuh.'
+              : ''
+          }`,
         )
-      )
+      ) {
         return;
-      startTransition(async () => {
-        try {
-          await deleteCustomer(id);
-          toast.success('Pelanggan berhasil dihapus!', 'Sukses');
-        } catch {
-          toast.error(
-            'Gagal menghapus. Pelanggan ini sedang digunakan di dokumen transaksi.',
-            'Error',
-          );
-        }
-      });
+      }
+
+      setTogglingId(customer.id);
+      try {
+        const res = await toggleCustomerActiveAction(customer.id, nextActive);
+        if (!res.success) throw new Error(res.error);
+        toast.success(
+          `Pelanggan "${customer.company_name}" berhasil ${nextActive ? 'diaktifkan' : 'dinonaktifkan'}.`,
+        );
+        router.refresh();
+      } catch (err) {
+        toast.error(getErrorMessage(err), 'Gagal');
+      } finally {
+        setTogglingId(null);
+      }
     },
-    [toast],
+    [router, toast],
   );
 
-  const columns = useMemo<DataTableColumnDef<Customer>[]>(() => {
-    const cols: DataTableColumnDef<Customer>[] = [
+  const columns = useMemo<DataTableColumnDef<CustomerEditable>[]>(
+    () => [
       {
         accessorKey: 'company_name',
-        header: 'Nama Perusahaan',
+        header: 'Perusahaan',
         cell: ({ row }) => {
           const c = row.original;
           return (
-            <div>
-              <div className="font-semibold text-slate-900 text-xs sm:text-sm">
-                {c.company_name}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                {c.email || 'Tanpa email'}
-                {c.phone ? ` · ${c.phone}` : ''}
+            <div className="flex items-center gap-3 min-w-0">
+              <CustomerAvatar
+                companyName={c.company_name}
+                logoPath={c.logo_path}
+                size="list"
+              />
+              <div className="min-w-0">
+                <Link
+                  href={`/dashboard/customers/${c.id}`}
+                  className="font-semibold text-slate-900 hover:text-blue-600 transition-colors text-xs sm:text-sm block truncate"
+                >
+                  {c.company_name}
+                </Link>
+                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  {c.tax_id ? (
+                    <span className="font-mono text-slate-500">
+                      NPWP: {c.tax_id}
+                    </span>
+                  ) : (
+                    <span>{c.email || 'Tanpa email'}</span>
+                  )}
+                  {c.phone ? ` · ${c.phone}` : ''}
+                </div>
               </div>
             </div>
           );
@@ -278,10 +194,22 @@ export default function CustomersClient({
             <span className="text-xs text-slate-400">—</span>
           ),
       },
-    ];
-
-    if (canMutate) {
-      cols.push({
+      {
+        accessorKey: 'is_active',
+        header: 'Status',
+        meta: { align: 'center' },
+        cell: ({ row }) =>
+          row.original.is_active ? (
+            <StatusBadge tone="success" dot>
+              Aktif
+            </StatusBadge>
+          ) : (
+            <StatusBadge tone="neutral" dot>
+              Nonaktif
+            </StatusBadge>
+          ),
+      },
+      {
         id: 'actions',
         header: 'Aksi',
         enableSorting: false,
@@ -289,32 +217,55 @@ export default function CustomersClient({
         cell: ({ row }) => {
           const c = row.original;
           return (
-            <div className="inline-flex items-center justify-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => openModal('edit', c)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors"
+            <div className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <Link
+                href={`/dashboard/customers/${c.id}`}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 px-2.5 py-1 rounded-md transition-colors"
               >
-                <Pencil className="w-3 h-3" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(c.id, c.company_name)}
-                className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 p-1.5 rounded-md transition-colors"
-                title="Hapus Pelanggan"
-                aria-label={`Hapus ${c.company_name}`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+                <Eye className="w-3 h-3" />
+                Detail
+              </Link>
+              {canMutate && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openModal('edit', c)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingId === c.id}
+                    onClick={() => handleToggleActive(c)}
+                    title={
+                      c.is_active
+                        ? 'Nonaktifkan Pelanggan'
+                        : 'Aktifkan Pelanggan'
+                    }
+                    aria-label={
+                      c.is_active
+                        ? `Nonaktifkan ${c.company_name}`
+                        : `Aktifkan ${c.company_name}`
+                    }
+                    className={`p-1.5 rounded-md transition-colors disabled:opacity-50 ${
+                      c.is_active
+                        ? 'text-amber-600 hover:bg-amber-50'
+                        : 'text-emerald-600 hover:bg-emerald-50'
+                    }`}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
             </div>
           );
         },
-      });
-    }
-
-    return cols;
-  }, [canMutate, handleDelete, openModal]);
+      },
+    ],
+    [canMutate, handleToggleActive, openModal, togglingId],
+  );
 
   return (
     <div className="space-y-5 max-w-[1520px] mx-auto pb-10">
@@ -324,7 +275,7 @@ export default function CustomersClient({
           { label: 'Master Pelanggan' },
         ]}
         title="Master Pelanggan"
-        subtitle={`Kelola daftar klien B2B dan multi-alamat pengiriman (${totalCount} pelanggan).`}
+        subtitle={`Daftar klien B2B dan multi-alamat pengiriman (${activeCount} aktif · ${totalCount} cocok dengan filter).`}
         actions={
           canMutate && (
             <button
@@ -342,13 +293,24 @@ export default function CustomersClient({
       <FilterBar
         searchValue={searchDraft}
         onSearchChange={setSearchDraft}
-        searchPlaceholder="Cari Nama Perusahaan, Email, Telepon, atau PIC..."
+        searchPlaceholder="Cari Nama Perusahaan, NPWP, Email, Telepon, atau PIC..."
         hasActiveFilters={hasActiveFilters}
         onReset={() => {
           setSearchDraft('');
           resetFilters();
         }}
-      />
+      >
+        <select
+          aria-label="Filter status pelanggan"
+          value={filters.status}
+          onChange={(e) => setFilter('status', e.target.value)}
+          className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="all">Semua Status</option>
+          <option value="active">Aktif Saja</option>
+          <option value="inactive">Nonaktif Saja</option>
+        </select>
+      </FilterBar>
 
       <DataTable
         data={initialCustomers}
@@ -361,213 +323,20 @@ export default function CustomersClient({
         onPaginationChange={(next) =>
           setPageState(next.pageIndex, next.pageSize)
         }
-        minWidthClass="min-w-[780px]"
+        rowClassName={(c) => (!c.is_active ? 'bg-slate-50/70 opacity-75' : '')}
+        minWidthClass="min-w-[880px]"
         emptyIcon={<Users className="w-5 h-5" />}
         emptyTitle="Tidak ada pelanggan"
         emptyDescription="Data pelanggan tidak ditemukan atau belum ada klien terdaftar."
       />
 
-      {/* MODAL ADD/EDIT */}
-      <Modal
+      <CustomerFormModal
         isOpen={canMutate && isModalOpen}
+        mode={modalMode}
+        customer={editingCustomer}
         onClose={() => setIsModalOpen(false)}
-        title={
-          modalMode === 'add' ? 'Tambah Pelanggan Baru' : 'Edit Data Pelanggan'
-        }
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              className="btn-secondary"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              form="customerForm"
-              disabled={isPending}
-              className="btn-primary"
-            >
-              {isPending ? 'Menyimpan...' : 'Simpan Pelanggan'}
-            </button>
-          </>
-        }
-      >
-        <form id="customerForm" onSubmit={handleSave} className="space-y-6">
-          {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium px-3.5 py-2.5 rounded-lg">
-              {error}
-            </div>
-          )}
-
-          {/* Identitas PT */}
-          <div className="space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-2">
-              1. Identitas Perusahaan Utama
-            </h3>
-            <div>
-              <label className="label-modern">Nama Perusahaan (B2B)</label>
-              <input
-                type="text"
-                required
-                value={formData.company_name}
-                onChange={(e) =>
-                  setFormData({ ...formData, company_name: e.target.value })
-                }
-                className="input-modern uppercase font-semibold mt-1"
-                placeholder="PT. ANCARA COAL TERMINAL"
-              />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div>
-                <label className="label-modern">Email Kantor</label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                  className="input-modern mt-1"
-                  placeholder="info@perusahaan.com"
-                />
-              </div>
-              <div>
-                <label className="label-modern">Telp Kantor</label>
-                <input
-                  type="text"
-                  value={formData.phone}
-                  onChange={(e) =>
-                    setFormData({ ...formData, phone: e.target.value })
-                  }
-                  className="input-modern mt-1"
-                  placeholder="(021) 1234567"
-                />
-              </div>
-            </div>
-            <label className="flex items-center gap-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.requires_invoice_on_do}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    requires_invoice_on_do: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 accent-blue-600"
-              />
-              <div>
-                <span className="text-xs font-semibold text-slate-800 block">
-                  Tampilkan No. Invoice di Surat Jalan (DO)
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  Aktifkan untuk klien yang membayar dulu sebelum barang dikirim.
-                </span>
-              </div>
-            </label>
-          </div>
-
-          {/* Array Alamat */}
-          <div>
-            <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-3.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                2. Daftar Alamat &amp; PIC Klien
-              </h3>
-              <button
-                type="button"
-                onClick={addAddressField}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md transition-colors"
-              >
-                + Tambah Alamat
-              </button>
-            </div>
-            <div className="space-y-3.5">
-              {formData.addresses.map((addr, index) => (
-                <div
-                  key={index}
-                  className="bg-slate-50 p-4 rounded-xl border border-slate-200 relative"
-                >
-                  {index > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => removeAddressField(index)}
-                      aria-label="Hapus alamat"
-                      className="absolute top-2.5 right-2.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 p-1 rounded-md transition-colors"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                    <div>
-                      <label className="label-modern">Tipe Alamat</label>
-                      <select
-                        value={addr.address_type}
-                        onChange={(e) =>
-                          updateAddressField(
-                            index,
-                            'address_type',
-                            e.target.value,
-                          )
-                        }
-                        className="input-modern mt-1"
-                      >
-                        <option value="Billing">Billing (Kantor Pusat)</option>
-                        <option value="Shipping">Shipping (Site/Gudang)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="label-modern">Nama PIC</label>
-                      <input
-                        type="text"
-                        required
-                        value={addr.pic_name}
-                        onChange={(e) =>
-                          updateAddressField(index, 'pic_name', e.target.value)
-                        }
-                        className="input-modern mt-1"
-                        placeholder="Nama PIC"
-                      />
-                    </div>
-                    <div>
-                      <label className="label-modern">No HP PIC</label>
-                      <input
-                        type="text"
-                        required
-                        value={addr.pic_phone}
-                        onChange={(e) =>
-                          updateAddressField(index, 'pic_phone', e.target.value)
-                        }
-                        className="input-modern mt-1"
-                        placeholder="0812..."
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="label-modern">
-                      Alamat Lengkap Site / Kantor
-                    </label>
-                    <textarea
-                      required
-                      rows={2}
-                      value={addr.complete_address}
-                      onChange={(e) =>
-                        updateAddressField(
-                          index,
-                          'complete_address',
-                          e.target.value,
-                        )
-                      }
-                      className="input-modern mt-1 resize-none"
-                      placeholder="Jln. Raya Proyek Site A..."
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </form>
-      </Modal>
+        onSaved={() => router.refresh()}
+      />
     </div>
   );
 }

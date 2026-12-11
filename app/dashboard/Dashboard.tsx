@@ -19,6 +19,7 @@ import type { MonitoringSummaryAlerts } from './monitoring/queries';
 import { fmtDateID, fmtRp, fmtRpCompact } from '@/lib/format';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 import { StatusBadge } from '@/components/ui/status-badges';
 import {
   AgingStackedBar,
@@ -42,6 +43,7 @@ interface Props {
     pesananAktif: number;
   };
   recentTrx: Tables<'v_transaction_lifecycle'>[];
+  customerLogos?: Record<string, string | null>;
   trendData: MonthlyTrendPoint[];
   cashInByCustomer: CustomerCashInPoint[];
   agingTotals: AgingSummary;
@@ -86,6 +88,7 @@ export default function DashboardClient({
   monitoringAlerts = null,
   kpi,
   recentTrx,
+  customerLogos = {},
   trendData,
   cashInByCustomer,
   agingTotals,
@@ -415,17 +418,40 @@ export default function DashboardClient({
                       )}
                     </td>
                     <td>
-                      <p
-                        className="text-sm font-semibold text-slate-800 truncate max-w-[260px]"
-                        title={trx.company_name || ''}
-                      >
-                        {trx.company_name || '-'}
-                      </p>
-                      {trx.po_number && (
-                        <p className="text-[11px] text-slate-400">
-                          PO: {trx.po_number}
-                        </p>
-                      )}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CustomerAvatar
+                          companyName={trx.company_name || '-'}
+                          logoPath={
+                            trx.customer_id
+                              ? (customerLogos[trx.customer_id] ?? null)
+                              : null
+                          }
+                          size="list"
+                        />
+                        <div className="min-w-0">
+                          {trx.customer_id ? (
+                            <Link
+                              href={`/dashboard/customers/${trx.customer_id}`}
+                              className="text-sm font-semibold text-slate-800 hover:text-blue-600 truncate max-w-[230px] block"
+                              title={trx.company_name || ''}
+                            >
+                              {trx.company_name || '-'}
+                            </Link>
+                          ) : (
+                            <p
+                              className="text-sm font-semibold text-slate-800 truncate max-w-[230px]"
+                              title={trx.company_name || ''}
+                            >
+                              {trx.company_name || '-'}
+                            </p>
+                          )}
+                          {trx.po_number && (
+                            <p className="text-[11px] text-slate-400">
+                              PO: {trx.po_number}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
                       {trx.so_date ? fmtDateID(trx.so_date) : '-'}

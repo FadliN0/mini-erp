@@ -20,6 +20,7 @@ import { fmtDateID, fmtRp, fmtRpCompact } from '@/lib/format';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import DataTable, { type DataTableColumnDef } from '@/components/ui/DataTable';
+import CustomerAvatar from '@/components/ui/CustomerAvatar';
 import { StatusBadge } from '@/components/ui/status-badges';
 import { AgingStackedBar } from '@/components/DashboardCharts';
 import {
@@ -305,19 +306,26 @@ export default function MonitoringClient({
         cell: ({ row }) => {
           const o = row.original;
           return (
-            <div>
-              <Link
-                href={`/dashboard/sales-orders/${o.so_id}`}
-                className="font-mono text-xs font-semibold text-blue-700 hover:underline"
-              >
-                {o.so_number}
-              </Link>
-              <div className="font-semibold text-slate-800 text-xs sm:text-sm">
-                {o.customer_name}
-              </div>
-              <div className="text-[11px] text-slate-400 tabular-nums">
-                {fmtDateID(o.so_date)} · PO: {o.po_number} · {o.items.length}{' '}
-                item
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CustomerAvatar
+                companyName={o.customer_name}
+                logoPath={o.customer_logo_path}
+                size="list"
+              />
+              <div className="min-w-0">
+                <Link
+                  href={`/dashboard/sales-orders/${o.so_id}`}
+                  className="font-mono text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  {o.so_number}
+                </Link>
+                <div className="font-semibold text-slate-800 text-xs sm:text-sm truncate">
+                  {o.customer_name}
+                </div>
+                <div className="text-[11px] text-slate-400 tabular-nums">
+                  {fmtDateID(o.so_date)} · PO: {o.po_number} · {o.items.length}{' '}
+                  item
+                </div>
               </div>
             </div>
           );
@@ -392,15 +400,22 @@ export default function MonitoringClient({
         cell: ({ row }) => {
           const m = row.original;
           return (
-            <div>
-              <Link
-                href={`/dashboard/sales-orders/${m.so_id}`}
-                className="font-mono text-xs font-semibold text-blue-700 hover:underline"
-              >
-                {m.so_number}
-              </Link>
-              <div className="text-xs font-semibold text-slate-800">
-                {m.customer_name}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CustomerAvatar
+                companyName={m.customer_name}
+                logoPath={m.customer_logo_path}
+                size="list"
+              />
+              <div className="min-w-0">
+                <Link
+                  href={`/dashboard/sales-orders/${m.so_id}`}
+                  className="font-mono text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  {m.so_number}
+                </Link>
+                <div className="text-xs font-semibold text-slate-800 truncate">
+                  {m.customer_name}
+                </div>
               </div>
             </div>
           );
@@ -496,9 +511,19 @@ export default function MonitoringClient({
         accessorKey: 'customer_name',
         header: 'Customer',
         cell: ({ row }) => (
-          <span className="font-semibold text-slate-800">
-            {row.original.customer_name}
-          </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CustomerAvatar
+              companyName={row.original.customer_name}
+              logoPath={row.original.customer_logo_path}
+              size="list"
+            />
+            <Link
+              href={`/dashboard/customers/${row.original.customer_id}`}
+              className="font-semibold text-slate-800 hover:text-blue-600 truncate"
+            >
+              {row.original.customer_name}
+            </Link>
+          </div>
         ),
       },
       {
@@ -566,9 +591,19 @@ export default function MonitoringClient({
         accessorKey: 'customer_name',
         header: 'Customer',
         cell: ({ row }) => (
-          <span className="font-semibold text-slate-800">
-            {row.original.customer_name}
-          </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CustomerAvatar
+              companyName={row.original.customer_name}
+              logoPath={row.original.customer_logo_path}
+              size="list"
+            />
+            <Link
+              href={`/dashboard/customers/${row.original.customer_id}`}
+              className="font-semibold text-slate-800 hover:text-blue-600 truncate"
+            >
+              {row.original.customer_name}
+            </Link>
+          </div>
         ),
       },
       {
@@ -644,9 +679,19 @@ export default function MonitoringClient({
         accessorKey: 'customer_name',
         header: 'Customer',
         cell: ({ row }) => (
-          <span className="font-semibold text-slate-800">
-            {row.original.customer_name}
-          </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CustomerAvatar
+              companyName={row.original.customer_name}
+              logoPath={row.original.customer_logo_path}
+              size="list"
+            />
+            <Link
+              href={`/dashboard/customers/${row.original.customer_id}`}
+              className="font-semibold text-slate-800 hover:text-blue-600 truncate"
+            >
+              {row.original.customer_name}
+            </Link>
+          </div>
         ),
       },
       {
@@ -1306,8 +1351,20 @@ export default function MonitoringClient({
                     ) : (
                       data.marginByCustomer.map((c) => (
                         <tr key={c.customer_id}>
-                          <td className="font-semibold text-slate-800 max-w-[180px] truncate">
-                            {c.customer_name}
+                          <td className="font-semibold text-slate-800 max-w-[220px]">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <CustomerAvatar
+                                companyName={c.customer_name}
+                                logoPath={c.customer_logo_path}
+                                size="list"
+                              />
+                              <Link
+                                href={`/dashboard/customers/${c.customer_id}`}
+                                className="hover:text-blue-600 truncate"
+                              >
+                                {c.customer_name}
+                              </Link>
+                            </div>
                           </td>
                           <td className="text-right text-slate-700 whitespace-nowrap">
                             {c.complete_count > 0
