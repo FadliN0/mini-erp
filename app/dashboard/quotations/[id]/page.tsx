@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabaseServer';
+import { createAdminClient } from '@/lib/supabaseAdmin';
 import { notFound } from 'next/navigation';
 import QuotationDetailClient from './QuotationDetailClient';
 
@@ -21,7 +22,7 @@ export default async function QuotationDetailPage({
   if (!quotation) notFound();
 
   // Cek apakah Quotation ini sudah punya Sales Order
-  const [soRes, customerRes, addressRes, itemsRes] = await Promise.all([
+  const [soRes, customerRes, addressRes, itemsRes, userRes] = await Promise.all([
     supabase
       .from('sales_orders')
       .select('id, so_number')
@@ -45,22 +46,61 @@ export default async function QuotationDetailPage({
       .from('quotation_items')
       .select('*, products(*)')
       .eq('quotation_id', id),
+    supabase.auth.getUser(),
   ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
   
   const existingSO = soRes.data;
   const customer = customerRes.data;
   const address = addressRes.data;
   const items = itemsRes.data || [];
 
-  // Snapshot ttd dulu; khusus Draft (sebelum dibekukan ke Sent), fallback ke ttd profil pembuat saat ini
+  // Snapshot ttd dulu; jika belum terisi (Draft, QO lama, atau ttd baru di-upload belakangan),
+  // fallback ke ttd profil pembuat via admin client agar tidak terhalang RLS profiles lintas user.
   let effectiveSignaturePath = quotation.signature_path;
-  if (!effectiveSignaturePath && quotation.status === 'Draft' && quotation.created_by_id) {
-    const { data: creatorProfile } = await supabase
-      .from('profiles')
-      .select('signature_path')
-      .eq('id', quotation.created_by_id)
-      .maybeSingle();
-    effectiveSignaturePath = creatorProfile?.signature_path ?? null;
+  let adminSupabase: ReturnType<typeof createAdminClient> | null = null;
+  const getAdminClient = () => {
+    if (!adminSupabase) {
+      try {
+        adminSupabase = createAdminClient();
+      } catch {
+        adminSupabase = null;
+      }
+    }
+    return adminSupabase;
+  };
+
+  if (!effectiveSignaturePath) {
+    const reader = getAdminClient() ?? supabase;
+    if (quotation.created_by_id) {
+      const { data: creatorProfile } = await reader
+        .from('profiles')
+        .select('signature_path')
+        .eq('id', quotation.created_by_id)
+        .maybeSingle();
+      effectiveSignaturePath = creatorProfile?.signature_path ?? null;
+    }
+
+    // Fallback untuk QO lama sebelum kolom created_by_id terisi: cocokkan nama pembuat
+    if (!effectiveSignaturePath && quotation.created_by?.trim()) {
+      const { data: byName } = await reader
+        .from('profiles')
+        .select('signature_path')
+        .ilike('full_name', quotation.created_by.trim())
+        .not('signature_path', 'is', null)
+        .limit(1)
+        .maybeSingle();
+      effectiveSignaturePath = byName?.signature_path ?? null;
+    }
   }
 
   let signatureUrl: string | null = null;
@@ -69,6 +109,17 @@ export default async function QuotationDetailPage({
       .from('signatures')
       .createSignedUrl(effectiveSignaturePath, 3600);
     signatureUrl = signed?.signedUrl ?? null;
+
+    // Fallback jika policy SELECT storage.objects belum mengizinkan baca lintas user
+    if (!signatureUrl) {
+      const admin = getAdminClient();
+      if (admin) {
+        const { data: adminSigned } = await admin.storage
+          .from('signatures')
+          .createSignedUrl(effectiveSignaturePath, 3600);
+        signatureUrl = adminSigned?.signedUrl ?? null;
+      }
+    }
   }
 
   return (
@@ -80,6 +131,7 @@ export default async function QuotationDetailPage({
       items={items}
       initialExistingSO={existingSO}
       signatureUrl={signatureUrl}
+      userRole={userRole}
     />
   );
 }

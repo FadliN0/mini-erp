@@ -1,11 +1,12 @@
 'use server';
-import { requireAtasan } from '@/lib/auth-guards';
+
+import { requireRole } from '@/lib/auth-guards';
 import { createAdminClient } from '@/lib/supabaseAdmin';
-import { usernameToEmail } from '@/lib/auth-utils'
-import { getErrorMessage } from "@/lib/errors";
+import { usernameToEmail } from '@/lib/auth-utils';
+import { getErrorMessage } from '@/lib/errors';
 
-
-const ALLOWED_ROLES = new Set(['admin', 'atasan']);
+const ATASAN_ALLOWED_ROLES = new Set(['admin', 'atasan']);
+const SUPERADMIN_ALLOWED_ROLES = new Set(['admin', 'atasan', 'superadmin']);
 
 export async function createStaffAccount(
   username: string,
@@ -14,28 +15,47 @@ export async function createStaffAccount(
   fullName: string,
 ) {
   try {
-    await requireAtasan();
+    const { role: actorRole } = await requireRole(['atasan', 'superadmin']);
     const cleanUsername = username.trim().toLowerCase();
     const cleanFullName = fullName.trim();
     const cleanRole = role.trim().toLowerCase();
 
+    const allowedRoles =
+      actorRole === 'superadmin'
+        ? SUPERADMIN_ALLOWED_ROLES
+        : ATASAN_ALLOWED_ROLES;
+
     if (!cleanUsername) throw new Error('Username wajib diisi.');
-    if (!cleanFullName) throw new Error('Nama lengkap wajib diisi (dipakai untuk tanda tangan dokumen).');
-    if (!ALLOWED_ROLES.has(cleanRole)) throw new Error('Role tidak valid. Pilih admin atau atasan.');
+    if (!cleanFullName) {
+      throw new Error(
+        'Nama lengkap wajib diisi (dipakai untuk tanda tangan dokumen).',
+      );
+    }
+    if (!allowedRoles.has(cleanRole)) {
+      throw new Error(
+        actorRole === 'superadmin'
+          ? 'Role tidak valid. Pilih admin, atasan, atau superadmin.'
+          : 'Role tidak valid. Pilih admin atau atasan.',
+      );
+    }
     if (password.length < 6) throw new Error('Password minimal 6 karakter.');
 
     const email = usernameToEmail(cleanUsername);
 
     const supabaseAdmin = createAdminClient();
 
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
+    const { data: authData, error: authError } =
+      await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+      });
 
     if (authError) {
-      if (authError.message.includes('already exists') || authError.message.includes('already been registered')) {
+      if (
+        authError.message.includes('already exists') ||
+        authError.message.includes('already been registered')
+      ) {
         throw new Error('Username sudah dipakai.');
       }
       throw new Error('Gagal membuat akun autentikasi.');

@@ -21,7 +21,7 @@ export default async function SalesOrderDetailPage({
   if (!salesOrder) notFound();
 
   // Ambil data pendukung secara paralel
-  const [customerRes, addressRes, itemsRes, doRes, invRes, quotationRes, allAddressesRes] = await Promise.all([
+  const [customerRes, addressRes, itemsRes, doRes, invRes, quotationRes, allAddressesRes, userRes] = await Promise.all([
     salesOrder.customer_id
       ? supabase.from('customers').select('*').eq('id', salesOrder.customer_id).single()
       : Promise.resolve({ data: null }),
@@ -43,7 +43,18 @@ export default async function SalesOrderDetailPage({
           .select('id, address_type, complete_address, pic_name, pic_phone')
           .eq('customer_id', salesOrder.customer_id)
       : Promise.resolve({ data: [] }),
+    supabase.auth.getUser(),
   ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
   return (
     <SalesOrderDetailClient
@@ -55,6 +66,7 @@ export default async function SalesOrderDetailPage({
       hasInvoice={(invRes.count || 0) > 0}
       initialFranco={quotationRes.data?.franco ?? ''}
       customerAddresses={allAddressesRes.data || []}
+      userRole={userRole}
     />
   );
 }

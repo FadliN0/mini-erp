@@ -19,8 +19,10 @@ export async function saveCompanyTargetAction(month: number, year: number, targe
     if (insertErr) throw new Error(insertErr.message);
   }
 
-  // Wajib! Memberitahu Next.js untuk memperbarui halaman
-  revalidatePath('/dashboard/customer-targets'); 
+  // Wajib! Memberitahu Next.js untuk memperbarui halaman terkait target
+  revalidatePath('/dashboard/customer-targets');
+  revalidatePath('/dashboard/monitoring');
+  revalidatePath('/dashboard');
   return { success: true };
 }
 

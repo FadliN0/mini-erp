@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { createStaffAccount } from './actions';
 import { useToast } from '@/components/ui/Alert';
 
-export default function AddUserClient() {
+export default function AddUserClient({
+  canAssignSuperAdmin = false,
+}: {
+  canAssignSuperAdmin?: boolean;
+}) {
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -188,6 +192,11 @@ export default function AddUserClient() {
                 <option value="atasan">
                   Direktur / Atasan (Pantau Laporan, Pembayaran & Akun)
                 </option>
+                {canAssignSuperAdmin && (
+                  <option value="superadmin">
+                    Superadmin (Akses Penuh, Audit Log &amp; Koreksi Darurat)
+                  </option>
+                )}
               </select>
             </div>
           </div>

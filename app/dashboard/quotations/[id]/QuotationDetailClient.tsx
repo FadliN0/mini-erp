@@ -55,6 +55,7 @@ type QuotationDetailClientProps = {
   items: QuotationItemWithProduct[];
   initialExistingSO: ExistingSO | null;
   signatureUrl?: string | null;
+  userRole?: string | null;
 };
 
 export default function QuotationDetailClient({
@@ -65,7 +66,9 @@ export default function QuotationDetailClient({
   items,
   initialExistingSO,
   signatureUrl,
+  userRole = null,
 }: QuotationDetailClientProps) {
+  const canOperateAdmin = userRole === "admin" || userRole === "superadmin";
   const toast = useToast();
   const [quotation, setQuotation] = useState<Tables<"quotations">>(initialQuotation);
   const [existingSO, setExistingSO] = useState<ExistingSO | null>(initialExistingSO);
@@ -221,7 +224,7 @@ export default function QuotationDetailClient({
                     {quotation.status === "Rejected" && "Ditolak (Rejected)"}
                   </div>
                 )}
-                {!isLocked && quotation.status === "Sent" && (
+                {canOperateAdmin && !isLocked && quotation.status === "Sent" && (
                   <button
                     onClick={() => handleUpdateStatus("Approved")}
                     title="Tandai Disetujui"
@@ -267,7 +270,7 @@ export default function QuotationDetailClient({
                 </Link>
               ) : (
                 <>
-                  {quotation.status === "Approved" && (
+                  {canOperateAdmin && quotation.status === "Approved" && (
                     <button
                       onClick={() => setIsPOModalOpen(true)}
                       title="Buat Sales Order"
@@ -290,7 +293,7 @@ export default function QuotationDetailClient({
                       <span className="btn-label">Buat SO</span>
                     </button>
                   )}
-                  {quotation.status !== "Approved" && (
+                  {canOperateAdmin && quotation.status !== "Approved" && (
                     <Link
                       href={`/dashboard/quotations/${id}/edit`}
                       title="Revisi Penawaran"

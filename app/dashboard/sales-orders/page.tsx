@@ -7,16 +7,29 @@ export const dynamic = 'force-dynamic';
 export default async function SalesOrderListPage() {
   const supabase = await createClient();
 
-  const { data: rows } = await supabase
-    .from('sales_orders')
-    .select(
-      `*,
+  const [{ data: rows }, userRes] = await Promise.all([
+    supabase
+      .from('sales_orders')
+      .select(
+        `*,
       customers ( company_name ),
       delivery_orders ( id ),
       invoices ( id, status, canceled_at )
       `
-    )
-    .order('created_at', { ascending: false });
+      )
+      .order('created_at', { ascending: false }),
+    supabase.auth.getUser(),
+  ]);
+
+  let userRole: string | null = null;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
 
   const salesOrders = (rows || []).map((so) => ({
     ...so,
@@ -27,7 +40,7 @@ export default async function SalesOrderListPage() {
 
   return (
     <Suspense fallback={null}>
-      <SalesOrderClient salesOrders={salesOrders} />
+      <SalesOrderClient salesOrders={salesOrders} userRole={userRole} />
     </Suspense>
   );
 }

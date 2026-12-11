@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { createAdminClient } from '@/lib/supabaseAdmin';
 import ProfileClient from './ProfileClient';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,18 @@ export default async function ProfilePage() {
       .from('signatures')
       .createSignedUrl(profile.signature_path, 3600);
     signatureUrl = signed?.signedUrl ?? null;
+
+    if (!signatureUrl) {
+      try {
+        const admin = createAdminClient();
+        const { data: adminSigned } = await admin.storage
+          .from('signatures')
+          .createSignedUrl(profile.signature_path, 3600);
+        signatureUrl = adminSigned?.signedUrl ?? null;
+      } catch {
+        // Biarkan null bila service role tidak tersedia
+      }
+    }
   }
 
   return (

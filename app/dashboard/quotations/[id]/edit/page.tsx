@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabaseServer";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import EditQuotationClient from "./EditQuotationClient";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,21 @@ export default async function EditQuotationPage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  const role = profile?.role?.toLowerCase() ?? "";
+  if (role !== "admin" && role !== "superadmin") {
+    redirect("/dashboard/quotations");
+  }
 
   const [productsRes, customerRes, quoteRes] = await Promise.all([
     supabase.from("products").select("*").order("part_code"),

@@ -26,6 +26,7 @@ interface Customer {
 
 interface Props {
   initialCustomers: Customer[];
+  userRole?: string | null;
 }
 
 const emptyForm = {
@@ -39,7 +40,8 @@ const emptyForm = {
   ],
 };
 
-export default function CustomersClient({ initialCustomers }: Props) {
+export default function CustomersClient({ initialCustomers, userRole = null }: Props) {
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
   const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -54,6 +56,7 @@ export default function CustomersClient({ initialCustomers }: Props) {
   );
 
   const openModal = (mode: 'add' | 'edit', customer: Customer | null = null) => {
+    if (!canMutate) return;
     setError(null);
     setModalMode(mode);
     if (mode === 'edit' && customer) {
@@ -138,12 +141,14 @@ export default function CustomersClient({ initialCustomers }: Props) {
           <h1 className="text-2xl font-black text-slate-800">Master Pelanggan</h1>
           <p className="text-sm text-slate-500">Kelola daftar klien (B2B) dan multi-alamat pengiriman.</p>
         </div>
-        <button onClick={() => openModal('add')} className="btn-primary w-full md:w-auto">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          Tambah Pelanggan
-        </button>
+        {canMutate && (
+          <button onClick={() => openModal('add')} className="btn-primary w-full md:w-auto">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Tambah Pelanggan
+          </button>
+        )}
       </div>
 
       {/* PENCARIAN */}
@@ -198,18 +203,20 @@ export default function CustomersClient({ initialCustomers }: Props) {
                     </span>
                   </div>
                 </div>
-                <div className="flex flex-col gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => openModal('edit', c)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg transition-colors" title="Edit Pelanggan">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                    </svg>
-                  </button>
-                  <button onClick={() => handleDelete(c.id, c.company_name)} className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors" title="Hapus Pelanggan">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                  </button>
-                </div>
+                {canMutate && (
+                  <div className="flex flex-col gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => openModal('edit', c)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg transition-colors" title="Edit Pelanggan">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                      </svg>
+                    </button>
+                    <button onClick={() => handleDelete(c.id, c.company_name)} className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors" title="Hapus Pelanggan">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="p-5 flex-1 flex flex-col gap-3 bg-white">
@@ -241,7 +248,7 @@ export default function CustomersClient({ initialCustomers }: Props) {
 
       {/* MODAL ADD/EDIT */}
       <Modal
-        isOpen={isModalOpen}
+        isOpen={canMutate && isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={modalMode === 'add' ? 'Tambah Pelanggan Baru' : 'Edit Data Pelanggan'}
         footer={
