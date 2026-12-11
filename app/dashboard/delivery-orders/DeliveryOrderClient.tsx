@@ -1,288 +1,337 @@
-"use client";
-import { useMemo } from "react";
-import Link from "next/link";
-import type { Tables } from "@/lib/database.types";
-import { DeliveryStatusBadge } from "@/components/ui/status-badges";
-import { usePersistentFilters } from "@/lib/use-persistent-filters";
+'use client';
 
-type DeliveryOrderListRow = Tables<"delivery_orders"> & {
-  sales_orders: (Pick<Tables<"sales_orders">, "so_number" | "customer_id"> & {
-    customers: Pick<Tables<"customers">, "company_name"> | null;
-    sales_order_items: Pick<Tables<"sales_order_items">, "id" | "qty">[];
-  }) | null;
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Eye, Loader2, Plus, Search, Truck } from 'lucide-react';
+import type { Tables } from '@/lib/database.types';
+import { fmtDateID } from '@/lib/format';
+import { DeliveryStatusBadge, StatusBadge } from '@/components/ui/status-badges';
+import PageHeader from '@/components/ui/PageHeader';
+import FilterBar from '@/components/ui/FilterBar';
+import DataTable, { type DataTableColumnDef } from '@/components/ui/DataTable';
+import Modal from '@/components/ui/Modal';
+import EmptyState from '@/components/ui/EmptyState';
+import { useToast } from '@/components/ui/Alert';
+import { usePersistentFilters } from '@/lib/use-persistent-filters';
+import {
+  fetchDeliverableSalesOrdersAction,
+  type DeliverableSalesOrderOption,
+} from './actions';
+
+type DeliveryOrderListRow = Tables<'delivery_orders'> & {
+  sales_orders:
+    | (Pick<Tables<'sales_orders'>, 'so_number' | 'customer_id'> & {
+        customers: Pick<Tables<'customers'>, 'company_name'> | null;
+        sales_order_items: Pick<Tables<'sales_order_items'>, 'id' | 'qty'>[];
+      })
+    | null;
   delivery_order_items: Pick<
-    Tables<"delivery_order_items">,
-    "qty_delivered" | "so_item_id"
+    Tables<'delivery_order_items'>,
+    'qty_delivered' | 'so_item_id'
   >[];
-  calculatedStatus: "Partial" | "Completed";
+  calculatedStatus: 'Partial' | 'Completed';
 };
 
-const DO_FILTER_DEFAULTS = { q: "", customer: "" };
+const DO_FILTER_DEFAULTS = {
+  q: '',
+  customer: '',
+  page: '1',
+  pageSize: '25',
+};
 
 export default function DeliveryOrderListClient({
   initialOrders,
-  userRole: _userRole = null,
+  totalCount,
+  pageIndex,
+  pageSize,
+  customerOptions,
+  userRole = null,
 }: {
   initialOrders: DeliveryOrderListRow[];
+  totalCount: number;
+  pageIndex: number;
+  pageSize: number;
+  customerOptions: { id: string; name: string }[];
   userRole?: string | null;
 }) {
-  void _userRole;
-  const { filters, setFilter, resetFilters, hasActiveFilters } =
-    usePersistentFilters("filters:delivery-orders", DO_FILTER_DEFAULTS);
-  const deliveryOrders = initialOrders;
+  const router = useRouter();
+  const toast = useToast();
+  const canMutate = userRole === 'admin' || userRole === 'superadmin';
 
-  const customerOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const doItem of deliveryOrders) {
-      const cid = doItem.sales_orders?.customer_id;
-      const cname = doItem.sales_orders?.customers?.company_name;
-      if (cid && cname) {
-        map.set(cid, cname);
-      }
+  const { filters, setFilter, setPageState, resetFilters, hasActiveFilters } =
+    usePersistentFilters('filters:delivery-orders', DO_FILTER_DEFAULTS);
+
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  useEffect(() => {
+    setSearchDraft(filters.q);
+  }, [filters.q]);
+
+  useEffect(() => {
+    if (searchDraft === filters.q) return;
+    const t = setTimeout(() => setFilter('q', searchDraft), 250);
+    return () => clearTimeout(t);
+  }, [searchDraft, filters.q, setFilter]);
+
+  // Modal Pemilih SO dengan Sisa Kirim > 0 (Pintu "Buat DO")
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [loadingSOs, setLoadingSOs] = useState(false);
+  const [deliverableSOs, setDeliverableSOs] = useState<
+    DeliverableSalesOrderOption[]
+  >([]);
+  const [pickerSearch, setPickerSearch] = useState('');
+
+  const handleOpenPicker = async () => {
+    if (!canMutate) return;
+    setIsPickerOpen(true);
+    setPickerSearch('');
+    setLoadingSOs(true);
+    const res = await fetchDeliverableSalesOrdersAction();
+    setLoadingSOs(false);
+    if (!res.success) {
+      toast.error(`Gagal memuat daftar SO: ${res.error}`, 'Error');
+      return;
     }
-    return Array.from(map.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name, "id"));
-  }, [deliveryOrders]);
+    setDeliverableSOs(res.data);
+  };
 
-  const searchLower = filters.q.trim().toLowerCase();
-  const filteredOrders = deliveryOrders.filter((doItem) => {
-    const matchSearch =
-      !searchLower ||
-      doItem.do_number?.toLowerCase().includes(searchLower) ||
-      (doItem.sales_orders?.so_number &&
-        doItem.sales_orders.so_number.toLowerCase().includes(searchLower)) ||
-      (doItem.sales_orders?.customers?.company_name &&
-        doItem.sales_orders.customers.company_name
-          .toLowerCase()
-          .includes(searchLower));
+  const filteredDeliverableSOs = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    if (!q) return deliverableSOs;
+    return deliverableSOs.filter(
+      (s) =>
+        s.so_number.toLowerCase().includes(q) ||
+        s.customer_name.toLowerCase().includes(q) ||
+        s.po_number.toLowerCase().includes(q),
+    );
+  }, [deliverableSOs, pickerSearch]);
 
-    if (!matchSearch) return false;
-    if (filters.customer && doItem.sales_orders?.customer_id !== filters.customer) {
-      return false;
-    }
-    return true;
-  });
-
+  const columns = useMemo<DataTableColumnDef<DeliveryOrderListRow>[]>(
+    () => [
+      {
+        accessorKey: 'do_number',
+        header: 'No. Surat Jalan',
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/delivery-orders/${row.original.id}`}
+            className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+          >
+            {row.original.do_number}
+          </Link>
+        ),
+      },
+      {
+        id: 'so_number',
+        header: 'Ref. Sales Order',
+        accessorFn: (r) => r.sales_orders?.so_number ?? '',
+        cell: ({ row }) =>
+          row.original.so_id ? (
+            <Link
+              href={`/dashboard/sales-orders/${row.original.so_id}`}
+              className="inline-block bg-slate-100 hover:bg-blue-50 border border-slate-200 px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-700 hover:text-blue-700 transition-colors whitespace-nowrap"
+            >
+              {row.original.sales_orders?.so_number || '-'}
+            </Link>
+          ) : (
+            <span className="text-xs text-slate-400">-</span>
+          ),
+      },
+      {
+        accessorKey: 'delivery_date',
+        header: 'Tanggal Kirim',
+        meta: { numeric: true },
+        cell: ({ row }) => (
+          <span className="text-xs text-slate-700 whitespace-nowrap">
+            {fmtDateID(row.original.delivery_date || row.original.created_at || '')}
+          </span>
+        ),
+      },
+      {
+        id: 'customer',
+        header: 'Pelanggan (Ship To)',
+        accessorFn: (r) => r.sales_orders?.customers?.company_name ?? '',
+        cell: ({ row }) => (
+          <span className="font-semibold text-slate-800 text-xs sm:text-sm">
+            {row.original.sales_orders?.customers?.company_name || (
+              <span className="text-rose-500 italic font-normal">
+                Klien Terhapus
+              </span>
+            )}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'calculatedStatus',
+        header: 'Status Pengiriman SO',
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <DeliveryStatusBadge status={row.original.calculatedStatus} />
+        ),
+      },
+      {
+        id: 'actions',
+        header: 'Aksi',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/delivery-orders/${row.original.id}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Buka
+          </Link>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10 animate-in fade-in duration-500 text-black">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 card-modern p-6 border-l-4 border-l-teal-500">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800">
-            Surat Jalan (Delivery Order)
-          </h1>
-          <p className="text-sm text-slate-500 mt-1 font-medium">
-            Pantau status pengiriman fisik suku cadang ke lokasi pelanggan.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-5 max-w-[1520px] mx-auto pb-10">
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/dashboard' },
+          { label: 'Delivery Order (DO)' },
+        ]}
+        title="Surat Jalan (Delivery Order)"
+        subtitle="Pantau status pengiriman fisik suku cadang ke lokasi pelanggan."
+        actions={
+          canMutate && (
+            <button
+              type="button"
+              onClick={handleOpenPicker}
+              className="btn-primary text-xs"
+            >
+              <Plus className="w-4 h-4" />
+              Buat DO
+            </button>
+          )
+        }
+      />
 
-      <div className="card-modern p-4 flex flex-col md:flex-row gap-3">
-        <div className="relative flex-1">
-          <input
-            type="text"
-            placeholder="Cari berdasarkan No. DO, No. SO, atau Nama Klien..."
-            className="input-modern pl-11 text-sm font-bold text-teal-900 focus:border-teal-500 focus:ring-teal-500/20 w-full"
-            value={filters.q}
-            onChange={(e) => setFilter("q", e.target.value)}
-          />
-          <svg
-            className="w-5 h-5 absolute left-4 top-3 text-slate-400"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-        </div>
-        <div className="md:w-72 shrink-0">
-          <select
-            aria-label="Filter Nama Perusahaan"
-            value={filters.customer}
-            onChange={(e) => setFilter("customer", e.target.value)}
-            className="input-modern w-full font-semibold text-slate-700 bg-slate-50 focus:border-teal-500 focus:ring-teal-500/20"
-          >
-            <option value="">Semua Perusahaan</option>
-            {customerOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="button"
-          onClick={resetFilters}
-          disabled={!hasActiveFilters}
-          className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+      <FilterBar
+        searchValue={searchDraft}
+        onSearchChange={setSearchDraft}
+        searchPlaceholder="Cari berdasarkan No. DO, No. SO, atau Nama Klien..."
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchDraft('');
+          resetFilters();
+        }}
+      >
+        <select
+          aria-label="Filter Nama Perusahaan"
+          value={filters.customer}
+          onChange={(e) => setFilter('customer', e.target.value)}
+          className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 max-w-[220px]"
         >
-          Reset Filter
-        </button>
-      </div>
+          <option value="">Semua Perusahaan</option>
+          {customerOptions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </FilterBar>
 
-      {filteredOrders.length === 0 ? (
-        <div className="card-modern p-16 text-center flex flex-col items-center justify-center border-dashed border-2 bg-slate-50/50">
-          <h3 className="text-lg font-black text-slate-700">
-            Tidak ada pengiriman
-          </h3>
-          <p className="text-sm text-slate-500 mt-1 font-medium">
-            Belum ada Surat Jalan yang diterbitkan dari modul Sales Order.
+      <DataTable
+        data={initialOrders}
+        columns={columns}
+        getRowId={(r) => r.id}
+        manualPagination
+        totalRows={totalCount}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        onPaginationChange={(next) =>
+          setPageState(next.pageIndex, next.pageSize)
+        }
+        minWidthClass="min-w-[820px]"
+        emptyIcon={<Truck className="w-5 h-5" />}
+        emptyTitle="Tidak ada Surat Jalan"
+        emptyDescription="Belum ada Surat Jalan yang cocok dengan filter aktif."
+      />
+
+      {/* MODAL PEMILIH SALES ORDER DENGAN SISA KIRIM > 0 */}
+      <Modal
+        isOpen={isPickerOpen && canMutate}
+        onClose={() => setIsPickerOpen(false)}
+        title="Pilih Sales Order untuk Surat Jalan"
+        maxWidthClass="md:max-w-2xl"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500">
+            Hanya menampilkan Sales Order aktif yang masih memiliki sisa kirim
+            (backorder) lebih dari 0.
           </p>
-        </div>
-      ) : (
-        <>
-          {/* ── TAMPILAN TABEL (DESKTOP) ── */}
-          <div className="hidden md:block card-modern overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[900px]">
-                <thead className="bg-slate-50 border-b-2 border-slate-200">
-                  <tr>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">
-                      No. Surat Jalan
-                    </th>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">
-                      Ref. Sales Order
-                    </th>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">
-                      Tanggal Kirim
-                    </th>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">
-                      Klien (Ship To)
-                    </th>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider text-center">
-                      Status
-                    </th>
-                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider text-center w-32">
-                      Aksi
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredOrders.map((doItem) => (
-                    <tr
-                      key={doItem.id}
-                      className="hover:bg-teal-50/50 transition-colors group"
-                    >
-                      <td className="p-4">
-                        <div className="font-mono text-sm font-black text-teal-700">
-                          {doItem.do_number}
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <div className="inline-block bg-slate-100 border border-slate-200 px-2.5 py-1 rounded text-[11px] font-mono font-bold text-slate-600 shadow-sm">
-                          {doItem.sales_orders?.so_number || "-"}
-                        </div>
-                      </td>
-                      <td className="p-4 text-sm font-bold text-slate-700">
-                        {new Date(
-                          doItem.delivery_date || doItem.created_at || "",
-                        ).toLocaleDateString("id-ID", {
-                          day: "2-digit",
-                          month: "long",
-                          year: "numeric",
-                        })}
-                      </td>
-                      <td className="p-4 text-sm font-black text-slate-800 uppercase">
-                        {doItem.sales_orders?.customers?.company_name || (
-                          <span className="text-rose-400 italic">
-                            Klien Terhapus
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-4 text-center">
-                        <DeliveryStatusBadge status={doItem.calculatedStatus} />
-                      </td>
-                      <td className="p-4 text-center">
-                        <Link
-                          href={`/dashboard/delivery-orders/${doItem.id}`}
-                          className="text-xs font-bold text-teal-700 bg-white border border-teal-200 hover:bg-teal-600 hover:text-white hover:border-teal-600 px-4 py-2 rounded-xl transition-all shadow-sm inline-flex items-center gap-1.5 w-full justify-center"
-                        >
-                          Buka
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Cari No. SO, Customer, atau No. PO..."
+              value={pickerSearch}
+              onChange={(e) => setPickerSearch(e.target.value)}
+              className="input-modern pl-9 py-2 text-xs"
+            />
+          </div>
+
+          {loadingSOs ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+              Memuat daftar Sales Order siap kirim...
             </div>
-          </div>
-
-          {/* ── TAMPILAN KARTU (MOBILE) ── */}
-          <div className="md:hidden space-y-3">
-            {filteredOrders.map((doItem) => (
-              <Link
-                key={doItem.id}
-                href={`/dashboard/delivery-orders/${doItem.id}`}
-                className="block card-modern p-4 active:scale-[0.99] transition-transform"
-              >
-                <div className="flex items-start justify-between gap-3">
+          ) : filteredDeliverableSOs.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Truck className="w-5 h-5" />}
+              title="Tidak ada SO dengan sisa kirim"
+              description="Semua Sales Order aktif telah terkirim penuh atau tidak cocok dengan pencarian."
+            />
+          ) : (
+            <div className="max-h-[55vh] overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {filteredDeliverableSOs.map((so) => (
+                <button
+                  key={so.so_id}
+                  type="button"
+                  onClick={() => {
+                    setIsPickerOpen(false);
+                    router.push(
+                      `/dashboard/delivery-orders/create?so_id=${so.so_id}`,
+                    );
+                  }}
+                  className="w-full text-left px-4 py-3 hover:bg-blue-50/50 transition-colors flex items-center justify-between gap-3"
+                >
                   <div className="min-w-0">
-                    <div className="font-mono text-sm font-black text-teal-700 truncate">
-                      {doItem.do_number}
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-blue-700">
+                        {so.so_number}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        PO: {so.po_number || '-'}
+                      </span>
                     </div>
-                    <div className="mt-1 inline-block bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-[10px] font-mono font-bold text-slate-600">
-                      SO: {doItem.sales_orders?.so_number || "-"}
-                    </div>
+                    <p className="text-sm font-semibold text-slate-800 truncate mt-0.5">
+                      {so.customer_name}
+                    </p>
+                    <p className="text-[11px] text-slate-400 tabular-nums">
+                      {so.so_date ? fmtDateID(so.so_date) : '-'} ·{' '}
+                      {so.remaining_items_count} baris masih tersisa
+                    </p>
                   </div>
-                  <DeliveryStatusBadge status={doItem.calculatedStatus} />
-                </div>
 
-                <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-400 font-bold uppercase tracking-wider w-20 shrink-0">
-                      Klien
-                    </span>
-                    <span className="font-black text-slate-800 uppercase truncate">
-                      {doItem.sales_orders?.customers?.company_name || (
-                        <span className="text-rose-400 italic normal-case">
-                          Klien Terhapus
-                        </span>
-                      )}
-                    </span>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <StatusBadge tone="warning" className="tabular-nums">
+                      Sisa {so.remaining_qty_total} / {so.ordered_qty_total}
+                    </StatusBadge>
+                    <ArrowRight className="w-4 h-4 text-slate-400" />
                   </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-400 font-bold uppercase tracking-wider w-20 shrink-0">
-                      Tgl Kirim
-                    </span>
-                    <span className="font-bold text-slate-700">
-                      {new Date(
-                        doItem.delivery_date || doItem.created_at || "",
-                      ).toLocaleDateString("id-ID", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center justify-end gap-1.5 text-xs font-bold text-teal-700">
-                  Buka detail
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9 5l7 7-7 7"
-                    />
-                  </svg>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

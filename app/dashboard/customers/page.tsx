@@ -1,17 +1,37 @@
 // app/dashboard/customers/page.tsx
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
+import {
+  parsePaginationParams,
+  sanitizeSearchPattern,
+} from '@/lib/pagination';
 import CustomersClient from './CustomersClient';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CustomersPage() {
-  const supabase = await createClient();
+type CustomersSearchParams = {
+  q?: string;
+  page?: string;
+  pageSize?: string;
+};
 
-  const [{ data: customers }, userRes] = await Promise.all([
-    supabase
-      .from('customers')
-      .select(`*, customer_addresses (*)`)
-      .order('company_name', { ascending: true }),
+export default async function CustomersPage({
+  searchParams,
+}: {
+  searchParams: Promise<CustomersSearchParams>;
+}) {
+  const sp = await searchParams;
+  const supabase = await createClient();
+  const { pageIndex, pageSize, from, to } = parsePaginationParams(sp);
+  const q = sanitizeSearchPattern(sp.q);
+
+  const [matchedAddrRes, userRes] = await Promise.all([
+    q
+      ? supabase
+          .from('customer_addresses')
+          .select('customer_id')
+          .ilike('pic_name', `%${q}%`)
+      : Promise.resolve({ data: [] as { customer_id: string }[] }),
     supabase.auth.getUser(),
   ]);
 
@@ -25,10 +45,38 @@ export default async function CustomersPage() {
     userRole = profile?.role?.toLowerCase() ?? null;
   }
 
+  let query = supabase
+    .from('customers')
+    .select(`*, customer_addresses (*)`, { count: 'exact' });
+
+  if (q) {
+    const addrCustIds = Array.from(
+      new Set((matchedAddrRes.data ?? []).map((a) => a.customer_id)),
+    );
+    const orParts = [
+      `company_name.ilike.%${q}%`,
+      `email.ilike.%${q}%`,
+      `phone.ilike.%${q}%`,
+    ];
+    if (addrCustIds.length > 0) {
+      orParts.push(`id.in.(${addrCustIds.join(',')})`);
+    }
+    query = query.or(orParts.join(','));
+  }
+
+  const { data: customers, count } = await query
+    .order('company_name', { ascending: true })
+    .range(from, to);
+
   return (
-    <CustomersClient
-      initialCustomers={customers || []}
-      userRole={userRole}
-    />
+    <Suspense fallback={null}>
+      <CustomersClient
+        initialCustomers={customers || []}
+        totalCount={count ?? 0}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        userRole={userRole}
+      />
+    </Suspense>
   );
 }

@@ -709,6 +709,27 @@ export default function MonitoringClient({
         }
       />
 
+      {/* ─── PERINGATAN EKSPLISIT BILA DATA TERPOTONG BATAS MUAT ─── */}
+      {data.truncationWarnings && data.truncationWarnings.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5 shadow-sm"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">
+              Sebagian data Monitoring terpotong batas muat — angka ringkasan
+              mungkin belum mencakup seluruh riwayat lama:
+            </p>
+            <ul className="list-disc list-inside space-y-0.5 text-amber-800">
+              {data.truncationWarnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {/* ─── STRIP 4 KPI BULAN INI (FLAT PUTIH + BORDER) ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">

@@ -1,23 +1,40 @@
+import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
+import {
+  parsePaginationParams,
+  sanitizeSearchPattern,
+} from '@/lib/pagination';
 import ProductClient from './ProductClient';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProductsPage() {
-  const supabase = await createClient();
+type ProductSearchParams = {
+  q?: string;
+  page?: string;
+  pageSize?: string;
+};
 
-  const [{ data: products }, { data: purchaseItems, error: purchaseError }, userRes] =
-    await Promise.all([
-      supabase
-        .from('products')
-        .select('*')
-        .order('part_code', { ascending: true })
-        .limit(5000),
-      supabase
-        .from('purchase_items')
-        .select('product_id, unit_price, purchases(purchase_date, created_at)'),
-      supabase.auth.getUser(),
-    ]);
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<ProductSearchParams>;
+}) {
+  const sp = await searchParams;
+  const supabase = await createClient();
+  const { pageIndex, pageSize, from, to } = parsePaginationParams(sp);
+  const q = sanitizeSearchPattern(sp.q);
+
+  let query = supabase.from('products').select('*', { count: 'exact' });
+  if (q) {
+    query = query.or(
+      `part_code.ilike.%${q}%,part_name.ilike.%${q}%,remark.ilike.%${q}%`,
+    );
+  }
+
+  const [{ data: products, count }, userRes] = await Promise.all([
+    query.order('part_code', { ascending: true }).range(from, to),
+    supabase.auth.getUser(),
+  ]);
 
   let userRole: string | null = null;
   if (userRes.data.user) {
@@ -29,49 +46,64 @@ export default async function ProductsPage() {
     userRole = profile?.role?.toLowerCase() ?? null;
   }
 
+  const pageProducts = products ?? [];
+  const pageProductIds = pageProducts.map((p) => p.id);
   const lastPurchasePrices: Record<string, number> = {};
 
-  if (!purchaseError && purchaseItems) {
-    const latestMeta: Record<
-      string,
-      { purchaseDate: string; createdAt: string; unitPrice: number }
-    > = {};
+  // Tarik harga beli terakhir HANYA untuk produk di halaman aktif
+  if (pageProductIds.length > 0) {
+    const { data: purchaseItems, error: purchaseError } = await supabase
+      .from('purchase_items')
+      .select('product_id, unit_price, purchases(purchase_date, created_at)')
+      .in('product_id', pageProductIds);
 
-    for (const row of purchaseItems) {
-      const purchaseRel = Array.isArray(row.purchases)
-        ? row.purchases[0]
-        : row.purchases;
-      if (!purchaseRel?.purchase_date) continue;
+    if (!purchaseError && purchaseItems) {
+      const latestMeta: Record<
+        string,
+        { purchaseDate: string; createdAt: string; unitPrice: number }
+      > = {};
 
-      const dateStr = purchaseRel.purchase_date;
-      const createdAtStr = purchaseRel.created_at ?? '';
-      const existing = latestMeta[row.product_id];
+      for (const row of purchaseItems) {
+        const purchaseRel = Array.isArray(row.purchases)
+          ? row.purchases[0]
+          : row.purchases;
+        if (!purchaseRel?.purchase_date) continue;
 
-      const isNewer =
-        !existing ||
-        dateStr > existing.purchaseDate ||
-        (dateStr === existing.purchaseDate &&
-          createdAtStr > existing.createdAt);
+        const dateStr = purchaseRel.purchase_date;
+        const createdAtStr = purchaseRel.created_at ?? '';
+        const existing = latestMeta[row.product_id];
 
-      if (isNewer) {
-        latestMeta[row.product_id] = {
-          purchaseDate: dateStr,
-          createdAt: createdAtStr,
-          unitPrice: Number(row.unit_price),
-        };
+        const isNewer =
+          !existing ||
+          dateStr > existing.purchaseDate ||
+          (dateStr === existing.purchaseDate &&
+            createdAtStr > existing.createdAt);
+
+        if (isNewer) {
+          latestMeta[row.product_id] = {
+            purchaseDate: dateStr,
+            createdAt: createdAtStr,
+            unitPrice: Number(row.unit_price),
+          };
+        }
       }
-    }
 
-    for (const [productId, meta] of Object.entries(latestMeta)) {
-      lastPurchasePrices[productId] = meta.unitPrice;
+      for (const [productId, meta] of Object.entries(latestMeta)) {
+        lastPurchasePrices[productId] = meta.unitPrice;
+      }
     }
   }
 
   return (
-    <ProductClient
-      initialProducts={products || []}
-      lastPurchasePrices={lastPurchasePrices}
-      userRole={userRole}
-    />
+    <Suspense fallback={null}>
+      <ProductClient
+        initialProducts={pageProducts}
+        totalCount={count ?? 0}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        lastPurchasePrices={lastPurchasePrices}
+        userRole={userRole}
+      />
+    </Suspense>
   );
 }

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
+const PAGINATION_KEYS = new Set(['page', 'pageSize']);
+
 /**
- * Sinkronisasi filter daftar dengan URL search params (sumber kebenaran)
- * dan cermin di sessionStorage (memulihkan filter saat halaman dibuka tanpa params,
- * misalnya lewat menu sidebar setelah keluar dari halaman detail).
+ * Sinkronisasi filter daftar & pagination server dengan URL search params
+ * (sumber kebenaran) dan cermin di sessionStorage (memulihkan filter saat
+ * halaman dibuka tanpa params, misalnya lewat menu sidebar).
  */
 export function usePersistentFilters<T extends Record<string, string>>(
   storageKey: string,
@@ -17,7 +19,10 @@ export function usePersistentFilters<T extends Record<string, string>>(
   const searchParams = useSearchParams();
 
   const defaultsRef = useRef(defaults);
-  const keys = useMemo(() => Object.keys(defaultsRef.current) as (keyof T)[], []);
+  const keys = useMemo(
+    () => Object.keys(defaultsRef.current) as (keyof T)[],
+    [],
+  );
 
   const readFromParams = useCallback(
     (params: URLSearchParams): T => {
@@ -33,7 +38,12 @@ export function usePersistentFilters<T extends Record<string, string>>(
     [keys],
   );
 
-  const [filters, setFilters] = useState<T>(() => readFromParams(searchParams));
+  const [filters, setFiltersState] = useState<T>(() =>
+    readFromParams(searchParams),
+  );
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+
   const searchString = searchParams.toString();
 
   useEffect(() => {
@@ -41,7 +51,7 @@ export function usePersistentFilters<T extends Record<string, string>>(
     const hasRelevantParam = keys.some((k) => currentParams.has(String(k)));
 
     if (hasRelevantParam) {
-      setFilters(readFromParams(currentParams));
+      setFiltersState(readFromParams(currentParams));
       try {
         window.sessionStorage.setItem(storageKey, currentParams.toString());
       } catch {
@@ -56,8 +66,10 @@ export function usePersistentFilters<T extends Record<string, string>>(
         const savedParams = new URLSearchParams(saved);
         const hasSavedRelevant = keys.some((k) => savedParams.has(String(k)));
         if (hasSavedRelevant) {
-          setFilters(readFromParams(savedParams));
-          router.replace(`${pathname}?${savedParams.toString()}`, { scroll: false });
+          setFiltersState(readFromParams(savedParams));
+          router.replace(`${pathname}?${savedParams.toString()}`, {
+            scroll: false,
+          });
           return;
         }
       }
@@ -65,12 +77,13 @@ export function usePersistentFilters<T extends Record<string, string>>(
       // Abaikan bila sessionStorage tidak tersedia
     }
 
-    setFilters({ ...defaultsRef.current });
+    setFiltersState({ ...defaultsRef.current });
   }, [keys, pathname, readFromParams, router, searchString, storageKey]);
 
   const commit = useCallback(
     (next: T) => {
-      setFilters(next);
+      setFiltersState(next);
+      filtersRef.current = next;
       const params = new URLSearchParams();
       for (const k of keys) {
         const v = next[k];
@@ -95,9 +108,39 @@ export function usePersistentFilters<T extends Record<string, string>>(
 
   const setFilter = useCallback(
     <K extends keyof T>(key: K, value: T[K]) => {
-      commit({ ...filters, [key]: value });
+      const next = { ...filtersRef.current, [key]: value };
+      // Saat mengubah filter selain pagination, reset halaman kembali ke 1
+      if (
+        !PAGINATION_KEYS.has(String(key)) &&
+        'page' in defaultsRef.current
+      ) {
+        (next as Record<string, string>).page =
+          defaultsRef.current['page'] ?? '1';
+      }
+      commit(next);
     },
-    [commit, filters],
+    [commit],
+  );
+
+  const setFilters = useCallback(
+    (patch: Partial<T>) => {
+      commit({ ...filtersRef.current, ...patch });
+    },
+    [commit],
+  );
+
+  const setPageState = useCallback(
+    (nextPageIndex: number, nextPageSize?: number) => {
+      const next = { ...filtersRef.current } as Record<string, string>;
+      if ('page' in defaultsRef.current) {
+        next.page = String(Math.max(1, nextPageIndex + 1));
+      }
+      if (nextPageSize !== undefined && 'pageSize' in defaultsRef.current) {
+        next.pageSize = String(nextPageSize);
+      }
+      commit(next as T);
+    },
+    [commit],
   );
 
   const resetFilters = useCallback(() => {
@@ -105,9 +148,21 @@ export function usePersistentFilters<T extends Record<string, string>>(
   }, [commit]);
 
   const hasActiveFilters = useMemo(
-    () => keys.some((k) => filters[k] !== defaultsRef.current[k]),
+    () =>
+      keys.some(
+        (k) =>
+          !PAGINATION_KEYS.has(String(k)) &&
+          filters[k] !== defaultsRef.current[k],
+      ),
     [filters, keys],
   );
 
-  return { filters, setFilter, resetFilters, hasActiveFilters };
+  return {
+    filters,
+    setFilter,
+    setFilters,
+    setPageState,
+    resetFilters,
+    hasActiveFilters,
+  };
 }

@@ -1,10 +1,16 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import PageHeader from '@/components/ui/PageHeader';
+import FilterBar from '@/components/ui/FilterBar';
+import DataTable, { type DataTableColumnDef } from '@/components/ui/DataTable';
+import { StatusBadge } from '@/components/ui/status-badges';
 import { addCustomer, updateCustomer, deleteCustomer } from './actions';
 import { useToast } from '@/components/ui/Alert';
-import { getErrorMessage } from "@/lib/errors";
+import { getErrorMessage } from '@/lib/errors';
+import { usePersistentFilters } from '@/lib/use-persistent-filters';
 
 interface Address {
   id: string;
@@ -26,8 +32,17 @@ interface Customer {
 
 interface Props {
   initialCustomers: Customer[];
+  totalCount: number;
+  pageIndex: number;
+  pageSize: number;
   userRole?: string | null;
 }
+
+const CUSTOMER_FILTER_DEFAULTS = {
+  q: '',
+  page: '1',
+  pageSize: '25',
+};
 
 const emptyForm = {
   id: '',
@@ -36,59 +51,106 @@ const emptyForm = {
   phone: '',
   requires_invoice_on_do: false,
   addresses: [
-    { id: '', address_type: 'Billing', pic_name: '', pic_phone: '', complete_address: '', is_default: true },
+    {
+      id: '',
+      address_type: 'Billing',
+      pic_name: '',
+      pic_phone: '',
+      complete_address: '',
+      is_default: true,
+    },
   ],
 };
 
-export default function CustomersClient({ initialCustomers, userRole = null }: Props) {
+export default function CustomersClient({
+  initialCustomers,
+  totalCount,
+  pageIndex,
+  pageSize,
+  userRole = null,
+}: Props) {
   const canMutate = userRole === 'admin' || userRole === 'superadmin';
   const [isPending, startTransition] = useTransition();
-  const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [formData, setFormData] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
 
-  const filteredCustomers = initialCustomers.filter(c =>
-    c.company_name?.toLowerCase().includes(search.toLowerCase()) ||
-    c.customer_addresses?.some(addr => addr.pic_name?.toLowerCase().includes(search.toLowerCase()))
-  );
+  const { filters, setFilter, setPageState, resetFilters, hasActiveFilters } =
+    usePersistentFilters('filters:customers', CUSTOMER_FILTER_DEFAULTS);
 
-  const openModal = (mode: 'add' | 'edit', customer: Customer | null = null) => {
-    if (!canMutate) return;
-    setError(null);
-    setModalMode(mode);
-    if (mode === 'edit' && customer) {
-      setFormData({
-        id: customer.id,
-        company_name: customer.company_name || '',
-        email: customer.email || '',
-        phone: customer.phone || '',
-        requires_invoice_on_do: customer.requires_invoice_on_do || false,
-        addresses: customer.customer_addresses?.length > 0
-          ? customer.customer_addresses.map(addr => ({
-              ...addr,
-              pic_phone: addr.pic_phone || '',
-              is_default: addr.is_default ?? false,
-            }))
-          : [{ id: '', address_type: 'Billing', pic_name: '', pic_phone: '', complete_address: '', is_default: true }],
-      });
-    } else {
-      setFormData(emptyForm);
-    }
-    setIsModalOpen(true);
-  };
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  useEffect(() => {
+    setSearchDraft(filters.q);
+  }, [filters.q]);
+
+  useEffect(() => {
+    if (searchDraft === filters.q) return;
+    const t = setTimeout(() => setFilter('q', searchDraft), 250);
+    return () => clearTimeout(t);
+  }, [searchDraft, filters.q, setFilter]);
+
+  const openModal = useCallback(
+    (mode: 'add' | 'edit', customer: Customer | null = null) => {
+      if (!canMutate) return;
+      setError(null);
+      setModalMode(mode);
+      if (mode === 'edit' && customer) {
+        setFormData({
+          id: customer.id,
+          company_name: customer.company_name || '',
+          email: customer.email || '',
+          phone: customer.phone || '',
+          requires_invoice_on_do: customer.requires_invoice_on_do || false,
+          addresses:
+            customer.customer_addresses?.length > 0
+              ? customer.customer_addresses.map((addr) => ({
+                  ...addr,
+                  pic_phone: addr.pic_phone || '',
+                  is_default: addr.is_default ?? false,
+                }))
+              : [
+                  {
+                    id: '',
+                    address_type: 'Billing',
+                    pic_name: '',
+                    pic_phone: '',
+                    complete_address: '',
+                    is_default: true,
+                  },
+                ],
+        });
+      } else {
+        setFormData(emptyForm);
+      }
+      setIsModalOpen(true);
+    },
+    [canMutate],
+  );
 
   const addAddressField = () => {
     setFormData({
       ...formData,
-      addresses: [...formData.addresses, { id: '', address_type: 'Shipping', pic_name: '', pic_phone: '', complete_address: '', is_default: false }],
+      addresses: [
+        ...formData.addresses,
+        {
+          id: '',
+          address_type: 'Shipping',
+          pic_name: '',
+          pic_phone: '',
+          complete_address: '',
+          is_default: false,
+        },
+      ],
     });
   };
 
   const removeAddressField = (i: number) => {
-    setFormData({ ...formData, addresses: formData.addresses.filter((_, idx) => idx !== i) });
+    setFormData({
+      ...formData,
+      addresses: formData.addresses.filter((_, idx) => idx !== i),
+    });
   };
 
   const updateAddressField = (
@@ -115,233 +177,390 @@ export default function CustomersClient({ initialCustomers, userRole = null }: P
         setIsModalOpen(false);
       } catch (err) {
         setError(getErrorMessage(err));
-        toast.error(`Gagal menyimpan pelanggan: ${getErrorMessage(err)}`, 'Error');
+        toast.error(
+          `Gagal menyimpan pelanggan: ${getErrorMessage(err)}`,
+          'Error',
+        );
       }
     });
   };
 
-  const handleDelete = (id: string, company_name: string) => {
-    if (!window.confirm(`Yakin ingin menghapus "${company_name}" beserta semua alamatnya?\n(Akan ditolak jika klien sudah punya transaksi)`)) return;
-    startTransition(async () => {
-      try {
-        await deleteCustomer(id);
-        toast.success('Pelanggan berhasil dihapus!', 'Sukses');
-      } catch {
-        toast.error('Gagal menghapus. Pelanggan ini sedang digunakan di dokumen transaksi.', 'Error');
-      }
-    });
-  };
+  const handleDelete = useCallback(
+    (id: string, company_name: string) => {
+      if (
+        !window.confirm(
+          `Yakin ingin menghapus "${company_name}" beserta semua alamatnya?\n(Akan ditolak jika klien sudah punya transaksi)`,
+        )
+      )
+        return;
+      startTransition(async () => {
+        try {
+          await deleteCustomer(id);
+          toast.success('Pelanggan berhasil dihapus!', 'Sukses');
+        } catch {
+          toast.error(
+            'Gagal menghapus. Pelanggan ini sedang digunakan di dokumen transaksi.',
+            'Error',
+          );
+        }
+      });
+    },
+    [toast],
+  );
 
-  return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
-
-      {/* KONTROL ATAS */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800">Master Pelanggan</h1>
-          <p className="text-sm text-slate-500">Kelola daftar klien (B2B) dan multi-alamat pengiriman.</p>
-        </div>
-        {canMutate && (
-          <button onClick={() => openModal('add')} className="btn-primary w-full md:w-auto">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Tambah Pelanggan
-          </button>
-        )}
-      </div>
-
-      {/* PENCARIAN */}
-      <div className="card-modern p-4">
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Cari Nama Perusahaan atau Nama PIC..."
-            className="input-modern pl-10"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </div>
-      </div>
-
-      {/* DATA PELANGGAN */}
-      {isPending ? (
-        <div className="p-10 flex flex-col items-center justify-center gap-4">
-          <div className="w-10 h-10 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin" />
-          <p className="text-slate-400 font-bold animate-pulse">Memperbarui data...</p>
-        </div>
-      ) : filteredCustomers.length === 0 ? (
-        <div className="card-modern p-16 text-center flex flex-col items-center justify-center border-dashed border-2">
-          <svg className="w-16 h-16 text-slate-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-          </svg>
-          <h3 className="text-lg font-bold text-slate-700">Tidak ada pelanggan</h3>
-          <p className="text-sm text-slate-500 mt-1">Data yang kamu cari tidak ditemukan atau belum ada klien yang terdaftar.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {filteredCustomers.map(c => (
-            <div key={c.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col group overflow-hidden">
-              <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex justify-between items-start gap-4">
-                <div className="flex-1">
-                  <h3 className="text-lg font-black text-slate-800 uppercase leading-tight mb-1">{c.company_name}</h3>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                      </svg>
-                      {c.email || 'Tanpa Email'}
-                    </span>
-                    <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                      </svg>
-                      {c.phone || 'Tanpa Telepon'}
-                    </span>
-                  </div>
-                </div>
-                {canMutate && (
-                  <div className="flex flex-col gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => openModal('edit', c)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg transition-colors" title="Edit Pelanggan">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                      </svg>
-                    </button>
-                    <button onClick={() => handleDelete(c.id, c.company_name)} className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors" title="Hapus Pelanggan">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
+  const columns = useMemo<DataTableColumnDef<Customer>[]>(() => {
+    const cols: DataTableColumnDef<Customer>[] = [
+      {
+        accessorKey: 'company_name',
+        header: 'Nama Perusahaan',
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <div>
+              <div className="font-semibold text-slate-900 text-xs sm:text-sm">
+                {c.company_name}
               </div>
-
-              <div className="p-5 flex-1 flex flex-col gap-3 bg-white">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Daftar Alamat & PIC</h4>
-                <div className="space-y-3 overflow-y-auto custom-scrollbar max-h-[220px] pr-2">
-                  {c.customer_addresses?.map((addr, idx) => (
-                    <div key={addr.id || idx} className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 text-xs">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className={addr.address_type?.toLowerCase() === 'billing' ? 'badge-success' : 'badge-warning'}>
-                          {addr.address_type}
-                        </span>
-                        <div className="text-right">
-                          <span className="font-bold text-slate-800 block">{addr.pic_name}</span>
-                          <span className="text-slate-500 font-mono text-[10px] block">{addr.pic_phone}</span>
-                        </div>
-                      </div>
-                      <div className="text-slate-600 leading-relaxed font-medium">{addr.complete_address}</div>
-                    </div>
-                  ))}
-                  {(!c.customer_addresses || c.customer_addresses.length === 0) && (
-                    <div className="text-xs text-slate-400 italic text-center py-4">Belum ada alamat terdaftar</div>
-                  )}
-                </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {c.email || 'Tanpa email'}
+                {c.phone ? ` · ${c.phone}` : ''}
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          );
+        },
+      },
+      {
+        id: 'pic',
+        header: 'PIC Utama',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const addrs = row.original.customer_addresses || [];
+          const primary = addrs.find((a) => a.is_default) || addrs[0];
+          if (!primary) return <span className="text-xs text-slate-400">—</span>;
+          return (
+            <div className="text-xs">
+              <div className="font-semibold text-slate-800">
+                {primary.pic_name}
+              </div>
+              <div className="text-[11px] text-slate-400 font-mono">
+                {primary.pic_phone || '-'}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'addresses',
+        header: 'Alamat Terdaftar',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const addrs = row.original.customer_addresses || [];
+          const primary = addrs.find((a) => a.is_default) || addrs[0];
+          return (
+            <div className="max-w-xs">
+              <p className="text-xs text-slate-600 truncate">
+                {primary?.complete_address || 'Belum ada alamat'}
+              </p>
+              <span className="text-[11px] text-slate-400">
+                {addrs.length} alamat terdaftar
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'requires_invoice_on_do',
+        header: 'Ref INV di DO',
+        meta: { align: 'center' },
+        cell: ({ row }) =>
+          row.original.requires_invoice_on_do ? (
+            <StatusBadge tone="info">Aktif</StatusBadge>
+          ) : (
+            <span className="text-xs text-slate-400">—</span>
+          ),
+      },
+    ];
+
+    if (canMutate) {
+      cols.push({
+        id: 'actions',
+        header: 'Aksi',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <div className="inline-flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openModal('edit', c)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors"
+              >
+                <Pencil className="w-3 h-3" />
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(c.id, c.company_name)}
+                className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 p-1.5 rounded-md transition-colors"
+                title="Hapus Pelanggan"
+                aria-label={`Hapus ${c.company_name}`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        },
+      });
+    }
+
+    return cols;
+  }, [canMutate, handleDelete, openModal]);
+
+  return (
+    <div className="space-y-5 max-w-[1520px] mx-auto pb-10">
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/dashboard' },
+          { label: 'Master Pelanggan' },
+        ]}
+        title="Master Pelanggan"
+        subtitle={`Kelola daftar klien B2B dan multi-alamat pengiriman (${totalCount} pelanggan).`}
+        actions={
+          canMutate && (
+            <button
+              type="button"
+              onClick={() => openModal('add')}
+              className="btn-primary text-xs"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Pelanggan
+            </button>
+          )
+        }
+      />
+
+      <FilterBar
+        searchValue={searchDraft}
+        onSearchChange={setSearchDraft}
+        searchPlaceholder="Cari Nama Perusahaan, Email, Telepon, atau PIC..."
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchDraft('');
+          resetFilters();
+        }}
+      />
+
+      <DataTable
+        data={initialCustomers}
+        columns={columns}
+        getRowId={(r) => r.id}
+        manualPagination
+        totalRows={totalCount}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        onPaginationChange={(next) =>
+          setPageState(next.pageIndex, next.pageSize)
+        }
+        minWidthClass="min-w-[780px]"
+        emptyIcon={<Users className="w-5 h-5" />}
+        emptyTitle="Tidak ada pelanggan"
+        emptyDescription="Data pelanggan tidak ditemukan atau belum ada klien terdaftar."
+      />
 
       {/* MODAL ADD/EDIT */}
       <Modal
         isOpen={canMutate && isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={modalMode === 'add' ? 'Tambah Pelanggan Baru' : 'Edit Data Pelanggan'}
+        title={
+          modalMode === 'add' ? 'Tambah Pelanggan Baru' : 'Edit Data Pelanggan'
+        }
         footer={
           <>
-            <button type="button" onClick={() => setIsModalOpen(false)} className="btn-secondary">Batal</button>
-            <button type="submit" form="customerForm" disabled={isPending} className="btn-primary">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="customerForm"
+              disabled={isPending}
+              className="btn-primary"
+            >
               {isPending ? 'Menyimpan...' : 'Simpan Pelanggan'}
             </button>
           </>
         }
       >
-        <form id="customerForm" onSubmit={handleSave} className="space-y-8">
+        <form id="customerForm" onSubmit={handleSave} className="space-y-6">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-sm font-medium px-4 py-3 rounded-lg">
-              ⚠️ {error}
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium px-3.5 py-2.5 rounded-lg">
+              {error}
             </div>
           )}
 
           {/* Identitas PT */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-black text-slate-800 border-b border-slate-200 pb-2">1. Identitas Perusahaan Utama</h3>
+          <div className="space-y-3.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-2">
+              1. Identitas Perusahaan Utama
+            </h3>
             <div>
               <label className="label-modern">Nama Perusahaan (B2B)</label>
-              <input type="text" required value={formData.company_name} onChange={e => setFormData({ ...formData, company_name: e.target.value })} className="input-modern uppercase font-bold" placeholder="PT. ANCARA COAL TERMINAL" />
+              <input
+                type="text"
+                required
+                value={formData.company_name}
+                onChange={(e) =>
+                  setFormData({ ...formData, company_name: e.target.value })
+                }
+                className="input-modern uppercase font-semibold mt-1"
+                placeholder="PT. ANCARA COAL TERMINAL"
+              />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               <div>
                 <label className="label-modern">Email Kantor</label>
-                <input type="email" value={formData.email} onChange={e => setFormData({ ...formData, email: e.target.value })} className="input-modern" placeholder="info@perusahaan.com" />
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
+                  className="input-modern mt-1"
+                  placeholder="info@perusahaan.com"
+                />
               </div>
               <div>
                 <label className="label-modern">Telp Kantor</label>
-                <input type="text" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} className="input-modern" placeholder="(021) 1234567" />
-              </div>
-              <label className="flex items-center gap-2.5 mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
                 <input
-                  type="checkbox"
-                  checked={formData.requires_invoice_on_do}
-                  onChange={e =>
-                    setFormData({ ...formData, requires_invoice_on_do: e.target.checked })
+                  type="text"
+                  value={formData.phone}
+                  onChange={(e) =>
+                    setFormData({ ...formData, phone: e.target.value })
                   }
-                  className="w-4 h-4 accent-teal-600"
+                  className="input-modern mt-1"
+                  placeholder="(021) 1234567"
                 />
-                <div>
-                  <span className="text-sm font-bold text-slate-700 block">
-                    Tampilkan No. Invoice di Surat Jalan (DO)
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    Aktifkan untuk klien yang membayar dulu sebelum barang dikirim.
-                  </span>
-                </div>
-              </label>
+              </div>
             </div>
+            <label className="flex items-center gap-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.requires_invoice_on_do}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    requires_invoice_on_do: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 accent-blue-600"
+              />
+              <div>
+                <span className="text-xs font-semibold text-slate-800 block">
+                  Tampilkan No. Invoice di Surat Jalan (DO)
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Aktifkan untuk klien yang membayar dulu sebelum barang dikirim.
+                </span>
+              </div>
+            </label>
           </div>
 
           {/* Array Alamat */}
           <div>
-            <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-4">
-              <h3 className="text-sm font-black text-slate-800">2. Daftar Alamat & PIC Klien</h3>
-              <button type="button" onClick={addAddressField} className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-lg transition-colors">
-                + Tambah Alamat Lain
+            <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-3.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                2. Daftar Alamat &amp; PIC Klien
+              </h3>
+              <button
+                type="button"
+                onClick={addAddressField}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md transition-colors"
+              >
+                + Tambah Alamat
               </button>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {formData.addresses.map((addr, index) => (
-                <div key={index} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 relative">
+                <div
+                  key={index}
+                  className="bg-slate-50 p-4 rounded-xl border border-slate-200 relative"
+                >
                   {index > 0 && (
-                    <button type="button" onClick={() => removeAddressField(index)} className="absolute -top-3 -right-3 bg-rose-100 text-rose-600 hover:bg-rose-500 hover:text-white p-1.5 rounded-full transition-colors shadow-sm">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
+                    <button
+                      type="button"
+                      onClick={() => removeAddressField(index)}
+                      aria-label="Hapus alamat"
+                      className="absolute top-2.5 right-2.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 p-1 rounded-md transition-colors"
+                    >
+                      <X className="w-4 h-4" />
                     </button>
                   )}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
                     <div>
                       <label className="label-modern">Tipe Alamat</label>
-                      <select value={addr.address_type} onChange={e => updateAddressField(index, 'address_type', e.target.value)} className="input-modern">
+                      <select
+                        value={addr.address_type}
+                        onChange={(e) =>
+                          updateAddressField(
+                            index,
+                            'address_type',
+                            e.target.value,
+                          )
+                        }
+                        className="input-modern mt-1"
+                      >
                         <option value="Billing">Billing (Kantor Pusat)</option>
                         <option value="Shipping">Shipping (Site/Gudang)</option>
                       </select>
                     </div>
                     <div>
                       <label className="label-modern">Nama PIC</label>
-                      <input type="text" required value={addr.pic_name} onChange={e => updateAddressField(index, 'pic_name', e.target.value)} className="input-modern" placeholder="Nama PIC" />
+                      <input
+                        type="text"
+                        required
+                        value={addr.pic_name}
+                        onChange={(e) =>
+                          updateAddressField(index, 'pic_name', e.target.value)
+                        }
+                        className="input-modern mt-1"
+                        placeholder="Nama PIC"
+                      />
                     </div>
                     <div>
                       <label className="label-modern">No HP PIC</label>
-                      <input type="text" required value={addr.pic_phone} onChange={e => updateAddressField(index, 'pic_phone', e.target.value)} className="input-modern" placeholder="0812..." />
+                      <input
+                        type="text"
+                        required
+                        value={addr.pic_phone}
+                        onChange={(e) =>
+                          updateAddressField(index, 'pic_phone', e.target.value)
+                        }
+                        className="input-modern mt-1"
+                        placeholder="0812..."
+                      />
                     </div>
                   </div>
                   <div>
-                    <label className="label-modern">Alamat Lengkap Site / Kantor</label>
-                    <textarea required rows={2} value={addr.complete_address} onChange={e => updateAddressField(index, 'complete_address', e.target.value)} className="input-modern resize-none" placeholder="Jln. Raya Proyek Site A..." />
+                    <label className="label-modern">
+                      Alamat Lengkap Site / Kantor
+                    </label>
+                    <textarea
+                      required
+                      rows={2}
+                      value={addr.complete_address}
+                      onChange={(e) =>
+                        updateAddressField(
+                          index,
+                          'complete_address',
+                          e.target.value,
+                        )
+                      }
+                      className="input-modern mt-1 resize-none"
+                      placeholder="Jln. Raya Proyek Site A..."
+                    />
                   </div>
                 </div>
               ))}

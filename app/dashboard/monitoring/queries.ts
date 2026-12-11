@@ -157,6 +157,7 @@ export type MonitoringData = {
     total: number;
   };
   upcomingInvoices14d: UpcomingInvoiceRow[];
+  truncationWarnings: string[];
 };
 
 export async function fetchMonitoringData(
@@ -183,6 +184,7 @@ export async function fetchMonitoringData(
         `id, so_number, po_number, status, grand_total, created_at, customer_id,
          customers(id, company_name),
          sales_order_items(id, product_id, qty, part_code, part_name, unit, products(part_code, part_name, unit))`,
+        { count: 'exact' },
       )
       .neq('status', 'Cancelled')
       .order('created_at', { ascending: false })
@@ -191,30 +193,34 @@ export async function fetchMonitoringData(
       .from('delivery_orders')
       .select(
         'id, so_id, delivery_date, status, created_at, delivery_order_items(so_item_id, qty_delivered)',
+        { count: 'exact' },
       )
       .limit(2000),
     supabase
       .from('invoices')
       .select(
         'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name)',
+        { count: 'exact' },
       )
       .neq('status', 'Cancelled')
       .order('due_date', { ascending: true })
       .limit(2000),
     supabase
       .from('payments')
-      .select('id, invoice_id, amount_paid, payment_date')
+      .select('id, invoice_id, amount_paid, payment_date', { count: 'exact' })
       .limit(5000),
     supabase
       .from('purchases')
       .select(
         'id, so_id, grand_total, purchase_date, purchase_items(so_item_id, product_id, qty)',
+        { count: 'exact' },
       )
       .limit(2000),
     supabase
       .from('quotations')
       .select(
         'id, quotation_number, customer_id, valid_until, grand_total, status, created_by, created_at, updated_at, customers(id, company_name)',
+        { count: 'exact' },
       )
       .eq('status', 'Sent')
       .order('created_at', { ascending: false })
@@ -234,6 +240,22 @@ export async function fetchMonitoringData(
   const purchases = purRes.data ?? [];
   const sentQuotations = qoRes.data ?? [];
   const targetBulanIni = Number(targetRes.data?.target_amount ?? 0);
+
+  // Deteksi eksplisit bila data melampaui batas muat agar tidak terjadi pemotongan senyap
+  const truncationWarnings: string[] = [];
+  const checkCap = (label: string, loaded: number, total: number | null) => {
+    if (total !== null && total > loaded) {
+      truncationWarnings.push(
+        `${label}: menampilkan ${loaded.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} baris`,
+      );
+    }
+  };
+  checkCap('Sales Order', salesOrders.length, soRes.count);
+  checkCap('Delivery Order', deliveryOrders.length, doRes.count);
+  checkCap('Invoice', invoices.length, invRes.count);
+  checkCap('Pembayaran', payments.length, payRes.count);
+  checkCap('Pembelian', purchases.length, purRes.count);
+  checkCap('Quotation Sent', sentQuotations.length, qoRes.count);
 
   // 1. Index pembayaran per invoice + Cash-In bulan ini
   const paidByInvoice = new Map<string, number>();
@@ -717,5 +739,6 @@ export async function fetchMonitoringData(
     agingByCustomer,
     agingTotals,
     upcomingInvoices14d,
+    truncationWarnings,
   };
 }

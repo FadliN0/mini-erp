@@ -40,7 +40,7 @@ export default function FilterBar({
     onSearchChange !== undefined ||
     children !== undefined ||
     rightSlot !== undefined ||
-    (hasActiveFilters && onReset !== undefined);
+    onReset !== undefined;
 
   return (
     <div
@@ -121,14 +121,15 @@ export default function FilterBar({
 
             {children}
 
-            {hasActiveFilters && onReset && (
+            {onReset && (
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors"
+                disabled={!hasActiveFilters}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset
+                Reset Filter
               </button>
             )}
           </div>
