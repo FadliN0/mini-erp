@@ -1,9 +1,39 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  FileClock,
+  FileWarning,
+  Percent,
+  ShoppingCart,
+  TrendingUp,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { fmtDateID, fmtRp, fmtRpCompact } from '@/lib/format';
-import type { MonitoringData, MonitoringOrderRow } from './queries';
+import PageHeader from '@/components/ui/PageHeader';
+import FilterBar from '@/components/ui/FilterBar';
+import DataTable, { type DataTableColumnDef } from '@/components/ui/DataTable';
+import { StatusBadge } from '@/components/ui/status-badges';
+import { AgingStackedBar } from '@/components/DashboardCharts';
+import {
+  MarginByMonthChart,
+  OrderStatusDonutChart,
+} from '@/components/MonitoringCharts';
+import type {
+  AgingCustomerRow,
+  MonitoringData,
+  MonitoringMarginRow,
+  MonitoringOrderRow,
+  StaleQuotationRow,
+  UpcomingInvoiceRow,
+} from './queries';
 
 type MonitoringTab = 'pesanan' | 'margin' | 'qo-basi' | 'piutang';
 type OrderAlertFilter =
@@ -54,91 +84,59 @@ function resolveInitialAlert(alert?: string): OrderAlertFilter {
   return 'attention';
 }
 
-function PurchaseBadge({ status }: { status: MonitoringOrderRow['purchase_status'] }) {
+function PurchaseBadge({
+  status,
+}: {
+  status: MonitoringOrderRow['purchase_status'];
+}) {
   if (status === 'sudah') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-        Sudah
-      </span>
-    );
+    return <StatusBadge tone="success">Sudah</StatusBadge>;
   }
   if (status === 'sebagian') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
-        Sebagian
-      </span>
-    );
+    return <StatusBadge tone="info">Sebagian</StatusBadge>;
   }
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
-      Belum
-    </span>
-  );
+  return <StatusBadge tone="warning">Belum</StatusBadge>;
 }
 
-function DeliveryBadge({ status }: { status: MonitoringOrderRow['delivery_status'] }) {
+function DeliveryBadge({
+  status,
+}: {
+  status: MonitoringOrderRow['delivery_status'];
+}) {
   if (status === 'selesai') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-        Selesai
-      </span>
-    );
+    return <StatusBadge tone="success">Selesai</StatusBadge>;
   }
   if (status === 'dalam') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
-        Sebagian
-      </span>
-    );
+    return <StatusBadge tone="info">Sebagian</StatusBadge>;
   }
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/15">
-      Belum
-    </span>
-  );
+  return <StatusBadge tone="neutral">Belum</StatusBadge>;
 }
 
-function InvoiceBadge({ status }: { status: MonitoringOrderRow['invoice_status'] }) {
+function InvoiceBadge({
+  status,
+}: {
+  status: MonitoringOrderRow['invoice_status'];
+}) {
   if (status === 'terbit') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-        Terbit
-      </span>
-    );
+    return <StatusBadge tone="success">Terbit</StatusBadge>;
   }
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-500/15">
-      Belum
-    </span>
-  );
+  return <StatusBadge tone="neutral">Belum</StatusBadge>;
 }
 
-function PaymentBadge({ status }: { status: MonitoringOrderRow['payment_status'] }) {
+function PaymentBadge({
+  status,
+}: {
+  status: MonitoringOrderRow['payment_status'];
+}) {
   switch (status) {
     case 'lunas':
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-          Lunas
-        </span>
-      );
+      return <StatusBadge tone="success">Lunas</StatusBadge>;
     case 'overdue':
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/25">
-          Overdue
-        </span>
-      );
+      return <StatusBadge tone="danger">Overdue</StatusBadge>;
     case 'partial':
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
-          Partial
-        </span>
-      );
+      return <StatusBadge tone="info">Partial</StatusBadge>;
     case 'belum':
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
-          Belum
-        </span>
-      );
+      return <StatusBadge tone="warning">Belum</StatusBadge>;
     default:
       return <span className="text-xs text-slate-400">—</span>;
   }
@@ -174,14 +172,14 @@ export default function MonitoringClient({
   // Tab Piutang state
   const [upcomingWindow, setUpcomingWindow] = useState<7 | 14>(7);
 
-  const toggleExpandSo = (soId: string) => {
+  const toggleExpandSo = useCallback((soId: string) => {
     setExpandedSoIds((prev) => {
       const next = new Set(prev);
       if (next.has(soId)) next.delete(soId);
       else next.add(soId);
       return next;
     });
-  };
+  }, []);
 
   // Hitung ulang jumlah SO lama belum DO mengikuti pilihan ambang hari
   const oldNoDoCountDynamic = useMemo(
@@ -274,38 +272,462 @@ export default function MonitoringClient({
     setOrderAlertFilter(filter);
   };
 
-  return (
-    <div className="space-y-6 max-w-[1500px] mx-auto pb-12 animate-in fade-in duration-500">
-      {/* HEADER */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
-            Monitoring Eksekutif
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation
-            basi, dan umur piutang.
-          </p>
-        </div>
-        <div className="text-xs font-semibold text-slate-400 tabular-nums shrink-0">
-          Per tanggal: <strong className="text-slate-700">{fmtDateID(data.todayISO)}</strong>
-        </div>
-      </div>
+  // === KOLOM DATATABLE: MONITORING PESANAN ===
+  const orderColumns = useMemo<DataTableColumnDef<MonitoringOrderRow>[]>(
+    () => [
+      {
+        id: 'expand',
+        header: '',
+        enableSorting: false,
+        meta: { align: 'center', headerClassName: 'w-10', cellClassName: 'w-10' },
+        cell: ({ row }) => {
+          const isExpanded = expandedSoIds.has(row.original.so_id);
+          return (
+            <button
+              type="button"
+              onClick={() => toggleExpandSo(row.original.so_id)}
+              title="Lihat Sisa Kirim (Backorder) per Item"
+              aria-expanded={isExpanded}
+              className="w-7 h-7 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+            >
+              <ChevronRight
+                className={`w-4 h-4 transition-transform ${
+                  isExpanded ? 'rotate-90 text-blue-600' : ''
+                }`}
+              />
+            </button>
+          );
+        },
+      },
+      {
+        accessorKey: 'so_number',
+        header: 'Pesanan (SO) & Customer',
+        cell: ({ row }) => {
+          const o = row.original;
+          return (
+            <div>
+              <Link
+                href={`/dashboard/sales-orders/${o.so_id}`}
+                className="font-mono text-xs font-semibold text-blue-700 hover:underline"
+              >
+                {o.so_number}
+              </Link>
+              <div className="font-semibold text-slate-800 text-xs sm:text-sm">
+                {o.customer_name}
+              </div>
+              <div className="text-[11px] text-slate-400 tabular-nums">
+                {fmtDateID(o.so_date)} · PO: {o.po_number} · {o.items.length}{' '}
+                item
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'purchase_status',
+        header: 'Pembelian',
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <PurchaseBadge status={row.original.purchase_status} />
+        ),
+      },
+      {
+        accessorKey: 'delivery_status',
+        header: 'Pengiriman',
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <DeliveryBadge status={row.original.delivery_status} />
+        ),
+      },
+      {
+        accessorKey: 'invoice_status',
+        header: 'Invoice',
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <InvoiceBadge status={row.original.invoice_status} />
+        ),
+      },
+      {
+        accessorKey: 'payment_status',
+        header: 'Pembayaran',
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <PaymentBadge status={row.original.payment_status} />
+        ),
+      },
+      {
+        accessorKey: 'stage_age_days',
+        header: 'Umur / Status Tahap',
+        cell: ({ row }) => {
+          const o = row.original;
+          const isOldNoDo =
+            o.delivery_status === 'belum' && o.days_since_so > noDoThresholdDays;
+          return (
+            <span
+              className={`text-xs font-semibold whitespace-nowrap ${
+                o.is_overdue
+                  ? 'text-rose-700'
+                  : o.is_done_no_invoice
+                    ? 'text-blue-700'
+                    : isOldNoDo
+                      ? 'text-amber-800'
+                      : 'text-slate-600'
+              }`}
+            >
+              {o.stage_label}
+            </span>
+          );
+        },
+      },
+    ],
+    [expandedSoIds, noDoThresholdDays, toggleExpandSo],
+  );
 
-      {/* STRIP KPI BULAN INI */}
+  // === KOLOM DATATABLE: MARGIN PER PESANAN ===
+  const marginColumns = useMemo<DataTableColumnDef<MonitoringMarginRow>[]>(
+    () => [
+      {
+        accessorKey: 'so_number',
+        header: 'No. SO & Customer',
+        cell: ({ row }) => {
+          const m = row.original;
+          return (
+            <div>
+              <Link
+                href={`/dashboard/sales-orders/${m.so_id}`}
+                className="font-mono text-xs font-semibold text-blue-700 hover:underline"
+              >
+                {m.so_number}
+              </Link>
+              <div className="text-xs font-semibold text-slate-800">
+                {m.customer_name}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'month_key',
+        header: 'Bulan',
+        cell: ({ row }) => (
+          <span className="text-xs text-slate-500 whitespace-nowrap">
+            {fmtMonthKey(row.original.month_key)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'sell_value',
+        header: 'Nilai Jual (INV)',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => {
+          const m = row.original;
+          return m.has_invoice ? (
+            <span className="font-semibold text-slate-800 whitespace-nowrap">
+              {fmtRp(m.sell_value)}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400">Belum ada invoice</span>
+          );
+        },
+      },
+      {
+        accessorKey: 'buy_value',
+        header: 'Nilai Beli (Vendor)',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => {
+          const m = row.original;
+          return m.has_purchase ? (
+            <span className="font-semibold text-slate-700 whitespace-nowrap">
+              {fmtRp(m.buy_value)}
+            </span>
+          ) : (
+            <span className="text-xs text-amber-700 font-semibold">—</span>
+          );
+        },
+      },
+      {
+        accessorKey: 'margin_amount',
+        header: 'Margin',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => {
+          const m = row.original;
+          if (!m.has_purchase) {
+            return <StatusBadge tone="warning">Data beli belum lengkap</StatusBadge>;
+          }
+          if (!m.has_invoice) {
+            return <StatusBadge tone="neutral">Menunggu invoice</StatusBadge>;
+          }
+          return (
+            <span
+              className={`font-bold whitespace-nowrap ${
+                (m.margin_amount ?? 0) < 0
+                  ? 'text-rose-600'
+                  : (m.margin_pct ?? 0) < 10
+                    ? 'text-amber-700'
+                    : 'text-emerald-700'
+              }`}
+            >
+              {fmtRp(m.margin_amount ?? 0)}
+              {m.margin_pct !== null ? ` (${m.margin_pct.toFixed(1)}%)` : ''}
+            </span>
+          );
+        },
+      },
+    ],
+    [],
+  );
+
+  // === KOLOM DATATABLE: QUOTATION BASI ===
+  const staleQoColumns = useMemo<DataTableColumnDef<StaleQuotationRow>[]>(
+    () => [
+      {
+        accessorKey: 'quotation_number',
+        header: 'No. Quotation',
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/quotations/${row.original.id}`}
+            className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+          >
+            {row.original.quotation_number}
+          </Link>
+        ),
+      },
+      {
+        accessorKey: 'customer_name',
+        header: 'Customer',
+        cell: ({ row }) => (
+          <span className="font-semibold text-slate-800">
+            {row.original.customer_name}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'grand_total',
+        header: 'Nilai Menggantung',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => (
+          <span className="font-bold text-slate-900 whitespace-nowrap">
+            {fmtRp(row.original.grand_total)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'days_overdue',
+        header: 'Lewat Masa Berlaku',
+        meta: { align: 'center', numeric: true },
+        cell: ({ row }) => {
+          const q = row.original;
+          return (
+            <div className="whitespace-nowrap">
+              <StatusBadge tone="warning" className="font-bold">
+                +{q.days_overdue} hari
+              </StatusBadge>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                {q.basis === 'valid_until' && q.valid_until
+                  ? `Valid s/d ${fmtDateID(q.valid_until)}`
+                  : 'Tanpa valid_until (>14h)'}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'created_by',
+        header: 'Dibuat Oleh (Follow-up)',
+        cell: ({ row }) => (
+          <span className="font-medium text-slate-700">
+            {row.original.created_by}
+          </span>
+        ),
+      },
+      {
+        id: 'action',
+        header: 'Detail',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/quotations/${row.original.id}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap"
+          >
+            Buka QO
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+        ),
+      },
+    ],
+    [],
+  );
+
+  // === KOLOM DATATABLE: AGING PIUTANG PER CUSTOMER ===
+  const agingColumns = useMemo<DataTableColumnDef<AgingCustomerRow>[]>(
+    () => [
+      {
+        accessorKey: 'customer_name',
+        header: 'Customer',
+        cell: ({ row }) => (
+          <span className="font-semibold text-slate-800">
+            {row.original.customer_name}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'not_due',
+        header: 'Belum Jatuh Tempo',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => (
+          <span className="text-slate-600 whitespace-nowrap">
+            {row.original.not_due > 0 ? fmtRp(row.original.not_due) : '—'}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'd1_30',
+        header: 'Telat 1–30 Hari',
+        meta: { align: 'right', numeric: true, headerClassName: 'text-amber-700' },
+        cell: ({ row }) => (
+          <span className="font-semibold text-amber-700 whitespace-nowrap">
+            {row.original.d1_30 > 0 ? fmtRp(row.original.d1_30) : '—'}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'd31_60',
+        header: 'Telat 31–60 Hari',
+        meta: { align: 'right', numeric: true, headerClassName: 'text-rose-600' },
+        cell: ({ row }) => (
+          <span className="font-semibold text-rose-600 whitespace-nowrap">
+            {row.original.d31_60 > 0 ? fmtRp(row.original.d31_60) : '—'}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'd60_plus',
+        header: 'Telat >60 Hari',
+        meta: { align: 'right', numeric: true, headerClassName: 'text-rose-700' },
+        cell: ({ row }) => (
+          <span className="font-bold text-rose-700 whitespace-nowrap">
+            {row.original.d60_plus > 0 ? fmtRp(row.original.d60_plus) : '—'}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'total',
+        header: 'Total Piutang',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => (
+          <span className="font-bold text-slate-900 whitespace-nowrap">
+            {fmtRp(row.original.total)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  // === KOLOM DATATABLE: INVOICE AKAN JATUH TEMPO ===
+  const upcomingColumns = useMemo<DataTableColumnDef<UpcomingInvoiceRow>[]>(
+    () => [
+      {
+        accessorKey: 'invoice_number',
+        header: 'No. Invoice',
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/invoices/${row.original.id}`}
+            className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+          >
+            {row.original.invoice_number}
+          </Link>
+        ),
+      },
+      {
+        accessorKey: 'customer_name',
+        header: 'Customer',
+        cell: ({ row }) => (
+          <span className="font-semibold text-slate-800">
+            {row.original.customer_name}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'due_date',
+        header: 'Tanggal Jatuh Tempo',
+        meta: { numeric: true },
+        cell: ({ row }) => (
+          <span className="text-slate-700 whitespace-nowrap">
+            {fmtDateID(row.original.due_date)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'days_until_due',
+        header: 'Sisa Hari',
+        meta: { align: 'center', numeric: true },
+        cell: ({ row }) => {
+          const days = row.original.days_until_due;
+          return (
+            <StatusBadge tone={days <= 3 ? 'danger' : 'warning'}>
+              {days === 0 ? 'Hari ini' : `${days} hari lagi`}
+            </StatusBadge>
+          );
+        },
+      },
+      {
+        accessorKey: 'balance_due',
+        header: 'Sisa Tagihan',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => (
+          <span className="font-bold text-slate-900 whitespace-nowrap">
+            {fmtRp(row.original.balance_due)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const hasOrderFilters =
+    orderSearch.trim() !== '' ||
+    orderCustomerFilter !== '' ||
+    orderAlertFilter !== 'attention';
+
+  return (
+    <div className="space-y-5 max-w-[1520px] mx-auto pb-12">
+      {/* ─── HEADER ─── */}
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/dashboard' },
+          { label: 'Monitoring Eksekutif' },
+        ]}
+        title="Monitoring Eksekutif"
+        subtitle="Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation basi, dan umur piutang."
+        meta={
+          <span>
+            Per tanggal:{' '}
+            <strong className="text-slate-700">{fmtDateID(data.todayISO)}</strong>
+          </span>
+        }
+      />
+
+      {/* ─── STRIP 4 KPI BULAN INI (FLAT PUTIH + BORDER) ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Omzet Bulan Ini
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Omset Bulan Ini
+            </span>
+            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
             {fmtRpCompact(data.kpi.omsetBulanIni)}
           </div>
           {targetProgressPct !== null ? (
             <div className="space-y-1">
-              <div className="flex justify-between text-[11px] font-semibold text-slate-500 tabular-nums">
+              <div className="flex justify-between text-[11px] font-medium text-slate-500 tabular-nums">
                 <span>Target: {fmtRpCompact(data.kpi.targetBulanIni)}</span>
-                <span className="text-blue-700 font-bold">
+                <span className="text-blue-700 font-semibold">
                   {targetProgressPct}%
                 </span>
               </div>
@@ -323,11 +745,16 @@ export default function MonitoringClient({
           )}
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Uang Masuk (Cash-In)
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Uang Masuk (Cash-In)
+            </span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <Wallet className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-emerald-700 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
             {fmtRpCompact(data.kpi.cashInBulanIni)}
           </div>
           <p className="text-[11px] text-slate-400">
@@ -335,11 +762,16 @@ export default function MonitoringClient({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Piutang Berjalan
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Piutang Berjalan
+            </span>
+            <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
             {fmtRpCompact(data.kpi.totalPiutang)}
           </div>
           <p className="text-[11px] font-semibold text-rose-600 tabular-nums">
@@ -348,20 +780,25 @@ export default function MonitoringClient({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Estimasi Margin Bulan Ini
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Estimasi Margin Bulan Ini
+            </span>
+            <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+              <Percent className="w-4 h-4" />
+            </div>
           </div>
           {data.kpi.marginBulanIni !== null ? (
             <>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-slate-900 tabular-nums">
+                <span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
                   {fmtRpCompact(data.kpi.marginBulanIni)}
                 </span>
                 {data.kpi.marginPctBulanIni !== null && (
-                  <span className="text-xs font-black px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 tabular-nums">
+                  <StatusBadge tone="success" className="tabular-nums">
                     {data.kpi.marginPctBulanIni.toFixed(1)}%
-                  </span>
+                  </StatusBadge>
                 )}
               </div>
               <p className="text-[11px] text-slate-400">
@@ -373,7 +810,7 @@ export default function MonitoringClient({
             </>
           ) : (
             <>
-              <div className="text-lg font-bold text-slate-400">
+              <div className="text-base font-semibold text-slate-400 pt-1">
                 Data beli belum lengkap
               </div>
               <p className="text-[11px] text-slate-400">
@@ -384,21 +821,22 @@ export default function MonitoringClient({
         </div>
       </div>
 
-      {/* 5 KARTU PENGECUALIAN (CLICKABLE) */}
+      {/* ─── 5 KARTU PENGECUALIAN (CLICKABLE) ─── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <button
           type="button"
           onClick={() => jumpToOrderAlert('overdue')}
-          className={`text-left p-4 rounded-2xl border transition-all ${
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
             activeTab === 'pesanan' && orderAlertFilter === 'overdue'
-              ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-500/20'
+              ? 'bg-rose-50/70 border-rose-400 ring-2 ring-rose-500/15'
               : 'bg-white border-slate-200 hover:border-rose-300'
           }`}
         >
-          <div className="text-[11px] font-bold uppercase text-rose-600">
-            Invoice Overdue
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-rose-700">
+            <span>Invoice Overdue</span>
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {data.alerts.overdueInvoiceCount}
           </div>
           <div className="text-[11px] text-slate-500 truncate tabular-nums">
@@ -409,16 +847,17 @@ export default function MonitoringClient({
         <button
           type="button"
           onClick={() => jumpToOrderAlert('old_no_do')}
-          className={`text-left p-4 rounded-2xl border transition-all ${
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
             activeTab === 'pesanan' && orderAlertFilter === 'old_no_do'
-              ? 'bg-orange-50 border-orange-400 ring-2 ring-orange-500/20'
-              : 'bg-white border-slate-200 hover:border-orange-300'
+              ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-500/15'
+              : 'bg-white border-slate-200 hover:border-amber-300'
           }`}
         >
-          <div className="text-[11px] font-bold uppercase text-orange-600">
-            SO Belum DO &gt;{noDoThresholdDays}h
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-amber-800">
+            <span>SO Belum DO &gt;{noDoThresholdDays}h</span>
+            <Clock className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {oldNoDoCountDynamic}
           </div>
           <div className="text-[11px] text-slate-500">
@@ -429,16 +868,17 @@ export default function MonitoringClient({
         <button
           type="button"
           onClick={() => jumpToOrderAlert('done_no_inv')}
-          className={`text-left p-4 rounded-2xl border transition-all ${
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
             activeTab === 'pesanan' && orderAlertFilter === 'done_no_inv'
-              ? 'bg-purple-50 border-purple-400 ring-2 ring-purple-500/20'
-              : 'bg-white border-slate-200 hover:border-purple-300'
+              ? 'bg-blue-50/70 border-blue-400 ring-2 ring-blue-500/15'
+              : 'bg-white border-slate-200 hover:border-blue-300'
           }`}
         >
-          <div className="text-[11px] font-bold uppercase text-purple-700">
-            DO Selesai Belum INV
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-blue-700">
+            <span>DO Selesai Blm INV</span>
+            <FileWarning className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {data.alerts.doneNoInvoiceCount}
           </div>
           <div className="text-[11px] text-slate-500">
@@ -449,16 +889,17 @@ export default function MonitoringClient({
         <button
           type="button"
           onClick={() => jumpToOrderAlert('not_purchased')}
-          className={`text-left p-4 rounded-2xl border transition-all ${
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
             activeTab === 'pesanan' && orderAlertFilter === 'not_purchased'
-              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-500/20'
+              ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-500/15'
               : 'bg-white border-slate-200 hover:border-amber-300'
           }`}
         >
-          <div className="text-[11px] font-bold uppercase text-amber-700">
-            SO Belum Dibeli
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-amber-800">
+            <span>SO Belum Dibeli</span>
+            <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {data.alerts.notPurchasedSoCount}
           </div>
           <div className="text-[11px] text-slate-500">
@@ -469,16 +910,17 @@ export default function MonitoringClient({
         <button
           type="button"
           onClick={() => setActiveTab('qo-basi')}
-          className={`text-left p-4 rounded-2xl border transition-all col-span-2 sm:col-span-1 ${
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors col-span-2 sm:col-span-1 ${
             activeTab === 'qo-basi'
-              ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/20'
+              ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-500/15'
               : 'bg-white border-slate-200 hover:border-amber-300'
           }`}
         >
-          <div className="text-[11px] font-bold uppercase text-amber-800">
-            Quotation Basi
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-amber-800">
+            <span>Quotation Basi</span>
+            <FileClock className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {data.alerts.staleQuotationCount}
           </div>
           <div className="text-[11px] text-slate-500 truncate tabular-nums">
@@ -487,12 +929,23 @@ export default function MonitoringClient({
         </button>
       </div>
 
-      {/* NAVIGASI 4 TAB */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 w-full sm:w-fit">
+      {/* ─── NAVIGASI 4 TAB (UNDERLINE ERP TABS) ─── */}
+      <div
+        role="tablist"
+        className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto custom-scrollbar"
+      >
         {(
           [
-            { id: 'pesanan', label: 'Monitoring Pesanan', count: data.orders.length },
-            { id: 'margin', label: 'Margin Pesanan', count: data.margins.length },
+            {
+              id: 'pesanan',
+              label: 'Monitoring Pesanan',
+              count: data.orders.length,
+            },
+            {
+              id: 'margin',
+              label: 'Margin Pesanan',
+              count: data.margins.length,
+            },
             {
               id: 'qo-basi',
               label: 'Quotation Basi',
@@ -504,351 +957,265 @@ export default function MonitoringClient({
               count: data.agingByCustomer.length,
             },
           ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-2 ${
-              activeTab === tab.id
-                ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>{tab.label}</span>
-            <span className="text-[11px] font-black text-slate-400 tabular-nums">
-              {tab.count}
-            </span>
-          </button>
-        ))}
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative px-4 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-2 ${
+                isActive
+                  ? 'text-blue-600'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {tab.count}
+              </span>
+              {isActive && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600 rounded-t-full"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* ================= TAB 1: MONITORING PESANAN + SISA KIRIM ================= */}
       {activeTab === 'pesanan' && (
         <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setOrderAlertFilter('attention')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    orderAlertFilter === 'attention'
-                      ? 'bg-white text-rose-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Perlu Perhatian
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderAlertFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    orderAlertFilter === 'all'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Semua SO
-                </button>
-              </div>
+          {/* Ringkasan Donut Distribusi Status SO */}
+          <OrderStatusDonutChart orders={data.orders} />
 
-              {orderAlertFilter !== 'attention' &&
-                orderAlertFilter !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => setOrderAlertFilter('attention')}
-                    className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded-lg"
+          {/* FilterBar */}
+          <FilterBar
+            searchValue={orderSearch}
+            onSearchChange={setOrderSearch}
+            searchPlaceholder="Cari No. SO / Customer / PO..."
+            hasActiveFilters={hasOrderFilters}
+            onReset={() => {
+              setOrderSearch('');
+              setOrderCustomerFilter('');
+              setOrderAlertFilter('attention');
+            }}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                  <span>Ambang belum DO:</span>
+                  <select
+                    aria-label="Ambang hari SO belum DO"
+                    value={noDoThresholdDays}
+                    onChange={(e) =>
+                      setNoDoThresholdDays(Number(e.target.value))
+                    }
+                    className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-500"
                   >
-                    Filter aktif:{' '}
-                    {orderAlertFilter === 'overdue'
-                      ? 'Invoice Overdue'
-                      : orderAlertFilter === 'old_no_do'
-                        ? `Belum DO >${noDoThresholdDays}h`
-                        : orderAlertFilter === 'done_no_inv'
-                          ? 'DO Selesai Belum INV'
-                          : 'Belum Dibeli'}{' '}
-                    ×
-                  </button>
-                )}
-
-              <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <span>Ambang belum DO:</span>
-                <select
-                  aria-label="Ambang hari SO belum DO"
-                  value={noDoThresholdDays}
-                  onChange={(e) => setNoDoThresholdDays(Number(e.target.value))}
-                  className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-700"
-                >
-                  <option value={7}>&gt; 7 hari</option>
-                  <option value={14}>&gt; 14 hari</option>
-                  <option value={30}>&gt; 30 hari</option>
-                  <option value={45}>&gt; 45 hari</option>
-                </select>
+                    <option value={7}>&gt; 7 hari</option>
+                    <option value={14}>&gt; 14 hari</option>
+                    <option value={30}>&gt; 30 hari</option>
+                    <option value={45}>&gt; 45 hari</option>
+                  </select>
+                </div>
               </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <select
-                aria-label="Filter customer"
-                value={orderCustomerFilter}
-                onChange={(e) => setOrderCustomerFilter(e.target.value)}
-                className="input-modern py-2 text-xs sm:w-52"
+            }
+          >
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setOrderAlertFilter('attention')}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  orderAlertFilter === 'attention'
+                    ? 'bg-white text-rose-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <option value="">Semua Customer</option>
-                {customerOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Cari No. SO / Customer / PO..."
-                value={orderSearch}
-                onChange={(e) => setOrderSearch(e.target.value)}
-                className="input-modern py-2 text-xs sm:w-56"
-              />
+                Perlu Perhatian
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderAlertFilter('all')}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  orderAlertFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua SO
+              </button>
             </div>
-          </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            {filteredOrders.length === 0 ? (
-              <div className="p-12 text-center text-sm text-slate-500">
-                Tidak ada Sales Order pada filter ini.
-              </div>
-            ) : (
-              <div className="overflow-auto custom-scrollbar max-h-[65vh]">
-                <table className="w-full text-left text-sm border-collapse min-w-[920px]">
-                  <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3 w-10 text-center" />
-                      <th className="p-3 label-modern">Pesanan (SO) &amp; Customer</th>
-                      <th className="p-3 label-modern text-center">Pembelian</th>
-                      <th className="p-3 label-modern text-center">Pengiriman</th>
-                      <th className="p-3 label-modern text-center">Invoice</th>
-                      <th className="p-3 label-modern text-center">Pembayaran</th>
-                      <th className="p-3 label-modern">Umur / Status Tahap</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredOrders.map((row) => {
-                      const isExpanded = expandedSoIds.has(row.so_id);
-                      const isOldNoDo =
-                        row.delivery_status === 'belum' &&
-                        row.days_since_so > noDoThresholdDays;
+            {orderAlertFilter !== 'attention' && orderAlertFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setOrderAlertFilter('attention')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg hover:bg-blue-100 transition-colors"
+              >
+                <span>
+                  {orderAlertFilter === 'overdue'
+                    ? 'Invoice Overdue'
+                    : orderAlertFilter === 'old_no_do'
+                      ? `Belum DO >${noDoThresholdDays}h`
+                      : orderAlertFilter === 'done_no_inv'
+                        ? 'DO Selesai Blm INV'
+                        : 'Belum Dibeli'}
+                </span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
 
-                      return (
-                        <React.Fragment key={row.so_id}>
-                          <tr className="hover:bg-slate-50/70 transition-colors">
-                            <td className="p-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => toggleExpandSo(row.so_id)}
-                                title="Lihat Sisa Kirim (Backorder) per Item"
-                                aria-expanded={isExpanded}
-                                className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-                              >
-                                <svg
-                                  className={`w-4 h-4 transition-transform ${
-                                    isExpanded ? 'rotate-90' : ''
-                                  }`}
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M9 5l7 7-7 7"
-                                  />
-                                </svg>
-                              </button>
-                            </td>
-                            <td className="p-3">
-                              <Link
-                                href={`/dashboard/sales-orders/${row.so_id}`}
-                                className="font-mono text-xs font-bold text-blue-700 hover:underline"
-                              >
-                                {row.so_number}
-                              </Link>
-                              <div className="font-bold text-slate-800 text-xs sm:text-sm">
-                                {row.customer_name}
-                              </div>
-                              <div className="text-[11px] text-slate-400">
-                                {fmtDateID(row.so_date)} · PO: {row.po_number} ·{' '}
-                                {row.items.length} item
-                              </div>
-                            </td>
-                            <td className="p-3 text-center whitespace-nowrap">
-                              <PurchaseBadge status={row.purchase_status} />
-                            </td>
-                            <td className="p-3 text-center whitespace-nowrap">
-                              <DeliveryBadge status={row.delivery_status} />
-                            </td>
-                            <td className="p-3 text-center whitespace-nowrap">
-                              <InvoiceBadge status={row.invoice_status} />
-                            </td>
-                            <td className="p-3 text-center whitespace-nowrap">
-                              <PaymentBadge status={row.payment_status} />
-                            </td>
-                            <td className="p-3 whitespace-nowrap">
-                              <span
-                                className={`text-xs font-semibold ${
-                                  row.is_overdue
-                                    ? 'text-rose-700 font-bold'
-                                    : row.is_done_no_invoice
-                                      ? 'text-purple-700 font-bold'
-                                      : isOldNoDo
-                                        ? 'text-orange-700 font-bold'
-                                        : 'text-slate-600'
-                                }`}
-                              >
-                                {row.stage_label}
+            <select
+              aria-label="Filter customer"
+              value={orderCustomerFilter}
+              onChange={(e) => setOrderCustomerFilter(e.target.value)}
+              className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 max-w-[200px]"
+            >
+              <option value="">Semua Customer</option>
+              {customerOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </FilterBar>
+
+          {/* Tabel Jalur Pesanan (DataTable + Expandable Backorder) */}
+          <DataTable
+            data={filteredOrders}
+            columns={orderColumns}
+            getRowId={(r) => r.so_id}
+            minWidthClass="min-w-[900px]"
+            maxHeightClass="max-h-[65vh]"
+            stickyHeader
+            pageSize={25}
+            isRowExpanded={(row) => expandedSoIds.has(row.so_id)}
+            renderExpandedRow={(row) => (
+              <div className="px-6 py-4 bg-slate-50/90">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Rincian Sisa Kirim (Backorder) — {row.so_number}
+                </div>
+                <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto">
+                  <table className="erp-table text-xs min-w-[600px]">
+                    <thead>
+                      <tr>
+                        <th>Part Code</th>
+                        <th>Nama Barang</th>
+                        <th className="text-right">Qty SO</th>
+                        <th className="text-right">Dibeli Vendor</th>
+                        <th className="text-right">Terkirim (DO)</th>
+                        <th className="text-right">Sisa Kirim</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {row.items.map((it) => (
+                        <tr key={it.so_item_id}>
+                          <td className="font-mono font-semibold text-slate-800">
+                            {it.part_code}
+                          </td>
+                          <td className="text-slate-700">{it.part_name}</td>
+                          <td className="text-right font-semibold">
+                            {it.qty_so} {it.unit}
+                          </td>
+                          <td className="text-right text-slate-600">
+                            {it.qty_bought} {it.unit}
+                          </td>
+                          <td className="text-right text-emerald-700 font-semibold">
+                            {it.qty_delivered} {it.unit}
+                          </td>
+                          <td className="text-right font-bold">
+                            {it.qty_remaining > 0 ? (
+                              <span className="text-amber-700">
+                                {it.qty_remaining} {it.unit}
                               </span>
-                            </td>
-                          </tr>
-
-                          {/* EXPANDED: SISA KIRIM PER ITEM (BACKORDER) */}
-                          {isExpanded && (
-                            <tr className="bg-slate-50/90">
-                              <td colSpan={7} className="px-6 py-4">
-                                <div className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
-                                  Rincian Sisa Kirim (Backorder) — {row.so_number}
-                                </div>
-                                <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-                                  <table className="w-full text-left text-xs border-collapse min-w-[600px]">
-                                    <thead className="bg-slate-50 border-b border-slate-200">
-                                      <tr>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase">
-                                          Part Code
-                                        </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase">
-                                          Nama Barang
-                                        </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
-                                          Qty SO
-                                        </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
-                                          Dibeli Vendor
-                                        </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
-                                          Terkirim (DO)
-                                        </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
-                                          Sisa Kirim
-                                        </th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                      {row.items.map((it) => (
-                                        <tr key={it.so_item_id}>
-                                          <td className="p-2.5 font-mono font-bold text-slate-800">
-                                            {it.part_code}
-                                          </td>
-                                          <td className="p-2.5 text-slate-700">
-                                            {it.part_name}
-                                          </td>
-                                          <td className="p-2.5 text-right font-semibold tabular-nums">
-                                            {it.qty_so} {it.unit}
-                                          </td>
-                                          <td className="p-2.5 text-right tabular-nums text-slate-600">
-                                            {it.qty_bought} {it.unit}
-                                          </td>
-                                          <td className="p-2.5 text-right tabular-nums text-emerald-700 font-semibold">
-                                            {it.qty_delivered} {it.unit}
-                                          </td>
-                                          <td className="p-2.5 text-right tabular-nums font-black">
-                                            {it.qty_remaining > 0 ? (
-                                              <span className="text-amber-700">
-                                                {it.qty_remaining} {it.unit}
-                                              </span>
-                                            ) : (
-                                              <span className="text-emerald-600">
-                                                0 (Selesai)
-                                              </span>
-                                            )}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            ) : (
+                              <span className="text-emerald-600">
+                                0 (Selesai)
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-          </div>
+            emptyTitle="Tidak ada Sales Order pada filter ini"
+            emptyDescription="Coba ubah filter indikator atau tampilkan Semua SO."
+          />
         </div>
       )}
 
       {/* ================= TAB 2: MARGIN PER PESANAN ================= */}
       {activeTab === 'margin' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Chart ComposedChart: Omset + Beli + % Margin per Bulan */}
+          <MarginByMonthChart marginByMonth={data.marginByMonth} />
+
           {/* AGREGAT PER BULAN & PER CUSTOMER */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Per Bulan */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-100">
-                <h2 className="text-sm font-black text-slate-800">
-                  Agregat Margin per Bulan
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Hanya menjumlahkan SO yang memiliki invoice &amp; data pembelian
-                  lengkap.
-                </p>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="erp-card-header">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Agregat Margin per Bulan
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Hanya menjumlahkan SO dengan invoice &amp; data pembelian
+                    lengkap.
+                  </p>
+                </div>
               </div>
               <div className="overflow-auto max-h-64 custom-scrollbar">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200">
+                <table className="erp-table text-xs">
+                  <thead className="sticky top-0 z-10">
                     <tr>
-                      <th className="p-3 font-bold text-slate-500 uppercase">
-                        Bulan
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-right">
-                        Jual
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-right">
-                        Beli
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-right">
-                        Margin
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-center">
-                        SO
-                      </th>
+                      <th>Bulan</th>
+                      <th className="text-right">Jual</th>
+                      <th className="text-right">Beli</th>
+                      <th className="text-right">Margin</th>
+                      <th className="text-center">SO</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="tabular-nums">
                     {data.marginByMonth.length === 0 ? (
                       <tr>
                         <td
                           colSpan={5}
-                          className="p-6 text-center text-slate-400"
+                          className="py-8 text-center text-slate-400"
                         >
                           Belum ada data invoice.
                         </td>
                       </tr>
                     ) : (
                       data.marginByMonth.map((m) => (
-                        <tr key={m.month_key} className="hover:bg-slate-50">
-                          <td className="p-3 font-bold text-slate-800">
+                        <tr key={m.month_key}>
+                          <td className="font-semibold text-slate-800 whitespace-nowrap">
                             {fmtMonthKey(m.month_key)}
                           </td>
-                          <td className="p-3 text-right text-slate-700">
-                            {m.complete_count > 0 ? fmtRpCompact(m.sell_total) : '—'}
+                          <td className="text-right text-slate-700 whitespace-nowrap">
+                            {m.complete_count > 0
+                              ? fmtRpCompact(m.sell_total)
+                              : '—'}
                           </td>
-                          <td className="p-3 text-right text-slate-600">
-                            {m.complete_count > 0 ? fmtRpCompact(m.buy_total) : '—'}
+                          <td className="text-right text-slate-600 whitespace-nowrap">
+                            {m.complete_count > 0
+                              ? fmtRpCompact(m.buy_total)
+                              : '—'}
                           </td>
-                          <td className="p-3 text-right font-black">
+                          <td className="text-right font-bold whitespace-nowrap">
                             {m.complete_count > 0 ? (
                               <span
                                 className={
@@ -868,7 +1235,7 @@ export default function MonitoringClient({
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-center text-slate-500">
+                          <td className="text-center text-slate-500 whitespace-nowrap">
                             {m.complete_count}
                             {m.incomplete_count > 0
                               ? ` (+${m.incomplete_count} blm)`
@@ -883,53 +1250,50 @@ export default function MonitoringClient({
             </div>
 
             {/* Per Customer */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-100">
-                <h2 className="text-sm font-black text-slate-800">
-                  Agregat Margin per Customer
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  SO tanpa data pembelian tidak dimasukkan ke kalkulasi margin.
-                </p>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="erp-card-header">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Agregat Margin per Customer
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    SO tanpa data pembelian tidak dimasukkan ke kalkulasi
+                    margin.
+                  </p>
+                </div>
               </div>
               <div className="overflow-auto max-h-64 custom-scrollbar">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200">
+                <table className="erp-table text-xs">
+                  <thead className="sticky top-0 z-10">
                     <tr>
-                      <th className="p-3 font-bold text-slate-500 uppercase">
-                        Customer
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-right">
-                        Jual
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-right">
-                        Margin
-                      </th>
-                      <th className="p-3 font-bold text-slate-500 uppercase text-center">
-                        SO
-                      </th>
+                      <th>Customer</th>
+                      <th className="text-right">Jual</th>
+                      <th className="text-right">Margin</th>
+                      <th className="text-center">SO</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="tabular-nums">
                     {data.marginByCustomer.length === 0 ? (
                       <tr>
                         <td
                           colSpan={4}
-                          className="p-6 text-center text-slate-400"
+                          className="py-8 text-center text-slate-400"
                         >
                           Belum ada data margin.
                         </td>
                       </tr>
                     ) : (
                       data.marginByCustomer.map((c) => (
-                        <tr key={c.customer_id} className="hover:bg-slate-50">
-                          <td className="p-3 font-bold text-slate-800 max-w-[180px] truncate">
+                        <tr key={c.customer_id}>
+                          <td className="font-semibold text-slate-800 max-w-[180px] truncate">
                             {c.customer_name}
                           </td>
-                          <td className="p-3 text-right text-slate-700">
-                            {c.complete_count > 0 ? fmtRpCompact(c.sell_total) : '—'}
+                          <td className="text-right text-slate-700 whitespace-nowrap">
+                            {c.complete_count > 0
+                              ? fmtRpCompact(c.sell_total)
+                              : '—'}
                           </td>
-                          <td className="p-3 text-right font-black">
+                          <td className="text-right font-bold whitespace-nowrap">
                             {c.complete_count > 0 ? (
                               <span
                                 className={
@@ -949,7 +1313,7 @@ export default function MonitoringClient({
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-center text-slate-500">
+                          <td className="text-center text-slate-500 whitespace-nowrap">
                             {c.complete_count}
                             {c.incomplete_count > 0
                               ? ` (+${c.incomplete_count} blm)`
@@ -965,324 +1329,164 @@ export default function MonitoringClient({
           </div>
 
           {/* DETAIL MARGIN PER SO */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-black text-slate-800">
-                  Margin per Pesanan (SO)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Nilai jual = total invoice non-Cancelled; Nilai beli = total
-                  pembelian terhubung `so_id`.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Filter bulan margin"
-                  value={marginMonthFilter}
-                  onChange={(e) => setMarginMonthFilter(e.target.value)}
-                  className="input-modern py-1.5 text-xs w-40"
-                >
-                  <option value="all">Semua Bulan</option>
-                  {data.marginByMonth.map((m) => (
-                    <option key={m.month_key} value={m.month_key}>
-                      {fmtMonthKey(m.month_key)}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter kelengkapan margin"
-                  value={marginStatusFilter}
-                  onChange={(e) =>
-                    setMarginStatusFilter(
-                      e.target.value as 'all' | 'complete' | 'incomplete',
-                    )
-                  }
-                  className="input-modern py-1.5 text-xs w-48"
-                >
-                  <option value="all">Semua Pesanan</option>
-                  <option value="complete">Data Lengkap Saja</option>
-                  <option value="incomplete">Data Beli Belum Lengkap</option>
-                </select>
-              </div>
-            </div>
+          <div className="space-y-3">
+            <FilterBar
+              hasActiveFilters={
+                marginMonthFilter !== 'all' || marginStatusFilter !== 'all'
+              }
+              onReset={() => {
+                setMarginMonthFilter('all');
+                setMarginStatusFilter('all');
+              }}
+              rightSlot={
+                <span className="text-xs text-slate-500">
+                  Jual = invoice non-Cancelled · Beli = pembelian terhubung SO
+                </span>
+              }
+            >
+              <select
+                aria-label="Filter bulan margin"
+                value={marginMonthFilter}
+                onChange={(e) => setMarginMonthFilter(e.target.value)}
+                className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
+              >
+                <option value="all">Semua Bulan</option>
+                {data.marginByMonth.map((m) => (
+                  <option key={m.month_key} value={m.month_key}>
+                    {fmtMonthKey(m.month_key)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter kelengkapan margin"
+                value={marginStatusFilter}
+                onChange={(e) =>
+                  setMarginStatusFilter(
+                    e.target.value as 'all' | 'complete' | 'incomplete',
+                  )
+                }
+                className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
+              >
+                <option value="all">Semua Pesanan</option>
+                <option value="complete">Data Lengkap Saja</option>
+                <option value="incomplete">Data Beli Belum Lengkap</option>
+              </select>
+            </FilterBar>
 
-            <div className="overflow-auto custom-scrollbar max-h-[55vh]">
-              <table className="w-full text-left text-sm border-collapse min-w-[820px]">
-                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className="p-3.5 label-modern">No. SO &amp; Customer</th>
-                    <th className="p-3.5 label-modern">Bulan</th>
-                    <th className="p-3.5 label-modern text-right">
-                      Nilai Jual (INV)
-                    </th>
-                    <th className="p-3.5 label-modern text-right">
-                      Nilai Beli (Vendor)
-                    </th>
-                    <th className="p-3.5 label-modern text-right">Margin</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 tabular-nums">
-                  {filteredMargins.map((m) => (
-                    <tr key={m.so_id} className="hover:bg-slate-50/70">
-                      <td className="p-3.5">
-                        <Link
-                          href={`/dashboard/sales-orders/${m.so_id}`}
-                          className="font-mono text-xs font-bold text-blue-700 hover:underline"
-                        >
-                          {m.so_number}
-                        </Link>
-                        <div className="text-xs font-bold text-slate-800">
-                          {m.customer_name}
-                        </div>
-                      </td>
-                      <td className="p-3.5 text-xs text-slate-500 whitespace-nowrap">
-                        {fmtMonthKey(m.month_key)}
-                      </td>
-                      <td className="p-3.5 text-right font-semibold text-slate-800 whitespace-nowrap">
-                        {m.has_invoice ? (
-                          fmtRp(m.sell_value)
-                        ) : (
-                          <span className="text-xs text-slate-400 font-normal">
-                            Belum ada invoice
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3.5 text-right font-semibold text-slate-700 whitespace-nowrap">
-                        {m.has_purchase ? (
-                          fmtRp(m.buy_value)
-                        ) : (
-                          <span className="text-xs text-amber-700 font-semibold">
-                            —
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3.5 text-right whitespace-nowrap">
-                        {!m.has_purchase ? (
-                          <span className="inline-flex px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                            Data beli belum lengkap
-                          </span>
-                        ) : !m.has_invoice ? (
-                          <span className="inline-flex px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-500">
-                            Menunggu invoice
-                          </span>
-                        ) : (
-                          <span
-                            className={`font-black ${
-                              (m.margin_amount ?? 0) < 0
-                                ? 'text-rose-600'
-                                : (m.margin_pct ?? 0) < 10
-                                  ? 'text-amber-700'
-                                  : 'text-emerald-700'
-                            }`}
-                          >
-                            {fmtRp(m.margin_amount ?? 0)}
-                            {m.margin_pct !== null
-                              ? ` (${m.margin_pct.toFixed(1)}%)`
-                              : ''}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              data={filteredMargins}
+              columns={marginColumns}
+              getRowId={(r) => r.so_id}
+              minWidthClass="min-w-[780px]"
+              maxHeightClass="max-h-[55vh]"
+              stickyHeader
+              pageSize={25}
+              emptyTitle="Tidak ada data margin pada filter ini"
+              emptyDescription="Ubah filter bulan atau status kelengkapan untuk melihat pesanan lain."
+            />
           </div>
         </div>
       )}
 
-      {/* ================= TAB 3: QUOTATION BASI ================= */}
+      {/* ================= TAB 3: QUOTATION BASI (TABEL + BADGE, TANPA CHART) ================= */}
       {activeTab === 'qo-basi' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-black text-slate-800">
+              <h2 className="text-sm font-bold text-slate-900">
                 Quotation Basi ({data.staleQuotations.length})
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Quotation berstatus Sent yang melewati <code>valid_until</code>{' '}
                 (atau &gt;14 hari bila tanpa <code>valid_until</code>) dan belum
                 Approved.
               </p>
             </div>
-            <div className="text-right">
-              <span className="text-[11px] font-bold uppercase text-slate-400 block">
+            <div className="text-right tabular-nums">
+              <span className="text-[11px] font-semibold uppercase text-slate-400 block">
                 Total Nilai Menggantung
               </span>
-              <span className="text-lg font-black text-amber-800 tabular-nums">
+              <span className="text-base font-bold text-amber-800">
                 {fmtRp(data.alerts.staleQuotationTotal)}
               </span>
             </div>
           </div>
 
-          {data.staleQuotations.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Tidak ada Quotation basi saat ini.
-            </div>
-          ) : (
-            <div className="overflow-auto custom-scrollbar max-h-[65vh]">
-              <table className="w-full text-left text-sm border-collapse min-w-[780px]">
-                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className="p-4 label-modern">No. Quotation</th>
-                    <th className="p-4 label-modern">Customer</th>
-                    <th className="p-4 label-modern text-right">
-                      Nilai Menggantung
-                    </th>
-                    <th className="p-4 label-modern text-center">
-                      Lewat Masa Berlaku
-                    </th>
-                    <th className="p-4 label-modern">
-                      Dibuat Oleh (Follow-up)
-                    </th>
-                    <th className="p-4 label-modern text-center">Detail</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data.staleQuotations.map((q) => (
-                    <tr key={q.id} className="hover:bg-amber-50/40">
-                      <td className="p-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
-                        <Link
-                          href={`/dashboard/quotations/${q.id}`}
-                          className="hover:underline"
-                        >
-                          {q.quotation_number}
-                        </Link>
-                      </td>
-                      <td className="p-4 font-bold text-slate-800">
-                        {q.customer_name}
-                      </td>
-                      <td className="p-4 text-right font-black text-slate-900 tabular-nums whitespace-nowrap">
-                        {fmtRp(q.grand_total)}
-                      </td>
-                      <td className="p-4 text-center whitespace-nowrap">
-                        <span className="px-2.5 py-1 rounded-md text-xs font-black bg-amber-100 text-amber-900 border border-amber-300 tabular-nums">
-                          +{q.days_overdue} hari
-                        </span>
-                        <div className="text-[10px] text-slate-400 mt-1">
-                          {q.basis === 'valid_until' && q.valid_until
-                            ? `Valid s/d ${fmtDateID(q.valid_until)}`
-                            : 'Tanpa valid_until (>14h)'}
-                        </div>
-                      </td>
-                      <td className="p-4 font-semibold text-slate-700">
-                        {q.created_by}
-                      </td>
-                      <td className="p-4 text-center whitespace-nowrap">
-                        <Link
-                          href={`/dashboard/quotations/${q.id}`}
-                          className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
-                        >
-                          Buka QO
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DataTable
+            data={data.staleQuotations}
+            columns={staleQoColumns}
+            getRowId={(r) => r.id}
+            minWidthClass="min-w-[760px]"
+            maxHeightClass="max-h-[65vh]"
+            stickyHeader
+            pageSize={25}
+            emptyIcon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+            emptyTitle="Tidak ada Quotation basi saat ini"
+            emptyDescription="Semua penawaran yang dikirim masih dalam masa berlaku."
+          />
         </div>
       )}
 
       {/* ================= TAB 4: PIUTANG & AGING ================= */}
       {activeTab === 'piutang' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Visual Ringkas Aging Piutang: 1 Stacked Bar Horizontal */}
+          <AgingStackedBar aging={data.agingTotals} />
+
           {/* AGING PIUTANG PER CUSTOMER */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-100">
-              <h2 className="text-base font-black text-slate-800">
-                Ringkasan Piutang per Umur (Aging) per Customer
+          <div className="space-y-2.5">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Rincian Aging Piutang per Customer
               </h2>
               <p className="text-xs text-slate-500">
                 Hanya menghitung invoice aktif yang masih memiliki sisa tagihan.
               </p>
             </div>
 
-            {data.agingByCustomer.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
-                Tidak ada piutang berjalan. Semua tagihan lunas!
-              </div>
-            ) : (
-              <div className="overflow-auto custom-scrollbar max-h-[52vh]">
-                <table className="w-full text-left text-sm border-collapse min-w-[820px]">
-                  <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3.5 label-modern">Customer</th>
-                      <th className="p-3.5 label-modern text-right">
-                        Belum Jatuh Tempo
-                      </th>
-                      <th className="p-3.5 label-modern text-right text-amber-700">
-                        Telat 1–30 Hari
-                      </th>
-                      <th className="p-3.5 label-modern text-right text-orange-700">
-                        Telat 31–60 Hari
-                      </th>
-                      <th className="p-3.5 label-modern text-right text-rose-700">
-                        Telat &gt;60 Hari
-                      </th>
-                      <th className="p-3.5 label-modern text-right">
-                        Total Piutang
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {data.agingByCustomer.map((c) => (
-                      <tr key={c.customer_id} className="hover:bg-slate-50/70">
-                        <td className="p-3.5 font-bold text-slate-800">
-                          {c.customer_name}
-                        </td>
-                        <td className="p-3.5 text-right text-slate-600">
-                          {c.not_due > 0 ? fmtRp(c.not_due) : '—'}
-                        </td>
-                        <td className="p-3.5 text-right font-semibold text-amber-700">
-                          {c.d1_30 > 0 ? fmtRp(c.d1_30) : '—'}
-                        </td>
-                        <td className="p-3.5 text-right font-semibold text-orange-700">
-                          {c.d31_60 > 0 ? fmtRp(c.d31_60) : '—'}
-                        </td>
-                        <td className="p-3.5 text-right font-black text-rose-700">
-                          {c.d60_plus > 0 ? fmtRp(c.d60_plus) : '—'}
-                        </td>
-                        <td className="p-3.5 text-right font-black text-slate-900">
-                          {fmtRp(c.total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-black tabular-nums">
-                    <tr>
-                      <td className="p-3.5 uppercase text-xs text-slate-600">
-                        Total Keseluruhan
-                      </td>
-                      <td className="p-3.5 text-right text-slate-800">
-                        {fmtRp(data.agingTotals.not_due)}
-                      </td>
-                      <td className="p-3.5 text-right text-amber-800">
-                        {fmtRp(data.agingTotals.d1_30)}
-                      </td>
-                      <td className="p-3.5 text-right text-orange-800">
-                        {fmtRp(data.agingTotals.d31_60)}
-                      </td>
-                      <td className="p-3.5 text-right text-rose-800">
-                        {fmtRp(data.agingTotals.d60_plus)}
-                      </td>
-                      <td className="p-3.5 text-right text-slate-900">
-                        {fmtRp(data.agingTotals.total)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
+            <DataTable
+              data={data.agingByCustomer}
+              columns={agingColumns}
+              getRowId={(r) => r.customer_id}
+              minWidthClass="min-w-[800px]"
+              maxHeightClass="max-h-[52vh]"
+              stickyHeader
+              pageSize={25}
+              emptyIcon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+              emptyTitle="Tidak ada piutang berjalan"
+              emptyDescription="Seluruh tagihan pelanggan sudah lunas."
+              footer={
+                data.agingByCustomer.length > 0 ? (
+                  <tr className="tabular-nums">
+                    <td className="uppercase text-xs text-slate-600">
+                      Total Keseluruhan
+                    </td>
+                    <td className="text-right text-slate-800">
+                      {fmtRp(data.agingTotals.not_due)}
+                    </td>
+                    <td className="text-right text-amber-800">
+                      {fmtRp(data.agingTotals.d1_30)}
+                    </td>
+                    <td className="text-right text-rose-600">
+                      {fmtRp(data.agingTotals.d31_60)}
+                    </td>
+                    <td className="text-right text-rose-800">
+                      {fmtRp(data.agingTotals.d60_plus)}
+                    </td>
+                    <td className="text-right text-slate-900">
+                      {fmtRp(data.agingTotals.total)}
+                    </td>
+                  </tr>
+                ) : undefined
+              }
+            />
           </div>
 
           {/* INVOICE JATUH TEMPO 7 / 14 HARI KE DEPAN */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-black text-slate-800">
+                <h2 className="text-sm font-bold text-slate-900">
                   Invoice Akan Jatuh Tempo ({upcomingFiltered.length})
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -1290,11 +1494,11 @@ export default function MonitoringClient({
                   untuk persiapan penagihan.
                 </p>
               </div>
-              <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setUpcomingWindow(7)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                     upcomingWindow === 7
                       ? 'bg-white text-blue-700 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1305,7 +1509,7 @@ export default function MonitoringClient({
                 <button
                   type="button"
                   onClick={() => setUpcomingWindow(14)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                     upcomingWindow === 14
                       ? 'bg-white text-blue-700 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1316,64 +1520,17 @@ export default function MonitoringClient({
               </div>
             </div>
 
-            {upcomingFiltered.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
-                Tidak ada invoice jatuh tempo dalam {upcomingWindow} hari ke
-                depan.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm border-collapse min-w-[680px]">
-                  <thead className="bg-slate-50 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3.5 label-modern">No. Invoice</th>
-                      <th className="p-3.5 label-modern">Customer</th>
-                      <th className="p-3.5 label-modern">Tanggal Jatuh Tempo</th>
-                      <th className="p-3.5 label-modern text-center">Sisa Hari</th>
-                      <th className="p-3.5 label-modern text-right">
-                        Sisa Tagihan
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {upcomingFiltered.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-slate-50/70">
-                        <td className="p-3.5 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
-                          <Link
-                            href={`/dashboard/invoices/${inv.id}`}
-                            className="hover:underline"
-                          >
-                            {inv.invoice_number}
-                          </Link>
-                        </td>
-                        <td className="p-3.5 font-bold text-slate-800">
-                          {inv.customer_name}
-                        </td>
-                        <td className="p-3.5 text-slate-700 whitespace-nowrap">
-                          {fmtDateID(inv.due_date)}
-                        </td>
-                        <td className="p-3.5 text-center whitespace-nowrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${
-                              inv.days_until_due <= 3
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border border-amber-200'
-                            }`}
-                          >
-                            {inv.days_until_due === 0
-                              ? 'Hari ini'
-                              : `${inv.days_until_due} hari lagi`}
-                          </span>
-                        </td>
-                        <td className="p-3.5 text-right font-black text-slate-900 tabular-nums whitespace-nowrap">
-                          {fmtRp(inv.balance_due)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <DataTable
+              data={upcomingFiltered}
+              columns={upcomingColumns}
+              getRowId={(r) => r.id}
+              minWidthClass="min-w-[680px]"
+              enablePagination={upcomingFiltered.length > 10}
+              pageSize={10}
+              emptyIcon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+              emptyTitle={`Tidak ada invoice jatuh tempo dalam ${upcomingWindow} hari`}
+              emptyDescription="Belum ada jadwal jatuh tempo penagihan pada rentang ini."
+            />
           </div>
         </div>
       )}

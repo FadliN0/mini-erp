@@ -1,126 +1,174 @@
-// Badge status per domain dokumen. Tiap dokumen punya bahasa statusnya sendiri
-// (quotation: Draft/Sent/Approved/Rejected; SO: matriks kirim x tagih; DO: Partial/Completed;
-// invoice: Lunas/Parsial/Belum Bayar), jadi komponennya terpisah — yang disatukan
-// di sini adalah tempatnya, memakai kelas badge-* bersama dari globals.css.
+import React from 'react';
+
+// Badge status bersama H!-Part ERP v2.
+// Palet terkunci: netral slate, aksen blue, semantik emerald (sukses/uang masuk),
+// amber (peringatan/menunggu), rose (bahaya/overdue/batal).
+
+export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+const TONE_CLASS: Record<StatusTone, string> = {
+  neutral:
+    'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/15',
+  info:
+    'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20',
+  success:
+    'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+  warning:
+    'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25',
+  danger:
+    'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/25',
+};
+
+const DOT_CLASS: Record<StatusTone, string> = {
+  neutral: 'bg-slate-400',
+  info: 'bg-blue-600',
+  success: 'bg-emerald-600',
+  warning: 'bg-amber-500',
+  danger: 'bg-rose-600',
+};
+
+export function StatusBadge({
+  tone = 'neutral',
+  dot = false,
+  size = 'sm',
+  title,
+  className = '',
+  children,
+}: {
+  tone?: StatusTone;
+  dot?: boolean;
+  size?: 'sm' | 'md';
+  title?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const sizeCls =
+    size === 'md'
+      ? 'px-2.5 py-1 text-xs font-semibold'
+      : 'px-2 py-0.5 text-[11px] font-semibold';
+
+  return (
+    <span
+      title={title}
+      className={`inline-flex items-center gap-1.5 rounded-md tracking-tight whitespace-nowrap ${sizeCls} ${TONE_CLASS[tone]} ${className}`}
+    >
+      {dot && (
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${DOT_CLASS[tone]}`}
+          aria-hidden="true"
+        />
+      )}
+      {children}
+    </span>
+  );
+}
 
 export function QuotationStatusBadge({ status }: { status: string | null }) {
   switch (status) {
     case 'Draft':
-      return <span className="badge-neutral">Draft</span>;
+      return <StatusBadge tone="neutral" dot>Draft</StatusBadge>;
     case 'Sent':
-      return (
-        <span className="bg-blue-100 text-blue-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
-          Dikirim
-        </span>
-      );
+      return <StatusBadge tone="info" dot>Dikirim</StatusBadge>;
     case 'Approved':
-      return <span className="badge-success">Disetujui</span>;
+      return <StatusBadge tone="success" dot>Disetujui</StatusBadge>;
     case 'Processed':
-      return (
-        <span className="bg-purple-100 text-purple-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
-          Diproses
-        </span>
-      );
+      return <StatusBadge tone="info" dot>Diproses</StatusBadge>;
     case 'Cancelled':
     case 'Canceled':
-      return (
-        <span className="bg-rose-100 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
-          Batal
-        </span>
-      );
+      return <StatusBadge tone="danger" dot>Batal</StatusBadge>;
     case 'Rejected':
-      return <span className="badge-danger">Ditolak</span>;
+      return <StatusBadge tone="danger" dot>Ditolak</StatusBadge>;
     default:
-      return <span className="badge-neutral">{status}</span>;
+      return <StatusBadge tone="neutral">{status || '-'}</StatusBadge>;
   }
 }
 
 export function QuotationStaleBadge({ daysOverdue }: { daysOverdue?: number }) {
   return (
-    <span
+    <StatusBadge
+      tone="warning"
       title={
         daysOverdue && daysOverdue > 0
           ? `Lewat masa berlaku ${daysOverdue} hari`
           : 'Penawaran sudah lewat masa berlaku'
       }
-      className="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1"
+      className="font-bold tabular-nums"
     >
       Basi{daysOverdue && daysOverdue > 0 ? ` (${daysOverdue}h)` : ''}
-    </span>
+    </StatusBadge>
   );
 }
 
-export function SalesOrderStatusBadge({ status, hasInvoice }: { status: string | null; hasInvoice: boolean }) {
-  const base =
-    "px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block border";
-
-  if (status === 'Cancelled')
-    return <span className="badge-danger">Batal</span>;
-
-  // Tentukan level pengiriman
-  const delivery =
-    status === 'Completed' ? 'full'
-    : status === 'Partial' ? 'partial'
-    : 'none';
-
-  // === SUDAH ada invoice ===
-  if (hasInvoice) {
-    if (delivery === 'full')
-      return <span className={`${base} bg-purple-100 text-purple-700 border-purple-200`}>Terkirim &amp; Ditagih</span>;
-    if (delivery === 'partial')
-      return <span className={`${base} bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200`}>Parsial &amp; Ditagih</span>;
-    // belum kirim tapi sudah ditagih
-    return <span className={`${base} bg-indigo-100 text-indigo-700 border-indigo-200`}>Ditagih</span>;
+export function SalesOrderStatusBadge({
+  status,
+  hasInvoice,
+}: {
+  status: string | null;
+  hasInvoice: boolean;
+}) {
+  if (status === 'Cancelled') {
+    return <StatusBadge tone="danger" dot>Batal</StatusBadge>;
   }
 
-  // === BELUM ada invoice ===
-  if (delivery === 'full')
-    return <span className={`${base} bg-teal-100 text-teal-700 border-teal-200`}>Terkirim</span>;
-  if (delivery === 'partial')
-    return <span className={`${base} bg-blue-100 text-blue-700 border-blue-200`}>Parsial</span>;
-  // belum apa-apa
-  return <span className="badge-neutral">Open</span>;
+  const delivery =
+    status === 'Completed'
+      ? 'full'
+      : status === 'Partial'
+        ? 'partial'
+        : 'none';
+
+  if (hasInvoice) {
+    if (delivery === 'full') {
+      return <StatusBadge tone="success" dot>Terkirim &amp; Ditagih</StatusBadge>;
+    }
+    if (delivery === 'partial') {
+      return <StatusBadge tone="info" dot>Parsial &amp; Ditagih</StatusBadge>;
+    }
+    return <StatusBadge tone="info" dot>Ditagih</StatusBadge>;
+  }
+
+  if (delivery === 'full') {
+    return <StatusBadge tone="success" dot>Terkirim</StatusBadge>;
+  }
+  if (delivery === 'partial') {
+    return <StatusBadge tone="warning" dot>Parsial</StatusBadge>;
+  }
+  return <StatusBadge tone="neutral" dot>Open</StatusBadge>;
 }
 
 export function DeliveryStatusBadge({ status }: { status: string }) {
-  if (status === "Partial")
+  if (status === 'Partial') {
     return (
-      <span className="bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm">
-        ⏳ Partial (Sebagian)
-      </span>
+      <StatusBadge tone="info" dot size="md">
+        Partial (Sebagian)
+      </StatusBadge>
     );
-  if (status === "Completed")
+  }
+  if (status === 'Completed') {
     return (
-      <span className="bg-teal-100 text-teal-700 border border-teal-200 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm">
-        ✅ Selesai (Full)
-      </span>
+      <StatusBadge tone="success" dot size="md">
+        Selesai (Full)
+      </StatusBadge>
     );
+  }
   return (
-    <span className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm">
+    <StatusBadge tone="neutral" dot size="md">
       {status}
-    </span>
+    </StatusBadge>
   );
 }
 
 export function InvoiceStatusBadge({ status }: { status: string }) {
   switch (status?.toLowerCase()) {
-    case "paid":
-      return <span className="badge-success">Lunas</span>;
-    case "partial":
-      return (
-        <span className="bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
-          Parsial
-        </span>
-      );
-    case "cancelled":
-    case "canceled":
-      return (
-        <span className="bg-rose-100 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
-          Dibatalkan
-        </span>
-      );
-    case "unpaid":
+    case 'paid':
+      return <StatusBadge tone="success" dot>Lunas</StatusBadge>;
+    case 'partial':
+      return <StatusBadge tone="info" dot>Parsial</StatusBadge>;
+    case 'cancelled':
+    case 'canceled':
+      return <StatusBadge tone="danger" dot>Dibatalkan</StatusBadge>;
+    case 'unpaid':
     default:
-      return <span className="badge-danger">Belum Bayar</span>;
+      return <StatusBadge tone="danger" dot>Belum Bayar</StatusBadge>;
   }
 }

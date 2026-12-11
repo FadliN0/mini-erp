@@ -2,39 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Kumpulan UI Standar "Corporate Trust" CV HJP */
+/* Kumpulan UI Standar "H!-Part ERP v2" (Corporate Trust, Netral Slate + Blue-600) */
+@layer base {
+  body {
+    @apply font-sans text-slate-800 bg-slate-50 antialiased;
+  }
+}
+
 @layer components {
   
   /* =========================================
      1. KARTU / WADAH UTAMA (CONTAINER)
      ========================================= */
   .card-modern {
-    @apply bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden;
+    @apply bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden;
+  }
+
+  .erp-card {
+    @apply bg-white rounded-xl border border-slate-200 shadow-sm;
+  }
+
+  .erp-card-header {
+    @apply px-4 py-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2;
   }
 
   /* =========================================
      2. TOMBOL (BUTTONS)
      ========================================= */
-  /* Tombol Utama (Aksi Penting: Simpan, Tambah, Buat) */
+  /* Tombol Utama (Aksi Penting: Simpan, Tambah, Buat — maks 1 per halaman) */
   .btn-primary {
-    @apply flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-sm shadow-blue-200 transition-all focus:ring-4 focus:ring-blue-500/20 active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed disabled:shadow-none;
+    @apply inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:ring-offset-1 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none;
   }
   
-  /* Tombol Sekunder (Aksi Alternatif: Batal, Kembali, Tutup) */
+  /* Tombol Sekunder (Aksi Alternatif: Batal, Kembali, Tutup, Export) */
   .btn-secondary {
-    @apply flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-5 py-2.5 rounded-xl transition-all focus:ring-4 focus:ring-slate-100 active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-slate-300/50 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed;
   }
 
-  /* Tombol Bahaya (Aksi Destruktif: Hapus, Tolak) */
+  /* Tombol Ghost (Aksi Ringan / Inline) */
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Tombol Bahaya (Aksi Destruktif: Hapus, Tolak, Batal Dokumen) */
   .btn-danger {
-    @apply flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 text-white font-bold px-5 py-2.5 rounded-xl shadow-sm shadow-rose-200 transition-all focus:ring-4 focus:ring-rose-500/20 active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed disabled:shadow-none;
+    @apply inline-flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500/30 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none;
   }
 
   /* =========================================
      3. INPUT FORM (TEXT, SELECT, NUMBER)
      ========================================= */
   .input-modern {
-    @apply w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium rounded-xl focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white block p-3 transition-all outline-none disabled:bg-slate-100 disabled:text-slate-500;
+    @apply w-full bg-white border border-slate-200 text-slate-900 text-sm font-medium rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 block px-3 py-2 transition-colors outline-none placeholder:text-slate-400 disabled:bg-slate-100 disabled:text-slate-500;
   }
 
   /* =========================================
@@ -42,26 +61,54 @@
      ========================================= */
   /* Sukses (Selesai, Lunas, Terkirim) */
   .badge-success {
-    @apply bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block;
+    @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight inline-flex items-center gap-1;
   }
   
   /* Peringatan (Proses, Sebagian, Menunggu) */
   .badge-warning {
-    @apply bg-amber-100 text-amber-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block;
+    @apply bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight inline-flex items-center gap-1;
   }
 
-  /* Bahaya (Gagal, Belum Bayar, Dibatalkan) */
+  /* Bahaya (Gagal, Belum Bayar, Dibatalkan, Overdue) */
   .badge-danger {
-    @apply bg-rose-100 text-rose-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block;
+    @apply bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight inline-flex items-center gap-1;
   }
 
   /* Netral (Draft, Arsip, Info biasa) */
   .badge-neutral {
-    @apply bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block border border-slate-200;
+    @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/15 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight inline-flex items-center gap-1;
+  }
+
+  /* Info (Dikirim, Partial, Aksen) */
+  .badge-info {
+    @apply bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight inline-flex items-center gap-1;
   }
 
   .label-modern {
-    @apply text-xs font-bold text-slate-500 uppercase;
+    @apply text-[11px] font-semibold text-slate-500 uppercase tracking-wider;
+  }
+
+  /* =========================================
+     4B. TABEL ERP RAPAT
+     ========================================= */
+  .erp-table {
+    @apply w-full text-left text-sm border-collapse;
+  }
+
+  .erp-table thead th {
+    @apply bg-slate-50/90 px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200 whitespace-nowrap;
+  }
+
+  .erp-table tbody td {
+    @apply px-3.5 py-2.5 text-slate-700 border-b border-slate-100 align-middle;
+  }
+
+  .erp-table tbody tr {
+    @apply hover:bg-slate-50/80 transition-colors;
+  }
+
+  .erp-table tfoot td {
+    @apply px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 font-semibold text-slate-800;
   }
 
   /* =========================================

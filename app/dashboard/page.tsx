@@ -1,18 +1,34 @@
 import DashboardClient from './Dashboard';
 import { createClient } from '@/lib/supabaseServer';
+import { todayJakartaISO } from '@/lib/invoice-terms';
+import { diffCalendarDays } from '@/lib/quotation-status';
 import {
   fetchMonitoringData,
   type MonitoringSummaryAlerts,
 } from './monitoring/queries';
+import type {
+  AgingSummary,
+  CustomerCashInPoint,
+  MonthlyTrendPoint,
+} from '@/components/DashboardCharts';
 
 export const dynamic = 'force-dynamic'; // Selalu ambil data terbaru
 
+function toDateOnly(iso: string | null | undefined, fallback: string): string {
+  if (!iso) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return fallback;
+  return todayJakartaISO(d);
+}
+
 export default async function DashboardHome() {
   const supabase = await createClient();
-  
-  // 1. Ambil Nama User (getUser memverifikasi token ke server Supabase Auth,
-  //    tidak seperti getSession yang hanya membaca dari cookie)
-  const { data: { user } } = await supabase.auth.getUser();
+
+  // 1. Ambil Nama User (getUser memverifikasi token ke server Supabase Auth)
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   const userName = user?.email?.split('@')[0] || 'Admin';
 
   let userRole: string | null = null;
@@ -26,60 +42,102 @@ export default async function DashboardHome() {
   }
 
   let monitoringAlerts: MonitoringSummaryAlerts | null = null;
+  let monitoringCashInMonth: number | null = null;
+  let monitoringAgingTotals: AgingSummary | null = null;
   if (userRole === 'atasan' || userRole === 'superadmin') {
     const mon = await fetchMonitoringData(supabase);
     monitoringAlerts = mon.alerts;
+    monitoringCashInMonth = mon.kpi.cashInBulanIni;
+    monitoringAgingTotals = mon.agingTotals;
   }
 
   // 2. Persiapan Waktu (6 Bulan Terakhir)
   const now = new Date();
+  const todayISO = todayJakartaISO(now);
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
   const sixMonthsAgo = new Date(currentYear, currentMonth - 5, 1).toISOString();
 
-  // 3. Tarik Data dari Database (paralel: ringkasan transaksi + SO belum dikirim)
+  // 3. Tarik Data dari Database (query eksisting — tidak menambah query baru)
   const [{ data: allTrx, error }, { data: soRows }] = await Promise.all([
     supabase
       .from('v_transaction_lifecycle')
       .select('*')
-      .or(`so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`)
+      .or(
+        `so_date.gte.${sixMonthsAgo},payment_status.neq.Paid,delivery_status.neq.Completed`,
+      )
       .order('so_date', { ascending: false }),
-    supabase
-      .from('sales_orders')
-      .select('id, status, delivery_orders(id)'),
+    supabase.from('sales_orders').select('id, status, delivery_orders(id)'),
   ]);
 
   if (error) console.error('Error fetching dashboard data:', error);
   const data = allTrx || [];
 
-  // 4. OFFLOADING COMPUTATION KE SERVER NODE.JS (Browser Pengguna Bebas Beban)
+  // 4. Hitung KPI, Tren 6 Bulan, Top 8 Customer Cash-In, dan Aging Piutang di Server
   let omset = 0;
   let piutang = 0;
+  let uangMasukDariTrxBulanIni = 0;
 
   // Hitung SO yang belum dikirim sama sekali (konsisten dengan filter SO "Belum Dikirim")
   const pesanan = (soRows || []).filter((so) => {
     const statusLower = (so.status || '').toLowerCase();
-    const isCancelled = statusLower === 'cancelled' || statusLower === 'canceled';
+    const isCancelled =
+      statusLower === 'cancelled' || statusLower === 'canceled';
     const isCompleted = statusLower === 'completed';
     const doCount = (so.delivery_orders || []).length;
     return !isCancelled && !isCompleted && doCount === 0;
   }).length;
 
-  const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
-  const chartMap = new Map();
-  
+  const monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Ags',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  const chartMap = new Map<string, MonthlyTrendPoint>();
+
   for (let i = 5; i >= 0; i--) {
     const d = new Date(currentYear, currentMonth - i, 1);
     chartMap.set(`${d.getFullYear()}-${d.getMonth()}`, {
       bulan: monthNames[d.getMonth()],
-      total: 0
+      omset: 0,
+      uangMasuk: 0,
+      piutang: 0,
+      soCount: 0,
     });
   }
 
-  data.forEach(trx => {
+  const customerCashMap = new Map<string, number>();
+  const computedAging: AgingSummary = {
+    not_due: 0,
+    d1_30: 0,
+    d31_60: 0,
+    d60_plus: 0,
+    total: 0,
+  };
+
+  data.forEach((trx) => {
     const paid = Number(trx.total_paid_amount) || 0;
     const invTotal = Number(trx.invoice_total) || 0;
     const invStatus = (trx.invoice_status || '').toLowerCase();
+
+    // Hitung jumlah SO per bulan untuk sparkline pesanan
+    if (trx.so_date) {
+      const soDate = new Date(trx.so_date);
+      const soKey = `${soDate.getFullYear()}-${soDate.getMonth()}`;
+      const bucket = chartMap.get(soKey);
+      if (bucket) {
+        bucket.soCount += 1;
+      }
+    }
 
     // Pastikan BUKAN Uninvoiced dan BUKAN Cancelled
     if (
@@ -89,39 +147,83 @@ export default async function DashboardHome() {
       invStatus !== 'canceled'
     ) {
       const invDate = new Date(trx.invoice_date);
-      
-      // Omset Bulan Ini
-      if (invDate.getMonth() === currentMonth && invDate.getFullYear() === currentYear) {
+      const balance = Math.max(0, invTotal - paid);
+
+      // Omset & Uang Masuk Bulan Ini
+      if (
+        invDate.getMonth() === currentMonth &&
+        invDate.getFullYear() === currentYear
+      ) {
         omset += invTotal;
+        uangMasukDariTrxBulanIni += paid;
       }
 
-      // Masukkan ke Grafik
+      // Masukkan ke Grafik Tren 6 Bulan (Omset vs Uang Masuk)
       const key = `${invDate.getFullYear()}-${invDate.getMonth()}`;
-      if (chartMap.has(key)) {
-        const current = chartMap.get(key);
-        chartMap.set(key, { ...current, total: current.total + invTotal });
+      const current = chartMap.get(key);
+      if (current) {
+        current.omset += invTotal;
+        current.uangMasuk += paid;
+        current.piutang += balance;
       }
 
-      // Hitung Piutang (Hanya dari invoice aktif yang belum lunas)
-      if (invTotal > paid) {
-        piutang += (invTotal - paid);
+      // Uang Masuk per Customer (Top 8)
+      if (paid > 0) {
+        const custName = (trx.company_name || 'Tanpa Nama').trim();
+        customerCashMap.set(
+          custName,
+          (customerCashMap.get(custName) ?? 0) + paid,
+        );
+      }
+
+      // Hitung Piutang & Aging (Hanya dari invoice aktif yang belum lunas)
+      if (balance > 0) {
+        piutang += balance;
+        const dueDate = toDateOnly(trx.due_date, todayISO);
+        const daysPastDue = diffCalendarDays(todayISO, dueDate);
+
+        if (daysPastDue <= 0) {
+          computedAging.not_due += balance;
+        } else if (daysPastDue <= 30) {
+          computedAging.d1_30 += balance;
+        } else if (daysPastDue <= 60) {
+          computedAging.d31_60 += balance;
+        } else {
+          computedAging.d60_plus += balance;
+        }
+        computedAging.total += balance;
       }
     }
   });
 
-  const kpi = { omsetBulanIni: omset, piutangBeredar: piutang, pesananAktif: pesanan };
-  const recentTrx = data.slice(0, 5);
-  const chartData = Array.from(chartMap.values());
+  const cashInByCustomer: CustomerCashInPoint[] = Array.from(
+    customerCashMap.entries(),
+  )
+    .map(([customer, amount]) => ({ customer, amount }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 8);
 
-  // 5. Kirim Data Matang ke Antarmuka (Client)
+  const kpi = {
+    omsetBulanIni: omset,
+    uangMasukBulanIni: monitoringCashInMonth ?? uangMasukDariTrxBulanIni,
+    piutangBeredar: piutang,
+    pesananAktif: pesanan,
+  };
+  const recentTrx = data.slice(0, 6);
+  const trendData = Array.from(chartMap.values());
+  const agingTotals = monitoringAgingTotals ?? computedAging;
+
   return (
-    <DashboardClient 
-      userName={userName} 
+    <DashboardClient
+      userName={userName}
       userRole={userRole}
+      todayISO={todayISO}
       monitoringAlerts={monitoringAlerts}
-      kpi={kpi} 
-      recentTrx={recentTrx} 
-      chartData={chartData} 
+      kpi={kpi}
+      recentTrx={recentTrx}
+      trendData={trendData}
+      cashInByCustomer={cashInByCustomer}
+      agingTotals={agingTotals}
     />
   );
 }
