@@ -107,7 +107,7 @@ export default function SalesOrderDetailClient({
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invDeliveryTerm, setInvDeliveryTerm] = useState(initialFranco);
   const [invPaymentCategory, setInvPaymentCategory] = useState<PaymentCategory>(
-    "Bayar Setelah Pengiriman",
+    "Payment on Delivery (POD)",
   );
   const [invDueTermValue, setInvDueTermValue] = useState<string>("30");
   const [invDueTermUnit, setInvDueTermUnit] = useState<DueTermUnit>("Hari");
@@ -135,7 +135,7 @@ export default function SalesOrderDetailClient({
 
   const handleOpenInvoiceModal = () => {
     setInvDeliveryTerm(initialFranco);
-    setInvPaymentCategory("Bayar Setelah Pengiriman");
+    setInvPaymentCategory("Payment on Delivery (POD)");
     setInvDueTermValue("30");
     setInvDueTermUnit("Hari");
     setInvAddressId(defaultBillingAddressId);

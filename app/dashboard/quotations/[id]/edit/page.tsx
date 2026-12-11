@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabaseServer";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import EditQuotationClient from "./EditQuotationClient";
 
 export const dynamic = "force-dynamic";
