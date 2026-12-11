@@ -1,13 +1,15 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireUser, requireAtasan, requireAdmin } from '@/lib/auth-guards';
+import { requireUser, requireAtasan, requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
-import { getErrorMessage } from "@/lib/errors";
+import { getErrorMessage } from '@/lib/errors';
 import {
   DUE_TERM_UNITS,
   PAYMENT_CATEGORIES,
   computeInvoiceDueDateISO,
+  isValidISODate,
+  isoDateToJakartaNoonUTC,
   todayJakartaISO,
   type DueTermUnit,
   type PaymentCategory,
@@ -15,9 +17,12 @@ import {
 
 type ActionResult = { success: boolean; error?: string };
 
-function revalidateInvoiceRelatedPaths(invoiceId: string) {
+function revalidateInvoiceRelatedPaths(invoiceId: string, soId?: string | null) {
   revalidatePath(`/dashboard/invoices/${invoiceId}`);
   revalidatePath('/dashboard/invoices');
+  if (soId) revalidatePath(`/dashboard/sales-orders/${soId}`);
+  revalidatePath('/dashboard/monitoring');
+  revalidatePath('/dashboard/customer-targets');
   revalidatePath('/dashboard/reports');
   revalidatePath('/dashboard');
 }
@@ -116,7 +121,7 @@ export async function saveInvoiceEditsAction(
           success: false,
           error: 'Diskon tersimpan, tetapi sebagian catatan item gagal diperbarui.',
         };
-      };
+      }
     }
 
     revalidateInvoiceRelatedPaths(invoiceId);
@@ -223,23 +228,23 @@ export async function cancelInvoiceAction(
 
 export async function updateInvoiceAddressAction(
   invoiceID: string,
-  newAddressID: string
-){
-  try{
+  newAddressID: string,
+) {
+  try {
     await requireUser();
     const supabase = await createClient();
-    //Update address_id di table invoices
-    const{error} = await supabase
-    .from('invoices')
-    .update({address_id: newAddressID})
-    .eq('id', invoiceID); 
+    // Update address_id di table invoices
+    const { error } = await supabase
+      .from('invoices')
+      .update({ address_id: newAddressID })
+      .eq('id', invoiceID);
 
-    if(error) throw new Error(error.message);
+    if (error) throw new Error(error.message);
     revalidateInvoiceRelatedPaths(invoiceID);
-    return {success: true};
+    return { success: true };
   } catch (error) {
-    console.error("Gagal update alamat invoice:", error);
-    return {success: false, error: getErrorMessage(error)};
+    console.error('Gagal update alamat invoice:', error);
+    return { success: false, error: getErrorMessage(error) };
   }
 }
 
@@ -302,6 +307,202 @@ export async function updateInvoiceTermsAction(
     if (updErr) throw new Error(updErr.message);
 
     revalidateInvoiceRelatedPaths(invoiceId);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+export async function deletePaymentSuperAdminAction(
+  invoiceId: string,
+  paymentId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const { data: inv, error: invErr } = await supabase
+      .from('invoices')
+      .select('id, so_id, grand_total, status')
+      .eq('id', invoiceId)
+      .single();
+
+    if (invErr || !inv) throw new Error('Invoice tidak ditemukan.');
+
+    const { error: delErr } = await supabase
+      .from('payments')
+      .delete()
+      .eq('id', paymentId)
+      .eq('invoice_id', invoiceId);
+
+    if (delErr) throw delErr;
+
+    // Hitung ulang total terbayar dan status invoice secara akurat di server
+    const { data: remainingPayments, error: remErr } = await supabase
+      .from('payments')
+      .select('amount_paid')
+      .eq('invoice_id', invoiceId);
+
+    if (remErr) throw remErr;
+
+    const newTotalPaid = (remainingPayments ?? []).reduce(
+      (sum, p) => sum + Number(p.amount_paid || 0),
+      0,
+    );
+    const grandTotal = Number(inv.grand_total || 0);
+
+    let nextStatus = inv.status ?? 'Unpaid';
+    if (inv.status !== 'Cancelled') {
+      if (newTotalPaid >= grandTotal && grandTotal > 0) {
+        nextStatus = 'Paid';
+      } else if (newTotalPaid > 0) {
+        nextStatus = 'Partial';
+      } else {
+        nextStatus = 'Unpaid';
+      }
+    }
+
+    const { error: syncErr } = await supabase
+      .from('invoices')
+      .update({
+        amount_paid: newTotalPaid,
+        status: nextStatus,
+      })
+      .eq('id', invoiceId);
+
+    if (syncErr) throw syncErr;
+
+    revalidateInvoiceRelatedPaths(invoiceId, inv.so_id);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Buka kembali (Reopen) Invoice berstatus Cancelled.
+ * Guard mencegah duplicate invoice aktif untuk SO yang sama, lalu hitung ulang status dari payments.
+ */
+export async function reopenInvoiceSuperAdminAction(
+  invoiceId: string,
+): Promise<{ success: boolean; newStatus?: string; error?: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const { data: inv, error: invErr } = await supabase
+      .from('invoices')
+      .select('id, so_id, grand_total, status')
+      .eq('id', invoiceId)
+      .single();
+
+    if (invErr || !inv) throw new Error('Invoice tidak ditemukan.');
+
+    const currentStatus = (inv.status ?? '').toLowerCase();
+    if (currentStatus !== 'cancelled' && currentStatus !== 'canceled') {
+      throw new Error('Hanya invoice berstatus Dibatalkan (Cancelled) yang dapat dibuka kembali.');
+    }
+
+    // Cegah duplikasi invoice aktif pada SO yang sama
+    if (inv.so_id) {
+      const { data: activeOther } = await supabase
+        .from('invoices')
+        .select('id, invoice_number')
+        .eq('so_id', inv.so_id)
+        .neq('id', invoiceId)
+        .neq('status', 'Cancelled')
+        .limit(1)
+        .maybeSingle();
+
+      if (activeOther) {
+        throw new Error(
+          `Tidak dapat membuka kembali invoice ini karena SO terkait sudah memiliki invoice aktif (${activeOther.invoice_number}).`,
+        );
+      }
+    }
+
+    const { data: payments, error: payErr } = await supabase
+      .from('payments')
+      .select('amount_paid')
+      .eq('invoice_id', invoiceId);
+
+    if (payErr) throw payErr;
+
+    const totalPaid = (payments ?? []).reduce(
+      (sum, p) => sum + Number(p.amount_paid || 0),
+      0,
+    );
+    const grandTotal = Number(inv.grand_total || 0);
+
+    let nextStatus = 'Unpaid';
+    if (totalPaid >= grandTotal && grandTotal > 0) {
+      nextStatus = 'Paid';
+    } else if (totalPaid > 0) {
+      nextStatus = 'Partial';
+    }
+
+    const { error: updErr } = await supabase
+      .from('invoices')
+      .update({
+        status: nextStatus,
+        amount_paid: totalPaid,
+        cancel_reason: null,
+        canceled_at: null,
+      })
+      .eq('id', invoiceId);
+
+    if (updErr) throw updErr;
+
+    revalidateInvoiceRelatedPaths(invoiceId, inv.so_id);
+    return { success: true, newStatus: nextStatus };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Koreksi tanggal terbit (created_at) & jatuh tempo (due_date) Invoice.
+ */
+export async function updateInvoiceDatesSuperAdminAction(
+  invoiceId: string,
+  payload: {
+    invoiceDate: string;
+    dueDate: string;
+  },
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanIssueDate = payload.invoiceDate?.trim();
+    const cleanDueDate = payload.dueDate?.trim();
+
+    if (!isValidISODate(cleanIssueDate)) {
+      throw new Error('Format tanggal terbit invoice tidak valid.');
+    }
+    if (!isValidISODate(cleanDueDate)) {
+      throw new Error('Format tanggal jatuh tempo tidak valid.');
+    }
+
+    const { data: inv, error: fetchErr } = await supabase
+      .from('invoices')
+      .select('id, so_id')
+      .eq('id', invoiceId)
+      .single();
+
+    if (fetchErr || !inv) throw new Error('Invoice tidak ditemukan.');
+
+    const { error: updErr } = await supabase
+      .from('invoices')
+      .update({
+        created_at: isoDateToJakartaNoonUTC(cleanIssueDate),
+        due_date: cleanDueDate,
+      })
+      .eq('id', invoiceId);
+
+    if (updErr) throw updErr;
+
+    revalidateInvoiceRelatedPaths(invoiceId, inv.so_id);
     return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };

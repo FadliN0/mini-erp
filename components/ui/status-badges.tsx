@@ -15,11 +15,39 @@ export function QuotationStatusBadge({ status }: { status: string | null }) {
       );
     case 'Approved':
       return <span className="badge-success">Disetujui</span>;
+    case 'Processed':
+      return (
+        <span className="bg-purple-100 text-purple-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
+          Diproses
+        </span>
+      );
+    case 'Cancelled':
+    case 'Canceled':
+      return (
+        <span className="bg-rose-100 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider inline-block">
+          Batal
+        </span>
+      );
     case 'Rejected':
       return <span className="badge-danger">Ditolak</span>;
     default:
       return <span className="badge-neutral">{status}</span>;
   }
+}
+
+export function QuotationStaleBadge({ daysOverdue }: { daysOverdue?: number }) {
+  return (
+    <span
+      title={
+        daysOverdue && daysOverdue > 0
+          ? `Lewat masa berlaku ${daysOverdue} hari`
+          : 'Penawaran sudah lewat masa berlaku'
+      }
+      className="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1"
+    >
+      Basi{daysOverdue && daysOverdue > 0 ? ` (${daysOverdue}h)` : ''}
+    </span>
+  );
 }
 
 export function SalesOrderStatusBadge({ status, hasInvoice }: { status: string | null; hasInvoice: boolean }) {

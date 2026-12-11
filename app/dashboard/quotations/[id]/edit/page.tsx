@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabaseServer";
 import { notFound, redirect } from "next/navigation";
+import { isQuotationCancelled } from "@/lib/quotation-status";
 import EditQuotationClient from "./EditQuotationClient";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,9 @@ export default async function EditQuotationPage({
   const customers = customerRes.data;
 
   if (!quote) notFound();
+  if (isQuotationCancelled(quote.status)) {
+    redirect(`/dashboard/quotations/${id}`);
+  }
 
   const [addressesRes, itemsRes] = await Promise.all([
     supabase

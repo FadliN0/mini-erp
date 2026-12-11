@@ -1,8 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import type { Tables } from "@/lib/database.types";
-import DeliveryOrderPrintSheet from "./DeliveryOrderPrintSheet";
+import { useRouter } from 'next/navigation';
+import type { Tables } from '@/lib/database.types';
+import { useToast } from '@/components/ui/Alert';
+import Modal from '@/components/ui/Modal';
+import { getErrorMessage } from '@/lib/errors';
+import DeliveryOrderPrintSheet from './DeliveryOrderPrintSheet';
+import {
+  deleteDeliveryOrderSuperAdminAction,
+  updateDeliveryOrderDateSuperAdminAction,
+} from './actions';
 
 /* ─── Konfigurasi Pagination Pintar ─── */
 const ROWS_FULL_PAGE = 15; // Kapasitas halaman penuh (tanpa Total & TTD)
@@ -55,6 +64,7 @@ export default function DeliveryOrderDetailClient({
   items,
   isPartialDelivery,
   invoiceNumber,
+  isSuperAdmin = false,
 }: {
   deliveryOrder: Tables<"delivery_orders">;
   salesOrder: Tables<"sales_orders"> | null;
@@ -64,8 +74,57 @@ export default function DeliveryOrderDetailClient({
   items: DeliveryOrderItemRow[];
   isPartialDelivery: boolean;
   invoiceNumber: string | null;
+  isSuperAdmin?: boolean;
 }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [isDateModalOpen, setIsDateModalOpen] = useState(false);
+  const [editDate, setEditDate] = useState(
+    deliveryOrder.delivery_date ? String(deliveryOrder.delivery_date).slice(0, 10) : '',
+  );
+  const [isSavingDate, setIsSavingDate] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const handlePrint = () => window.print();
+
+  const handleSaveDate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+    setIsSavingDate(true);
+    try {
+      const res = await updateDeliveryOrderDateSuperAdminAction(deliveryOrder.id, editDate);
+      if (!res.success) throw new Error(res.error);
+      toast.success('Tanggal Surat Jalan berhasil dikoreksi.', 'Sukses');
+      setIsDateModalOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal mengoreksi tanggal: ${getErrorMessage(error)}`, 'Error');
+    } finally {
+      setIsSavingDate(false);
+    }
+  };
+
+  const handleDeleteDO = async () => {
+    if (!isSuperAdmin) return;
+    if (
+      !window.confirm(
+        `HAPUS Surat Jalan ${deliveryOrder.do_number} secara permanen?\n\nSemua rincian pengiriman DO ini akan dihapus dan status Sales Order terkait akan disinkronkan ulang otomatis.`,
+      )
+    ) {
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      const res = await deleteDeliveryOrderSuperAdminAction(deliveryOrder.id);
+      if (!res.success) throw new Error(res.error);
+      toast.success(`Surat Jalan ${deliveryOrder.do_number} berhasil dihapus.`, 'Sukses');
+      router.push('/dashboard/delivery-orders');
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal menghapus Surat Jalan: ${getErrorMessage(error)}`, 'Error');
+      setIsDeleting(false);
+    }
+  };
   const totalQty = items.reduce(
     (sum, item) => sum + (item.qty_delivered || 0),
     0,
@@ -123,27 +182,66 @@ export default function DeliveryOrderDetailClient({
             </div>
           </div>
 
-          <button
-            onClick={handlePrint}
-            title="Cetak Surat Jalan"
-            aria-label="Cetak Surat Jalan"
-            className="btn-icon-mobile inline-flex items-center justify-center bg-teal-600 hover:bg-teal-700 text-white sm:px-6 sm:py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+          <div className="flex items-center gap-2 shrink-0">
+            {isSuperAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditDate(
+                      deliveryOrder.delivery_date
+                        ? String(deliveryOrder.delivery_date).slice(0, 10)
+                        : '',
+                    );
+                    setIsDateModalOpen(true);
+                  }}
+                  title="Koreksi Tanggal Surat Jalan (Khusus Superadmin)"
+                  aria-label="Koreksi Tanggal Surat Jalan"
+                  className="btn-icon-mobile inline-flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 sm:px-3.5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <span className="btn-label">Tanggal</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleDeleteDO}
+                  title="Hapus Surat Jalan (Khusus Superadmin)"
+                  aria-label="Hapus Surat Jalan"
+                  className="btn-icon-mobile inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 sm:px-3.5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-colors disabled:opacity-50"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  <span className="btn-label">{isDeleting ? 'Menghapus...' : 'Hapus DO'}</span>
+                </button>
+              </>
+            )}
+
+            <button
+              onClick={handlePrint}
+              title="Cetak Surat Jalan"
+              aria-label="Cetak Surat Jalan"
+              className="btn-icon-mobile inline-flex items-center justify-center bg-teal-600 hover:bg-teal-700 text-white sm:px-6 sm:py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-              />
-            </svg>
-            <span className="btn-label">Cetak Surat Jalan</span>
-          </button>
+              <svg
+                className="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                />
+              </svg>
+              <span className="btn-label">Cetak Surat Jalan</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -158,6 +256,57 @@ export default function DeliveryOrderDetailClient({
         totalQty={totalQty}
         invoiceNumber={invoiceNumber}
       />
+
+      {/* MODAL KOREKSI TANGGAL DO (KHUSUS SUPERADMIN) */}
+      <div className="print:hidden">
+        <Modal
+          isOpen={isDateModalOpen && isSuperAdmin}
+          onClose={() => {
+            if (!isSavingDate) setIsDateModalOpen(false);
+          }}
+          title="Koreksi Tanggal Surat Jalan (Superadmin)"
+        >
+          <form onSubmit={handleSaveDate} className="space-y-4">
+            <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs text-purple-800 leading-relaxed">
+              Mengubah tanggal kirim pada cetakan Surat Jalan{' '}
+              <strong>{deliveryOrder.do_number}</strong> dan laporan pengiriman.
+              Perubahan tercatat di Audit Log.
+            </div>
+
+            <div>
+              <label htmlFor="sa-do-date" className="label-modern">
+                Tanggal Pengiriman (Delivery Date)
+              </label>
+              <input
+                id="sa-do-date"
+                type="date"
+                required
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                className="input-modern mt-1 font-bold"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isSavingDate}
+                onClick={() => setIsDateModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingDate}
+                className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:opacity-50 transition-colors"
+              >
+                {isSavingDate ? 'Menyimpan...' : 'Simpan Tanggal'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      </div>
     </div>
   );
 }

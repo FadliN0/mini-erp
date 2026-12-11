@@ -549,6 +549,9 @@ export type Database = {
           created_by_id: string | null
           signature_path: string | null
           franco: string | null
+          updated_at: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
         }
         Insert: {
           id?: string
@@ -565,6 +568,9 @@ export type Database = {
           created_by_id?: string | null
           signature_path?: string | null
           franco?: string | null
+          updated_at?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
         }
         Update: {
           id?: string
@@ -581,6 +587,9 @@ export type Database = {
           created_by_id?: string | null
           signature_path?: string | null
           franco?: string | null
+          updated_at?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
         }
         Relationships: [
           {
@@ -710,6 +719,160 @@ export type Database = {
             columns: ["quotation_id"]
             isOneToOne: false
             referencedRelation: "quotations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vendors: {
+        Row: {
+          id: string
+          name: string
+          contact_person: string | null
+          phone: string | null
+          email: string | null
+          address: string | null
+          npwp: string | null
+          payment_terms: string | null
+          notes: string | null
+          is_active: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          contact_person?: string | null
+          phone?: string | null
+          email?: string | null
+          address?: string | null
+          npwp?: string | null
+          payment_terms?: string | null
+          notes?: string | null
+          is_active?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          contact_person?: string | null
+          phone?: string | null
+          email?: string | null
+          address?: string | null
+          npwp?: string | null
+          payment_terms?: string | null
+          notes?: string | null
+          is_active?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      purchases: {
+        Row: {
+          id: string
+          vendor_id: string
+          so_id: string | null
+          purchase_date: string
+          vendor_invoice_no: string | null
+          subtotal: number
+          ppn_rate: number
+          ppn_amount: number
+          grand_total: number
+          notes: string | null
+          recorded_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          vendor_id: string
+          so_id?: string | null
+          purchase_date: string
+          vendor_invoice_no?: string | null
+          subtotal?: number
+          ppn_rate?: number
+          ppn_amount?: number
+          grand_total?: number
+          notes?: string | null
+          recorded_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          vendor_id?: string
+          so_id?: string | null
+          purchase_date?: string
+          vendor_invoice_no?: string | null
+          subtotal?: number
+          ppn_rate?: number
+          ppn_amount?: number
+          grand_total?: number
+          notes?: string | null
+          recorded_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_so_id_fkey"
+            columns: ["so_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_items: {
+        Row: {
+          id: string
+          purchase_id: string
+          product_id: string
+          so_item_id: string | null
+          qty: number
+          unit_price: number
+          total_price: number
+        }
+        Insert: {
+          id?: string
+          purchase_id: string
+          product_id: string
+          so_item_id?: string | null
+          qty: number
+          unit_price: number
+          total_price: number
+        }
+        Update: {
+          id?: string
+          purchase_id?: string
+          product_id?: string
+          so_item_id?: string | null
+          qty?: number
+          unit_price?: number
+          total_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_items_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_items_so_item_id_fkey"
+            columns: ["so_item_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_items"
             referencedColumns: ["id"]
           },
         ]

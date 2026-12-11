@@ -30,8 +30,8 @@ export default async function DeliveryOrderDetailPage({
 
   if (!deliveryOrder) notFound();
 
-  // ── TAHAP 2: 5 query mandiri → paralel ──
-  const [soRes, soItemsRes, shippingRes, itemsRes, allDeliveredRes] =
+  // ── TAHAP 2: 6 query mandiri → paralel ──
+  const [soRes, soItemsRes, shippingRes, itemsRes, allDeliveredRes, userRes] =
     await Promise.all([
       deliveryOrder.so_id
         ? supabase
@@ -76,7 +76,19 @@ export default async function DeliveryOrderDetailPage({
             .select('so_item_id, qty_delivered, delivery_orders!inner(so_id)')
             .eq('delivery_orders.so_id', deliveryOrder.so_id)
         : Promise.resolve({ data: [] as never[] }),
+
+      supabase.auth.getUser(),
     ]);
+
+  let isSuperAdmin = false;
+  if (userRes.data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userRes.data.user.id)
+      .maybeSingle();
+    isSuperAdmin = profile?.role?.toLowerCase() === 'superadmin';
+  }
 
   const salesOrder = soRes.data;
   const soItemsOriginal = soItemsRes.data;
@@ -173,6 +185,7 @@ export default async function DeliveryOrderDetailPage({
       items={items}
       isPartialDelivery={isPartialDelivery}
       invoiceNumber={invoiceNumber}
+      isSuperAdmin={isSuperAdmin}
     />
   );
 }

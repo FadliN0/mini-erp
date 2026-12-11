@@ -21,7 +21,7 @@ export default async function QuotationDetailPage({
 
   if (!quotation) notFound();
 
-  // Cek apakah Quotation ini sudah punya Sales Order
+  // Cek apakah Quotation ini sudah punya Sales Order + ambil role user
   const [soRes, customerRes, addressRes, itemsRes, userRes] = await Promise.all([
     supabase
       .from('sales_orders')

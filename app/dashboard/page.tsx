@@ -1,5 +1,9 @@
 import DashboardClient from './Dashboard';
 import { createClient } from '@/lib/supabaseServer';
+import {
+  fetchMonitoringData,
+  type MonitoringSummaryAlerts,
+} from './monitoring/queries';
 
 export const dynamic = 'force-dynamic'; // Selalu ambil data terbaru
 
@@ -10,6 +14,22 @@ export default async function DashboardHome() {
   //    tidak seperti getSession yang hanya membaca dari cookie)
   const { data: { user } } = await supabase.auth.getUser();
   const userName = user?.email?.split('@')[0] || 'Admin';
+
+  let userRole: string | null = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
+
+  let monitoringAlerts: MonitoringSummaryAlerts | null = null;
+  if (userRole === 'atasan' || userRole === 'superadmin') {
+    const mon = await fetchMonitoringData(supabase);
+    monitoringAlerts = mon.alerts;
+  }
 
   // 2. Persiapan Waktu (6 Bulan Terakhir)
   const now = new Date();
@@ -97,6 +117,8 @@ export default async function DashboardHome() {
   return (
     <DashboardClient 
       userName={userName} 
+      userRole={userRole}
+      monitoringAlerts={monitoringAlerts}
       kpi={kpi} 
       recentTrx={recentTrx} 
       chartData={chartData} 
