@@ -9,6 +9,7 @@ import { todayJakartaISO } from "@/lib/invoice-terms";
 import { InvoiceStatusBadge } from "@/components/ui/status-badges";
 import { useToast } from "@/components/ui/Alert";
 import Modal from "@/components/ui/Modal";
+import CurrencyInput from "@/components/ui/CurrencyInput";
 import { usePersistentFilters } from "@/lib/use-persistent-filters";
 import {
   recordBulkPaymentAction,
@@ -958,29 +959,23 @@ export default function InvoiceClient({
                             {fmtRp(balanceDue)}
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="relative">
-                              <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">
-                                Rp
-                              </span>
-                              <input
-                                type="number"
-                                step="any"
-                                aria-label={`Nominal bayar untuk ${inv.invoice_number}`}
-                                aria-invalid={hasRowWarning ? "true" : undefined}
-                                value={rawVal}
-                                onChange={(e) =>
-                                  setBulkAmounts((prev) => ({
-                                    ...prev,
-                                    [inv.id]: e.target.value,
-                                  }))
-                                }
-                                className={`w-full rounded-lg border px-3 py-2 pl-9 text-right text-xs font-black outline-none transition-colors ${
-                                  hasRowWarning
-                                    ? "border-rose-400 bg-rose-50/40 text-rose-700 focus:border-rose-500"
-                                    : "border-slate-200 bg-white text-emerald-700 focus:border-emerald-500"
-                                }`}
-                              />
-                            </div>
+                            <CurrencyInput
+                              aria-label={`Nominal bayar untuk ${inv.invoice_number}`}
+                              aria-invalid={hasRowWarning ? "true" : undefined}
+                              value={rawVal}
+                              onValueChange={(_num, digits) =>
+                                setBulkAmounts((prev) => ({
+                                  ...prev,
+                                  [inv.id]: digits,
+                                }))
+                              }
+                              prefixClassName="left-3 text-xs font-bold text-slate-400"
+                              className={`w-full rounded-lg border px-3 py-2 pl-9 text-right text-xs font-black outline-none transition-colors ${
+                                hasRowWarning
+                                  ? "border-rose-400 bg-rose-50/40 text-rose-700 focus:border-rose-500"
+                                  : "border-slate-200 bg-white text-emerald-700 focus:border-emerald-500"
+                              }`}
+                            />
                             {isZeroOrLess && (
                               <p className="text-[10px] font-semibold text-rose-600 text-right mt-1">
                                 Harus lebih dari 0

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import SmartPasteProduct from './SmartPasteProduct';
 import Link from 'next/link';
 import Modal from '@/components/ui/Modal';
+import CurrencyInput from '@/components/ui/CurrencyInput';
 import { getErrorMessage } from "@/lib/errors";
 import {
   createProductAction,
@@ -392,15 +393,15 @@ export default function ProductClient({
             </div>
             <div>
               <label className="label-modern">Base Price (Rp)</label>
-              <input
-                type="number"
+              <CurrencyInput
                 required
-                min="0"
+                showZero
                 value={formData.price}
-                onChange={(e) =>
-                  setFormData({ ...formData, price: Number(e.target.value) })
+                onValueChange={(num) =>
+                  setFormData({ ...formData, price: num })
                 }
-                className="input-modern"
+                prefixClassName="left-3.5 text-sm font-bold text-slate-400"
+                className="input-modern pl-11 text-right font-bold"
               />
             </div>
           </div>
