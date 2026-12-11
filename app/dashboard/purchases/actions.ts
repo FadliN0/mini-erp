@@ -5,7 +5,10 @@ import { requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
 import { isValidISODate } from '@/lib/invoice-terms';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import { getSoPurchasedMap, type SoPurchasedMap } from './queries';
+
+const PURCHASING_DISABLED_MSG = 'Modul Vendor & Pembelian sedang dinonaktifkan.';
 
 export type PurchaseItemInput = {
   product_id: string;
@@ -34,6 +37,9 @@ export async function fetchSoPurchasedQtyAction(
 ): Promise<SoPurchasedResult> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireAdmin();
     if (!soId) return { success: true, data: {} };
     const data = await getSoPurchasedMap(supabase, soId);
@@ -52,6 +58,9 @@ export async function createPurchaseAction(
 ): Promise<CreatePurchaseResult> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     const user = await requireAdmin();
 
     const vendorId = (payload.vendor_id ?? '').trim();
@@ -238,6 +247,9 @@ export async function deletePurchaseSuperAdminAction(
 ): Promise<{ success: true } | { success: false; error: string }> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireSuperAdmin();
 
     const { data: existing, error: fetchErr } = await supabase
@@ -277,6 +289,9 @@ export async function updatePurchaseDateSuperAdminAction(
 ): Promise<{ success: true } | { success: false; error: string }> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireSuperAdmin();
 
     const cleanDate = purchaseDate?.trim();
@@ -344,6 +359,9 @@ export async function updatePurchaseSuperAdminAction(
 ): Promise<{ success: true } | { success: false; error: string }> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireSuperAdmin();
 
     const vendorId = (payload.vendor_id ?? '').trim();

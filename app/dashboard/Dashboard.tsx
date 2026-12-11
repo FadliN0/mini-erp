@@ -6,6 +6,7 @@ import SalesTrendChart from '@/components/SalesTrendChart';
 import type { Tables } from "@/lib/database.types";
 import type { MonitoringSummaryAlerts } from "./monitoring/queries";
 import { fmtRp, fmtRpCompact } from "@/lib/format";
+import { IS_PURCHASING_ENABLED } from "@/lib/feature-flags";
 
 interface Props {
   userName: string;
@@ -104,7 +105,13 @@ export default function DashboardClient({
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div
+            className={`grid grid-cols-2 ${
+              IS_PURCHASING_ENABLED
+                ? 'sm:grid-cols-3 lg:grid-cols-5'
+                : 'lg:grid-cols-4'
+            } gap-2.5`}
+          >
             <Link
               href="/dashboard/monitoring?tab=pesanan&alert=overdue"
               className="p-3 rounded-xl border border-slate-200 hover:border-rose-300 hover:bg-rose-50/40 transition-colors"
@@ -150,24 +157,28 @@ export default function DashboardClient({
               </span>
             </Link>
 
-            <Link
-              href="/dashboard/monitoring?tab=pesanan&alert=not_purchased"
-              className="p-3 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
-            >
-              <span className="text-[11px] font-bold text-amber-700 block">
-                SO Belum Dibeli
-              </span>
-              <span className="text-xl font-black text-slate-900 tabular-nums">
-                {monitoringAlerts.notPurchasedSoCount}
-              </span>
-              <span className="text-[11px] text-slate-400 block">
-                Belum beli ke vendor
-              </span>
-            </Link>
+            {IS_PURCHASING_ENABLED && (
+              <Link
+                href="/dashboard/monitoring?tab=pesanan&alert=not_purchased"
+                className="p-3 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
+              >
+                <span className="text-[11px] font-bold text-amber-700 block">
+                  SO Belum Dibeli
+                </span>
+                <span className="text-xl font-black text-slate-900 tabular-nums">
+                  {monitoringAlerts.notPurchasedSoCount}
+                </span>
+                <span className="text-[11px] text-slate-400 block">
+                  Belum beli ke vendor
+                </span>
+              </Link>
+            )}
 
             <Link
               href="/dashboard/monitoring?tab=qo-basi"
-              className="p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition-colors col-span-2 sm:col-span-1"
+              className={`p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition-colors ${
+                IS_PURCHASING_ENABLED ? 'col-span-2 sm:col-span-1' : ''
+              }`}
             >
               <span className="text-[11px] font-bold text-amber-800 block">
                 Quotation Basi

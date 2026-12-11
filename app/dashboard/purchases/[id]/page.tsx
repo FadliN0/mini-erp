@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import { fmtDateID, fmtRp } from '@/lib/format';
 import DeletePurchaseButton from './DeletePurchaseButton';
 import EditPurchaseDateButton from './EditPurchaseDateButton';
@@ -12,6 +13,7 @@ export default async function PurchaseDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  if (!IS_PURCHASING_ENABLED) redirect('/dashboard');
   const { id } = await params;
   const supabase = await createClient();
 

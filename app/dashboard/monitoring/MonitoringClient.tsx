@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { fmtDateID, fmtRp, fmtRpCompact } from '@/lib/format';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import type { MonitoringData, MonitoringOrderRow } from './queries';
 
 type MonitoringTab = 'pesanan' | 'margin' | 'qo-basi' | 'piutang';
@@ -37,7 +38,8 @@ function fmtMonthKey(key: string): string {
 }
 
 function resolveInitialTab(tab?: string): MonitoringTab {
-  if (tab === 'margin' || tab === 'qo-basi' || tab === 'piutang') return tab;
+  if (tab === 'margin' && IS_PURCHASING_ENABLED) return tab;
+  if (tab === 'qo-basi' || tab === 'piutang') return tab;
   return 'pesanan';
 }
 
@@ -47,7 +49,7 @@ function resolveInitialAlert(alert?: string): OrderAlertFilter {
     alert === 'overdue' ||
     alert === 'old_no_do' ||
     alert === 'done_no_inv' ||
-    alert === 'not_purchased'
+    (alert === 'not_purchased' && IS_PURCHASING_ENABLED)
   ) {
     return alert;
   }
@@ -283,8 +285,9 @@ export default function MonitoringClient({
             Monitoring Eksekutif
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation
-            basi, dan umur piutang.
+            {IS_PURCHASING_ENABLED
+              ? 'Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation basi, dan umur piutang.'
+              : 'Pantau jalur pesanan (SO), sisa kirim, quotation basi, dan umur piutang.'}
           </p>
         </div>
         <div className="text-xs font-semibold text-slate-400 tabular-nums shrink-0">
@@ -293,7 +296,11 @@ export default function MonitoringClient({
       </div>
 
       {/* STRIP KPI BULAN INI */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 ${
+          IS_PURCHASING_ENABLED ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+        } gap-4`}
+      >
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Omzet Bulan Ini
@@ -348,44 +355,52 @@ export default function MonitoringClient({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Estimasi Margin Bulan Ini
-          </div>
-          {data.kpi.marginBulanIni !== null ? (
-            <>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-slate-900 tabular-nums">
-                  {fmtRpCompact(data.kpi.marginBulanIni)}
-                </span>
-                {data.kpi.marginPctBulanIni !== null && (
-                  <span className="text-xs font-black px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 tabular-nums">
-                    {data.kpi.marginPctBulanIni.toFixed(1)}%
+        {IS_PURCHASING_ENABLED && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Estimasi Margin Bulan Ini
+            </div>
+            {data.kpi.marginBulanIni !== null ? (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-black text-slate-900 tabular-nums">
+                    {fmtRpCompact(data.kpi.marginBulanIni)}
                   </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Dari {data.kpi.marginCompleteCountMonth} SO lengkap
-                {data.kpi.marginIncompleteCountMonth > 0
-                  ? ` · ${data.kpi.marginIncompleteCountMonth} SO belum ada data beli`
-                  : ''}
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="text-lg font-bold text-slate-400">
-                Data beli belum lengkap
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Belum ada SO bulan ini yang terhubung ke pembelian
-              </p>
-            </>
-          )}
-        </div>
+                  {data.kpi.marginPctBulanIni !== null && (
+                    <span className="text-xs font-black px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 tabular-nums">
+                      {data.kpi.marginPctBulanIni.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Dari {data.kpi.marginCompleteCountMonth} SO lengkap
+                  {data.kpi.marginIncompleteCountMonth > 0
+                    ? ` · ${data.kpi.marginIncompleteCountMonth} SO belum ada data beli`
+                    : ''}
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="text-lg font-bold text-slate-400">
+                  Data beli belum lengkap
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Belum ada SO bulan ini yang terhubung ke pembelian
+                </p>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* 5 KARTU PENGECUALIAN (CLICKABLE) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      {/* KARTU PENGECUALIAN (CLICKABLE) */}
+      <div
+        className={`grid grid-cols-2 ${
+          IS_PURCHASING_ENABLED
+            ? 'sm:grid-cols-3 lg:grid-cols-5'
+            : 'lg:grid-cols-4'
+        } gap-3`}
+      >
         <button
           type="button"
           onClick={() => jumpToOrderAlert('overdue')}
@@ -446,30 +461,34 @@ export default function MonitoringClient({
           </div>
         </button>
 
-        <button
-          type="button"
-          onClick={() => jumpToOrderAlert('not_purchased')}
-          className={`text-left p-4 rounded-2xl border transition-all ${
-            activeTab === 'pesanan' && orderAlertFilter === 'not_purchased'
-              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-500/20'
-              : 'bg-white border-slate-200 hover:border-amber-300'
-          }`}
-        >
-          <div className="text-[11px] font-bold uppercase text-amber-700">
-            SO Belum Dibeli
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-            {data.alerts.notPurchasedSoCount}
-          </div>
-          <div className="text-[11px] text-slate-500">
-            Belum ada pembelian vendor
-          </div>
-        </button>
+        {IS_PURCHASING_ENABLED && (
+          <button
+            type="button"
+            onClick={() => jumpToOrderAlert('not_purchased')}
+            className={`text-left p-4 rounded-2xl border transition-all ${
+              activeTab === 'pesanan' && orderAlertFilter === 'not_purchased'
+                ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-500/20'
+                : 'bg-white border-slate-200 hover:border-amber-300'
+            }`}
+          >
+            <div className="text-[11px] font-bold uppercase text-amber-700">
+              SO Belum Dibeli
+            </div>
+            <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+              {data.alerts.notPurchasedSoCount}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Belum ada pembelian vendor
+            </div>
+          </button>
+        )}
 
         <button
           type="button"
           onClick={() => setActiveTab('qo-basi')}
-          className={`text-left p-4 rounded-2xl border transition-all col-span-2 sm:col-span-1 ${
+          className={`text-left p-4 rounded-2xl border transition-all ${
+            IS_PURCHASING_ENABLED ? 'col-span-2 sm:col-span-1' : ''
+          } ${
             activeTab === 'qo-basi'
               ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/20'
               : 'bg-white border-slate-200 hover:border-amber-300'
@@ -492,7 +511,15 @@ export default function MonitoringClient({
         {(
           [
             { id: 'pesanan', label: 'Monitoring Pesanan', count: data.orders.length },
-            { id: 'margin', label: 'Margin Pesanan', count: data.margins.length },
+            ...(IS_PURCHASING_ENABLED
+              ? [
+                  {
+                    id: 'margin' as const,
+                    label: 'Margin Pesanan',
+                    count: data.margins.length,
+                  },
+                ]
+              : []),
             {
               id: 'qo-basi',
               label: 'Quotation Basi',
@@ -624,7 +651,9 @@ export default function MonitoringClient({
                     <tr>
                       <th className="p-3 w-10 text-center" />
                       <th className="p-3 label-modern">Pesanan (SO) &amp; Customer</th>
-                      <th className="p-3 label-modern text-center">Pembelian</th>
+                      {IS_PURCHASING_ENABLED && (
+                        <th className="p-3 label-modern text-center">Pembelian</th>
+                      )}
                       <th className="p-3 label-modern text-center">Pengiriman</th>
                       <th className="p-3 label-modern text-center">Invoice</th>
                       <th className="p-3 label-modern text-center">Pembayaran</th>
@@ -681,9 +710,11 @@ export default function MonitoringClient({
                                 {row.items.length} item
                               </div>
                             </td>
-                            <td className="p-3 text-center whitespace-nowrap">
-                              <PurchaseBadge status={row.purchase_status} />
-                            </td>
+                            {IS_PURCHASING_ENABLED && (
+                              <td className="p-3 text-center whitespace-nowrap">
+                                <PurchaseBadge status={row.purchase_status} />
+                              </td>
+                            )}
                             <td className="p-3 text-center whitespace-nowrap">
                               <DeliveryBadge status={row.delivery_status} />
                             </td>
@@ -713,7 +744,7 @@ export default function MonitoringClient({
                           {/* EXPANDED: SISA KIRIM PER ITEM (BACKORDER) */}
                           {isExpanded && (
                             <tr className="bg-slate-50/90">
-                              <td colSpan={7} className="px-6 py-4">
+                              <td colSpan={IS_PURCHASING_ENABLED ? 7 : 6} className="px-6 py-4">
                                 <div className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
                                   Rincian Sisa Kirim (Backorder) — {row.so_number}
                                 </div>
@@ -730,9 +761,11 @@ export default function MonitoringClient({
                                         <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
                                           Qty SO
                                         </th>
-                                        <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
-                                          Dibeli Vendor
-                                        </th>
+                                        {IS_PURCHASING_ENABLED && (
+                                          <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
+                                            Dibeli Vendor
+                                          </th>
+                                        )}
                                         <th className="p-2.5 font-bold text-slate-500 uppercase text-right">
                                           Terkirim (DO)
                                         </th>
@@ -753,9 +786,11 @@ export default function MonitoringClient({
                                           <td className="p-2.5 text-right font-semibold tabular-nums">
                                             {it.qty_so} {it.unit}
                                           </td>
-                                          <td className="p-2.5 text-right tabular-nums text-slate-600">
-                                            {it.qty_bought} {it.unit}
-                                          </td>
+                                          {IS_PURCHASING_ENABLED && (
+                                            <td className="p-2.5 text-right tabular-nums text-slate-600">
+                                              {it.qty_bought} {it.unit}
+                                            </td>
+                                          )}
                                           <td className="p-2.5 text-right tabular-nums text-emerald-700 font-semibold">
                                             {it.qty_delivered} {it.unit}
                                           </td>
@@ -790,7 +825,7 @@ export default function MonitoringClient({
       )}
 
       {/* ================= TAB 2: MARGIN PER PESANAN ================= */}
-      {activeTab === 'margin' && (
+      {IS_PURCHASING_ENABLED && activeTab === 'margin' && (
         <div className="space-y-6">
           {/* AGREGAT PER BULAN & PER CUSTOMER */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

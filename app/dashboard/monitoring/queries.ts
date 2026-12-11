@@ -1,6 +1,7 @@
 import type { createClient } from '@/lib/supabaseServer';
 import { todayJakartaISO } from '@/lib/invoice-terms';
 import { diffCalendarDays, getQuotationStaleInfo } from '@/lib/quotation-status';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -205,12 +206,26 @@ export async function fetchMonitoringData(
       .from('payments')
       .select('id, invoice_id, amount_paid, payment_date')
       .limit(5000),
-    supabase
-      .from('purchases')
-      .select(
-        'id, so_id, grand_total, purchase_date, purchase_items(so_item_id, product_id, qty)',
-      )
-      .limit(2000),
+    IS_PURCHASING_ENABLED
+      ? supabase
+          .from('purchases')
+          .select(
+            'id, so_id, grand_total, purchase_date, purchase_items(so_item_id, product_id, qty)',
+          )
+          .limit(2000)
+      : Promise.resolve({
+          data: [] as Array<{
+            id: string;
+            so_id: string | null;
+            grand_total: number;
+            purchase_date: string;
+            purchase_items: Array<{
+              so_item_id: string | null;
+              product_id: string;
+              qty: number;
+            }>;
+          }>,
+        }),
     supabase
       .from('quotations')
       .select(
@@ -513,7 +528,7 @@ export async function fetchMonitoringData(
     } else if (deliveryStatus === 'belum') {
       stageAgeDays = daysSinceSo;
       stageLabel =
-        purchaseStatus === 'belum'
+        IS_PURCHASING_ENABLED && purchaseStatus === 'belum'
           ? `Belum dibeli & belum DO (${stageAgeDays} hr)`
           : `Menunggu barang / DO (${stageAgeDays} hr)`;
     } else if (deliveryStatus === 'dalam') {
@@ -528,7 +543,9 @@ export async function fetchMonitoringData(
     const isDoneNoInvoice =
       deliveryStatus === 'selesai' && invoiceStatus === 'belum';
     const isNotPurchased =
-      purchaseStatus === 'belum' && deliveryStatus !== 'selesai';
+      IS_PURCHASING_ENABLED &&
+      purchaseStatus === 'belum' &&
+      deliveryStatus !== 'selesai';
     const hasBackorder = backorderItems.some((it) => it.qty_remaining > 0);
 
     if (deliveryStatus === 'belum' && daysSinceSo > 14) oldNoDoCount14d += 1;

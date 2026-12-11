@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabaseServer';
 import { requireAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
+
+const PURCHASING_DISABLED_MSG = 'Modul Vendor & Pembelian sedang dinonaktifkan.';
 
 type VendorActionResult =
   | { success: true; id?: string }
@@ -31,6 +34,9 @@ export async function createVendorAction(
 ): Promise<VendorActionResult> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireAdmin();
 
     const name = (payload.name ?? '').trim();
@@ -80,6 +86,9 @@ export async function updateVendorAction(
 ): Promise<VendorActionResult> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireAdmin();
 
     const name = (payload.name ?? '').trim();
@@ -127,6 +136,9 @@ export async function toggleVendorActiveAction(
 ): Promise<VendorActionResult> {
   const supabase = await createClient();
   try {
+    if (!IS_PURCHASING_ENABLED) {
+      return { success: false, error: PURCHASING_DISABLED_MSG };
+    }
     await requireAdmin();
 
     const { error } = await supabase

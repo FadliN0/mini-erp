@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import EditPurchaseClient from './EditPurchaseClient';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +10,7 @@ export default async function EditPurchasePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  if (!IS_PURCHASING_ENABLED) redirect('/dashboard');
   const { id } = await params;
   const supabase = await createClient();
 

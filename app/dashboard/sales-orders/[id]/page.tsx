@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabaseServer';
 import { notFound } from 'next/navigation';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import SalesOrderDetailClient from './SalesOrderDetailClient';
 
 export const dynamic = 'force-dynamic';
@@ -53,12 +54,14 @@ export default async function SalesOrderDetailPage({
           .select('id, address_type, complete_address, pic_name, pic_phone')
           .eq('customer_id', salesOrder.customer_id)
       : Promise.resolve({ data: [] }),
-    supabase
-      .from('purchases')
-      .select('id, purchase_date, vendor_invoice_no, grand_total, vendors(name)')
-      .eq('so_id', id)
-      .order('purchase_date', { ascending: false })
-      .order('created_at', { ascending: false }),
+    IS_PURCHASING_ENABLED
+      ? supabase
+          .from('purchases')
+          .select('id, purchase_date, vendor_invoice_no, grand_total, vendors(name)')
+          .eq('so_id', id)
+          .order('purchase_date', { ascending: false })
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
     supabase.auth.getUser(),
   ]);
 

@@ -1,9 +1,12 @@
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import VendorClient from './VendorClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function VendorsPage() {
+  if (!IS_PURCHASING_ENABLED) redirect('/dashboard');
   const supabase = await createClient();
 
   const [{ data: vendors }, userRes] = await Promise.all([

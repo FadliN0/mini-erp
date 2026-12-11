@@ -7,6 +7,7 @@ import { getErrorMessage } from "@/lib/errors";
 import type { Tables } from "@/lib/database.types";
 import type { ProductHistoryRow } from "../actions";
 import { fmtRp } from "@/lib/format";
+import { IS_PURCHASING_ENABLED } from "@/lib/feature-flags";
 import { useToast } from "@/components/ui/Alert";
 
 // --- Utility Functions Khusus Tab Barang ---
@@ -75,10 +76,22 @@ export default function ProductsTab({
       'Satuan',
       'Harga Jual',
       'Total Pendapatan',
-      'Vendor Pembelian',
-      'Harga Beli',
+      ...(IS_PURCHASING_ENABLED ? ['Vendor Pembelian', 'Harga Beli'] : []),
     ];
     const rows = productHistory.map((item) => {
+      const baseRow = [
+        new Date(item.sales_orders?.created_at || '').toLocaleDateString('id-ID'),
+        `"${item.sales_orders?.customers?.company_name || '-'}"`,
+        item.sales_orders?.so_number ?? '',
+        `"${item.products.part_code}"`,
+        `"${item.products.part_name}"`,
+        item.qty,
+        item.products.unit,
+        item.unit_price,
+        item.total_price,
+      ];
+      if (!IS_PURCHASING_ENABLED) return baseRow;
+
       const vendorNames =
         item.purchases.length > 0
           ? item.purchases.map((p) => p.vendor_name).join(' / ')
@@ -94,19 +107,7 @@ export default function ProductsTab({
               .join(' / ')
           : '-';
 
-      return [
-        new Date(item.sales_orders?.created_at || '').toLocaleDateString('id-ID'),
-        `"${item.sales_orders?.customers?.company_name || '-'}"`,
-        item.sales_orders?.so_number ?? '',
-        `"${item.products.part_code}"`,
-        `"${item.products.part_name}"`,
-        item.qty,
-        item.products.unit,
-        item.unit_price,
-        item.total_price,
-        `"${vendorNames}"`,
-        `"${buyPrices}"`,
-      ];
+      return [...baseRow, `"${vendorNames}"`, `"${buyPrices}"`];
     });
     downloadBlob(headers, rows, `Riwayat_Barang_${productSearch || 'Klien'}.csv`);
   };
@@ -189,8 +190,12 @@ export default function ProductsTab({
                     <th className="p-4 border-b text-center">Qty</th>
                     <th className="p-4 border-b text-right">Harga Jual</th>
                     <th className="p-4 border-b text-right">Total Pendapatan</th>
-                    <th className="p-4 border-b">Vendor</th>
-                    <th className="p-4 border-b text-right">Harga Beli</th>
+                    {IS_PURCHASING_ENABLED && (
+                      <>
+                        <th className="p-4 border-b">Vendor</th>
+                        <th className="p-4 border-b text-right">Harga Beli</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -227,49 +232,53 @@ export default function ProductsTab({
                       <td className="p-4 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">
                         {fmtRp(item.total_price)}
                       </td>
-                      <td className="p-4">
-                        {item.purchases.length === 0 ? (
-                          <span className="text-slate-400 text-xs">—</span>
-                        ) : (
-                          <div className="space-y-1">
-                            {item.purchases.map((p, pIdx) => (
-                              <div
-                                key={`${p.purchase_id}-v-${pIdx}`}
-                                className="text-xs leading-snug"
-                              >
-                                <Link
-                                  href={`/dashboard/purchases/${p.purchase_id}`}
-                                  className="font-bold text-slate-800 hover:text-blue-600 transition-colors"
-                                >
-                                  {p.vendor_name}
-                                </Link>
+                      {IS_PURCHASING_ENABLED && (
+                        <>
+                          <td className="p-4">
+                            {item.purchases.length === 0 ? (
+                              <span className="text-slate-400 text-xs">—</span>
+                            ) : (
+                              <div className="space-y-1">
+                                {item.purchases.map((p, pIdx) => (
+                                  <div
+                                    key={`${p.purchase_id}-v-${pIdx}`}
+                                    className="text-xs leading-snug"
+                                  >
+                                    <Link
+                                      href={`/dashboard/purchases/${p.purchase_id}`}
+                                      className="font-bold text-slate-800 hover:text-blue-600 transition-colors"
+                                    >
+                                      {p.vendor_name}
+                                    </Link>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-4 text-right whitespace-nowrap">
-                        {item.purchases.length === 0 ? (
-                          <span className="text-slate-400 text-xs">—</span>
-                        ) : (
-                          <div className="space-y-1">
-                            {item.purchases.map((p, pIdx) => (
-                              <div
-                                key={`${p.purchase_id}-p-${pIdx}`}
-                                className="text-xs leading-snug font-bold text-amber-700 tabular-nums"
-                              >
-                                {fmtRp(p.unit_price)}
-                                {item.purchases.length > 1 ||
-                                p.qty !== item.qty ? (
-                                  <span className="text-slate-400 font-normal ml-1">
-                                    ({p.qty} {item.products?.unit})
-                                  </span>
-                                ) : null}
+                            )}
+                          </td>
+                          <td className="p-4 text-right whitespace-nowrap">
+                            {item.purchases.length === 0 ? (
+                              <span className="text-slate-400 text-xs">—</span>
+                            ) : (
+                              <div className="space-y-1">
+                                {item.purchases.map((p, pIdx) => (
+                                  <div
+                                    key={`${p.purchase_id}-p-${pIdx}`}
+                                    className="text-xs leading-snug font-bold text-amber-700 tabular-nums"
+                                  >
+                                    {fmtRp(p.unit_price)}
+                                    {item.purchases.length > 1 ||
+                                    p.qty !== item.qty ? (
+                                      <span className="text-slate-400 font-normal ml-1">
+                                        ({p.qty} {item.products?.unit})
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
+                            )}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>

@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useToast } from "@/components/ui/Alert";
+import { IS_PURCHASING_ENABLED } from "@/lib/feature-flags";
 import Modal from "@/components/ui/Modal";
 import {
   updateSalesOrderStatusAction,
@@ -418,6 +419,7 @@ export default function SalesOrderDetailClient({
       />
 
       {/* DAFTAR RINGKAS PEMBELIAN TERKAIT — HANYA DI LAYAR (TIDAK IKUT CETAKAN SO) */}
+      {IS_PURCHASING_ENABLED && (
       <div className="print:hidden w-full max-w-[210mm] mx-auto card-modern overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -485,6 +487,7 @@ export default function SalesOrderDetailClient({
           </div>
         )}
       </div>
+      )}
 
       {/* MODAL BUAT INVOICE PENAGIHAN (FASE C) */}
       <div className="print:hidden">

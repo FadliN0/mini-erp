@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabaseServer';
 import { requireUser } from '@/lib/auth-guards';
 import { getErrorMessage } from "@/lib/errors";
+import { IS_PURCHASING_ENABLED } from "@/lib/feature-flags";
 import type { Tables } from "@/lib/database.types";
 
 type ReportResult<T> = { success: boolean; data?: T[]; error?: string };
@@ -100,10 +101,11 @@ export async function fetchProductHistoryAction(
     const rawRows = data || [];
     const soItemIds = rawRows.map((r) => r.id);
 
-    // Ambil data pembelian terkait per item SO (vendor & harga beli)
+    // Ambil data pembelian terkait per item SO (vendor & harga beli) bila modul pembelian aktif
     const purchasesBySoItem = new Map<string, ProductPurchaseInfo[]>();
     const chunkSize = 200;
 
+    if (IS_PURCHASING_ENABLED) {
     for (let i = 0; i < soItemIds.length; i += chunkSize) {
       const chunk = soItemIds.slice(i, i + chunkSize);
       const { data: purchaseItems, error: purchaseErr } = await supabase
@@ -132,6 +134,7 @@ export async function fetchProductHistoryAction(
         });
         purchasesBySoItem.set(pi.so_item_id, list);
       }
+    }
     }
 
     const merged: ProductHistoryRow[] = rawRows.map((row) => ({

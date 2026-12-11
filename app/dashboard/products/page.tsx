@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabaseServer';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import ProductClient from './ProductClient';
 
 export const dynamic = 'force-dynamic';
@@ -13,9 +14,11 @@ export default async function ProductsPage() {
         .select('*')
         .order('part_code', { ascending: true })
         .limit(5000),
-      supabase
-        .from('purchase_items')
-        .select('product_id, unit_price, purchases(purchase_date, created_at)'),
+      IS_PURCHASING_ENABLED
+        ? supabase
+            .from('purchase_items')
+            .select('product_id, unit_price, purchases(purchase_date, created_at)')
+        : Promise.resolve({ data: null, error: null }),
       supabase.auth.getUser(),
     ]);
 

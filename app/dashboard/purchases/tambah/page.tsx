@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
+import { IS_PURCHASING_ENABLED } from '@/lib/feature-flags';
 import { todayJakartaISO } from '@/lib/invoice-terms';
 import { getSoPurchasedMap, type SoPurchasedMap } from '../queries';
 import CreatePurchaseClient, {
@@ -13,6 +14,7 @@ export default async function AddPurchasePage({
 }: {
   searchParams: Promise<{ vendor_id?: string; so_id?: string }>;
 }) {
+  if (!IS_PURCHASING_ENABLED) redirect('/dashboard');
   const { vendor_id, so_id } = await searchParams;
   const supabase = await createClient();
 
