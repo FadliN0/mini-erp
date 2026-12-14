@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabaseServer';
 import { requireUser } from '@/lib/auth-guards';
 import { getErrorMessage } from '@/lib/errors';
 import { todayJakartaISO } from '@/lib/invoice-terms';
+import { diffCalendarDays } from '@/lib/quotation-status';
 import {
   computeReceivablesAsOf,
   isActiveInvoiceStatus,
@@ -614,12 +615,18 @@ export async function fetchProductHistoryAction(filter: {
   }
 }
 
-// ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INVOICE - PEMBAYARAN) ────────────
+// ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INVOICE - PEMBAYARAN - AGING) ────
+export type TransactionReportRow = Tables<'view_finance_reports'> & {
+  due_date: string | null;
+  days_past_due: number;
+  aging_bucket: string;
+};
+
 export async function fetchTransactionsReportAction(filter: {
   startDate: string;
   endDate: string;
   customerId?: string;
-}): Promise<ActionResult<Tables<'view_finance_reports'>[]>> {
+}): Promise<ActionResult<TransactionReportRow[]>> {
   const supabase = await createClient();
   try {
     await requireUser();
@@ -636,7 +643,81 @@ export async function fetchTransactionsReportAction(filter: {
 
     const { data, error } = await query;
     if (error) throw error;
-    return { success: true, data: data || [] };
+
+    const rawRows = data || [];
+    const soIds = Array.from(
+      new Set(
+        rawRows
+          .map((r) => r.so_id)
+          .filter((v): v is string => Boolean(v)),
+      ),
+    );
+
+    const dueDateBySo = new Map<string, string>();
+    const chunkSize = 200;
+    for (let i = 0; i < soIds.length; i += chunkSize) {
+      const chunk = soIds.slice(i, i + chunkSize);
+      const { data: invRows, error: invErr } = await supabase
+        .from('invoices')
+        .select('so_id, due_date, status')
+        .in('so_id', chunk)
+        .neq('status', 'Cancelled');
+      if (invErr) throw invErr;
+
+      for (const inv of invRows ?? []) {
+        if (!inv.so_id || !inv.due_date || !isActiveInvoiceStatus(inv.status)) {
+          continue;
+        }
+        const dueKey = toJakartaDateKey(inv.due_date);
+        if (!dueKey) continue;
+        const prev = dueDateBySo.get(inv.so_id);
+        if (!prev || dueKey < prev) {
+          dueDateBySo.set(inv.so_id, dueKey);
+        }
+      }
+    }
+
+    const todayISO = todayJakartaISO();
+    const enriched: TransactionReportRow[] = rawRows.map((item) => {
+      const payLower = (item.payment_status ?? '').toLowerCase();
+      const isCancelled = payLower.includes('cancel');
+      const isPaid = payLower === 'paid';
+      const balance =
+        isPaid || isCancelled
+          ? 0
+          : Math.max(
+              0,
+              Number(item.total_order_value ?? 0) -
+                Number(item.total_paid_amount ?? 0),
+            );
+      const dueDate = item.so_id ? (dueDateBySo.get(item.so_id) ?? null) : null;
+
+      let daysPastDue = 0;
+      let agingBucket = 'Belum Terbit';
+      if (isCancelled) {
+        agingBucket = 'Dibatalkan';
+      } else if (!item.invoice_number) {
+        agingBucket = 'Belum Terbit';
+      } else if (isPaid || balance <= 0) {
+        agingBucket = 'Lunas';
+      } else if (dueDate) {
+        const diff = diffCalendarDays(todayISO, dueDate);
+        daysPastDue = Math.max(0, diff);
+        if (diff <= 0) agingBucket = 'Belum Jatuh Tempo';
+        else if (diff <= 30) agingBucket = 'Telat 1-30 Hari';
+        else if (diff <= 60) agingBucket = 'Telat 31-60 Hari';
+        else agingBucket = 'Telat >60 Hari';
+      }
+
+      return {
+        ...item,
+        due_date: dueDate,
+        days_past_due: daysPastDue,
+        aging_bucket: agingBucket,
+      };
+    });
+
+    return { success: true, data: enriched };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

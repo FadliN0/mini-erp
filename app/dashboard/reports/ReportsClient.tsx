@@ -35,6 +35,7 @@ import {
   type PurchasingMarginReportResult,
   type ReceiptsReportResult,
   type SalesReportResult,
+  type TransactionReportRow,
 } from './actions';
 import {
   ReceiptsMonthlyAreaChart,
@@ -156,9 +157,7 @@ export default function ReportsClient({
   const [trxSubType, setTrxSubType] = useState<
     'all_sales' | 'unpaid' | 'partial_do'
   >('all_sales');
-  const [trxData, setTrxData] = useState<
-    Tables<'view_finance_reports'>[] | null
-  >(null);
+  const [trxData, setTrxData] = useState<TransactionReportRow[] | null>(null);
 
   const runSalesReport = async () => {
     setLoading(true);
@@ -1787,7 +1786,10 @@ export default function ReportsClient({
                           'Status Kirim',
                           'Invoice',
                           'Tgl Invoice',
+                          'Jatuh Tempo',
                           'Status Bayar',
+                          'Hari Telat',
+                          'Kelompok Aging',
                           'Total',
                           'Terbayar',
                           'Sisa',
@@ -1817,7 +1819,10 @@ export default function ReportsClient({
                             item.invoice_created_at
                               ? fmtDateID(item.invoice_created_at)
                               : '-',
+                            item.due_date ? fmtDateID(item.due_date) : '-',
                             item.payment_status ?? '',
+                            item.days_past_due,
+                            item.aging_bucket,
                             item.total_order_value ?? '',
                             item.total_paid_amount || 0,
                             sisaTagihan,
@@ -1852,6 +1857,7 @@ export default function ReportsClient({
                         <th>SO / PO</th>
                         <th>Pengiriman (DO)</th>
                         <th>Penagihan (INV)</th>
+                        <th>Aging</th>
                         <th className="text-right">Nilai</th>
                         <th className="text-right">Terbayar</th>
                         <th className="text-right">Sisa</th>
@@ -1928,6 +1934,21 @@ export default function ReportsClient({
                                   ? ` · ${fmtDateID(item.invoice_created_at)}`
                                   : ''}
                               </div>
+                            </td>
+                            <td className="whitespace-nowrap">
+                              {item.days_past_due > 0 ? (
+                                <StatusBadge tone="danger">
+                                  {item.aging_bucket} (+{item.days_past_due}h)
+                                </StatusBadge>
+                              ) : item.aging_bucket === 'Belum Jatuh Tempo' ? (
+                                <StatusBadge tone="info">
+                                  {item.aging_bucket}
+                                </StatusBadge>
+                              ) : (
+                                <span className="text-slate-500">
+                                  {item.aging_bucket}
+                                </span>
+                              )}
                             </td>
                             <td className="text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                               {fmtRp(item.total_order_value || 0)}
