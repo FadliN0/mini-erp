@@ -614,7 +614,33 @@ export async function fetchProductHistoryAction(filter: {
   }
 }
 
-// ─── 6. KARTU PIUTANG PER CUSTOMER (PRINTABLE / PDF + CSV) ───────────────────
+// ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INVOICE - PEMBAYARAN) ────────────
+export async function fetchTransactionsReportAction(filter: {
+  startDate: string;
+  endDate: string;
+  customerId?: string;
+}): Promise<ActionResult<Tables<'view_finance_reports'>[]>> {
+  const supabase = await createClient();
+  try {
+    await requireUser();
+    let query = supabase
+      .from('view_finance_reports')
+      .select('*')
+      .gte('so_date', filter.startDate)
+      .lte('so_date', filter.endDate)
+      .order('so_date', { ascending: false });
+
+    if (filter.customerId) {
+      query = query.eq('customer_id', filter.customerId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return { success: true, data: data || [] };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
 export type CustomerLedgerEntry = {
   id: string;
   date: string;

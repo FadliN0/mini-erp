@@ -30,6 +30,7 @@ import {
   fetchReceiptsReportAction,
   fetchSalesReportAction,
   fetchReceivablesAsOfReportAction,
+  fetchTransactionsReportAction,
   type CustomerLedgerResult,
   type PurchasingMarginReportResult,
   type ReceiptsReportResult,
@@ -48,7 +49,8 @@ type ReportCatalogId =
   | 'receivables'
   | 'purchasing-margin'
   | 'item-movement'
-  | 'customer-ledger';
+  | 'customer-ledger'
+  | 'transactions';
 
 const CATALOG_ITEMS: Array<{
   id: ReportCatalogId;
@@ -91,6 +93,12 @@ const CATALOG_ITEMS: Array<{
     title: 'Kartu Piutang',
     dateBasis: 'Basis: Tgl Invoice & Tgl Bayar',
     icon: BookOpen,
+  },
+  {
+    id: 'transactions',
+    title: 'Rekap SO–DO–INV',
+    dateBasis: 'Basis: Tgl SO (Ekspor Lengkap)',
+    icon: BarChart3,
   },
 ];
 
@@ -145,6 +153,12 @@ export default function ReportsClient({
   const [ledgerData, setLedgerData] = useState<CustomerLedgerResult | null>(
     null,
   );
+  const [trxSubType, setTrxSubType] = useState<
+    'all_sales' | 'unpaid' | 'partial_do'
+  >('all_sales');
+  const [trxData, setTrxData] = useState<
+    Tables<'view_finance_reports'>[] | null
+  >(null);
 
   const runSalesReport = async () => {
     setLoading(true);
@@ -235,6 +249,36 @@ export default function ReportsClient({
     }
   };
 
+  const runTransactionsReport = async () => {
+    setLoading(true);
+    try {
+      const res = await fetchTransactionsReportAction({
+        startDate,
+        endDate,
+        customerId: customerId || undefined,
+      });
+      if (!res.success) throw new Error(res.error);
+      let rows = res.data || [];
+      if (trxSubType === 'unpaid') {
+        rows = rows.filter((item) => {
+          const s = item.payment_status?.toLowerCase();
+          return s !== 'paid' && !s?.includes('cancel');
+        });
+      } else if (trxSubType === 'partial_do') {
+        rows = rows.filter(
+          (item) =>
+            item.delivery_status !== 'Delivered' &&
+            item.delivery_status !== 'Completed',
+        );
+      }
+      setTrxData(rows);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menarik rekap transaksi.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-5 max-w-[1520px] mx-auto pb-10">
       <div className="print:hidden space-y-5">
@@ -248,7 +292,7 @@ export default function ReportsClient({
         />
 
         {/* Katalog Laporan Bernama */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
           {CATALOG_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeReport === item.id;
@@ -1474,6 +1518,269 @@ export default function ReportsClient({
                   </table>
                 </div>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INV - PEMBAYARAN) ─── */}
+      {activeReport === 'transactions' && (
+        <div className="space-y-4">
+          <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
+            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              <strong>Basis Tanggal:</strong> Tanggal Pembuatan Sales Order (
+              <code className="font-mono">so_date</code>) — menampilkan rantai
+              lengkap PO, SO, DO, Invoice, Terbayar, dan Sisa untuk ekspor CSV
+              menyeluruh.
+            </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label className="label-modern">Filter Kondisi</label>
+              <select
+                value={trxSubType}
+                onChange={(e) =>
+                  setTrxSubType(
+                    e.target.value as 'all_sales' | 'unpaid' | 'partial_do',
+                  )
+                }
+                className="input-modern mt-1"
+              >
+                <option value="all_sales">Semua Transaksi</option>
+                <option value="unpaid">Piutang (Belum Lunas)</option>
+                <option value="partial_do">Backorder (Belum Terkirim)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Pelanggan</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Pelanggan --</option>
+                {initialCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Dari Tgl SO</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <div>
+              <label className="label-modern">Sampai Tgl SO</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="input-modern mt-1"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={runTransactionsReport}
+              disabled={loading}
+              className="btn-primary text-xs h-[42px]"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {loading ? 'Menarik...' : 'Tampilkan Rekap'}
+            </button>
+          </div>
+
+          {trxData && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bold text-slate-800">
+                  {trxData.length} Transaksi Ditemukan
+                </span>
+                {trxData.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsv(
+                        [
+                          'Tanggal SO',
+                          'Klien',
+                          'No. PO',
+                          'No. SO',
+                          'No. DO',
+                          'Status Kirim',
+                          'Invoice',
+                          'Tgl Invoice',
+                          'Status Bayar',
+                          'Total',
+                          'Terbayar',
+                          'Sisa',
+                        ],
+                        trxData.map((item) => {
+                          const isCancelled = item.payment_status
+                            ?.toLowerCase()
+                            .includes('cancel');
+                          const isPaid =
+                            item.payment_status?.toLowerCase() === 'paid';
+                          const sisaTagihan =
+                            isPaid || isCancelled
+                              ? 0
+                              : Math.max(
+                                  0,
+                                  (item.total_order_value || 0) -
+                                    (item.total_paid_amount || 0),
+                                );
+                          return [
+                            fmtDateID(item.so_date),
+                            `"${item.company_name || ''}"`,
+                            item.po_number || '-',
+                            item.so_number ?? '',
+                            `"${item.do_numbers || ''}"`,
+                            item.delivery_status ?? '',
+                            item.invoice_number ?? '',
+                            item.invoice_created_at
+                              ? fmtDateID(item.invoice_created_at)
+                              : '-',
+                            item.payment_status ?? '',
+                            item.total_order_value ?? '',
+                            item.total_paid_amount || 0,
+                            sisaTagihan,
+                          ];
+                        }),
+                        `Laporan_Transaksi_Lengkap_${startDate}_${endDate}.csv`,
+                      )
+                    }
+                    className="btn-secondary text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export CSV Lengkap
+                  </button>
+                )}
+              </div>
+
+              {trxData.length === 0 ? (
+                <div className="p-8">
+                  <EmptyState
+                    icon={<BarChart3 className="w-5 h-5" />}
+                    title="Tidak ada transaksi"
+                    description="Tidak ada data SO–DO–Invoice pada rentang tanggal tersebut."
+                  />
+                </div>
+              ) : (
+                <div className="overflow-auto max-h-[65vh] custom-scrollbar">
+                  <table className="erp-table min-w-[960px] text-xs">
+                    <thead className="sticky top-0 z-10">
+                      <tr>
+                        <th>Tanggal SO</th>
+                        <th>Pelanggan</th>
+                        <th>SO / PO</th>
+                        <th>Pengiriman (DO)</th>
+                        <th>Penagihan (INV)</th>
+                        <th className="text-right">Nilai</th>
+                        <th className="text-right">Terbayar</th>
+                        <th className="text-right">Sisa</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trxData.map((item) => {
+                        const isCancelled = item.payment_status
+                          ?.toLowerCase()
+                          .includes('cancel');
+                        const isPaid =
+                          item.payment_status?.toLowerCase() === 'paid';
+                        const balance =
+                          isPaid || isCancelled
+                            ? 0
+                            : Math.max(
+                                0,
+                                (item.total_order_value || 0) -
+                                  (item.total_paid_amount || 0),
+                              );
+
+                        const custMatch = initialCustomers.find(
+                          (c) => c.id === item.customer_id,
+                        );
+
+                        return (
+                          <tr
+                            key={item.so_id}
+                            className={isCancelled ? 'opacity-65 bg-slate-50/70' : ''}
+                          >
+                            <td className="text-slate-600 whitespace-nowrap tabular-nums">
+                              {fmtDateID(item.so_date)}
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={item.company_name || '-'}
+                                  logoPath={custMatch?.logo_path ?? null}
+                                  size="list"
+                                />
+                                <span className="font-semibold text-slate-800 truncate max-w-[200px]">
+                                  {item.company_name || '-'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap">
+                              <Link
+                                href={`/dashboard/sales-orders/${item.so_id}`}
+                                className="font-mono font-semibold text-blue-700 hover:underline"
+                              >
+                                {item.so_number}
+                              </Link>
+                              <div className="text-[11px] text-slate-400">
+                                PO: {item.po_number || '-'}
+                              </div>
+                            </td>
+                            <td>
+                              <div className="font-medium text-slate-700">
+                                {item.delivery_status || '-'}
+                              </div>
+                              {item.do_numbers && (
+                                <div className="text-[11px] font-mono text-slate-400 truncate max-w-[160px]">
+                                  {item.do_numbers}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <div className="font-mono font-semibold text-slate-800">
+                                {item.invoice_number || 'Belum terbit'}
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {item.payment_status || '-'}
+                                {item.invoice_created_at
+                                  ? ` · ${fmtDateID(item.invoice_created_at)}`
+                                  : ''}
+                              </div>
+                            </td>
+                            <td className="text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(item.total_order_value || 0)}
+                            </td>
+                            <td className="text-right text-emerald-700 tabular-nums whitespace-nowrap">
+                              {fmtRp(item.total_paid_amount || 0)}
+                            </td>
+                            <td className="text-right font-bold tabular-nums whitespace-nowrap">
+                              {balance > 0 ? (
+                                <span className="text-rose-700">
+                                  {fmtRp(balance)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>
