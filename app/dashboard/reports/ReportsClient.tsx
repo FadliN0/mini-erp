@@ -779,6 +779,155 @@ export default function ReportsClient({
 
               <ReceivablesByCustomerBarChart data={receivablesData.byCustomer} />
 
+              {/* Ringkasan Aging per Customer + Export CSV Aging */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Ringkasan Aging Piutang per Customer per{' '}
+                    {fmtDateID(receivablesData.asOfDate)} (
+                    {receivablesData.byCustomer.length})
+                  </span>
+                  {receivablesData.byCustomer.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tanggal Potong',
+                            'Pelanggan',
+                            'Belum Jatuh Tempo',
+                            'Telat 1-30 Hari',
+                            'Telat 31-60 Hari',
+                            'Telat >60 Hari',
+                            'Total Piutang',
+                            'Jumlah Inv Overdue',
+                          ],
+                          [
+                            ...receivablesData.byCustomer.map((c) => [
+                              receivablesData.asOfDate,
+                              `"${c.customer_name}"`,
+                              c.not_due,
+                              c.d1_30,
+                              c.d31_60,
+                              c.d60_plus,
+                              c.total,
+                              c.overdue_invoice_count,
+                            ]),
+                            [
+                              receivablesData.asOfDate,
+                              '"TOTAL KESELURUHAN"',
+                              receivablesData.totals.not_due,
+                              receivablesData.totals.d1_30,
+                              receivablesData.totals.d31_60,
+                              receivablesData.totals.d60_plus,
+                              receivablesData.totals.total,
+                              receivablesData.overdueInvoiceCount,
+                            ],
+                          ],
+                          `Aging_Per_Customer_AsOf_${receivablesData.asOfDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV Aging Customer
+                    </button>
+                  )}
+                </div>
+
+                {receivablesData.byCustomer.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<AlertTriangle className="w-5 h-5" />}
+                      title="Tidak ada piutang per customer"
+                      description="Tidak ditemukan saldo piutang pada tanggal potong tersebut."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[50vh] custom-scrollbar">
+                    <table className="erp-table min-w-[820px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Pelanggan</th>
+                          <th className="text-right">Belum JT</th>
+                          <th className="text-right text-amber-700">1–30 Hari</th>
+                          <th className="text-right text-rose-600">31–60 Hari</th>
+                          <th className="text-right text-rose-700">&gt;60 Hari</th>
+                          <th className="text-right">Total Piutang</th>
+                          <th className="text-center">Inv Overdue</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {receivablesData.byCustomer.map((c) => (
+                          <tr key={c.customer_id}>
+                            <td>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CustomerAvatar
+                                  companyName={c.customer_name}
+                                  logoPath={c.customer_logo_path}
+                                  size="list"
+                                />
+                                <Link
+                                  href={`/dashboard/customers/${c.customer_id}`}
+                                  className="font-semibold text-slate-800 hover:text-blue-600 truncate max-w-[220px]"
+                                >
+                                  {c.customer_name}
+                                </Link>
+                              </div>
+                            </td>
+                            <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
+                              {c.not_due > 0 ? fmtRp(c.not_due) : '—'}
+                            </td>
+                            <td className="text-right font-semibold text-amber-700 tabular-nums whitespace-nowrap">
+                              {c.d1_30 > 0 ? fmtRp(c.d1_30) : '—'}
+                            </td>
+                            <td className="text-right font-semibold text-rose-600 tabular-nums whitespace-nowrap">
+                              {c.d31_60 > 0 ? fmtRp(c.d31_60) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-rose-700 tabular-nums whitespace-nowrap">
+                              {c.d60_plus > 0 ? fmtRp(c.d60_plus) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(c.total)}
+                            </td>
+                            <td className="text-center tabular-nums">
+                              {c.overdue_invoice_count > 0 ? (
+                                <StatusBadge tone="danger">
+                                  {c.overdue_invoice_count} inv
+                                </StatusBadge>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-slate-50 font-bold border-t border-slate-200">
+                          <td className="text-slate-900">TOTAL KESELURUHAN</td>
+                          <td className="text-right text-slate-800 tabular-nums whitespace-nowrap">
+                            {fmtRp(receivablesData.totals.not_due)}
+                          </td>
+                          <td className="text-right text-amber-700 tabular-nums whitespace-nowrap">
+                            {fmtRp(receivablesData.totals.d1_30)}
+                          </td>
+                          <td className="text-right text-rose-600 tabular-nums whitespace-nowrap">
+                            {fmtRp(receivablesData.totals.d31_60)}
+                          </td>
+                          <td className="text-right text-rose-700 tabular-nums whitespace-nowrap">
+                            {fmtRp(receivablesData.totals.d60_plus)}
+                          </td>
+                          <td className="text-right text-slate-900 tabular-nums whitespace-nowrap">
+                            {fmtRp(receivablesData.totals.total)}
+                          </td>
+                          <td className="text-center text-rose-700 tabular-nums">
+                            {receivablesData.overdueInvoiceCount} inv
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                   <div>
@@ -791,7 +940,18 @@ export default function ReportsClient({
                   {receivablesData.invoices.length > 0 && (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        const bucketLabel = (
+                          b: 'not_due' | 'd1_30' | 'd31_60' | 'd60_plus',
+                        ) =>
+                          b === 'not_due'
+                            ? 'Belum Jatuh Tempo'
+                            : b === 'd1_30'
+                              ? 'Telat 1-30 Hari'
+                              : b === 'd31_60'
+                                ? 'Telat 31-60 Hari'
+                                : 'Telat >60 Hari';
+
                         downloadCsv(
                           [
                             'Tanggal Potong',
@@ -800,6 +960,11 @@ export default function ReportsClient({
                             'Tgl Invoice',
                             'Jatuh Tempo',
                             'Hari Telat',
+                            'Kelompok Aging',
+                            'Belum Jatuh Tempo',
+                            'Telat 1-30 Hari',
+                            'Telat 31-60 Hari',
+                            'Telat >60 Hari',
                             'Total Invoice',
                             'Dibayar s/d Tgl Potong',
                             'Saldo Piutang',
@@ -811,17 +976,22 @@ export default function ReportsClient({
                             r.invoice_date,
                             r.due_date,
                             Math.max(0, r.days_past_due),
+                            bucketLabel(r.bucket),
+                            r.bucket === 'not_due' ? r.balance_as_of : 0,
+                            r.bucket === 'd1_30' ? r.balance_as_of : 0,
+                            r.bucket === 'd31_60' ? r.balance_as_of : 0,
+                            r.bucket === 'd60_plus' ? r.balance_as_of : 0,
                             r.grand_total,
                             r.paid_as_of,
                             r.balance_as_of,
                           ]),
-                          `Piutang_Aging_AsOf_${receivablesData.asOfDate}.csv`,
-                        )
-                      }
+                          `Piutang_Aging_Invoice_AsOf_${receivablesData.asOfDate}.csv`,
+                        );
+                      }}
                       className="btn-secondary text-xs"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Export CSV
+                      Export CSV Rincian
                     </button>
                   )}
                 </div>
