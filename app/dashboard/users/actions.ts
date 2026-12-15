@@ -11,11 +11,16 @@ export type ManagedUser = {
   full_name: string | null;
   role: string | null;
   is_banned: boolean;
+  last_sign_in_at: string | null;
+  created_at: string | null;
+  has_signature: boolean;
 };
 
-type AuthUserWithBan = {
+type AuthUserWithMeta = {
   id: string;
   banned_until?: string | null;
+  last_sign_in_at?: string | null;
+  created_at?: string | null;
 };
 
 function isBannedUntilActive(bannedUntil?: string | null): boolean {
@@ -34,27 +39,40 @@ export async function getUsers(): Promise<
     const [profilesRes, authRes] = await Promise.all([
       supabaseAdmin
         .from('profiles')
-        .select('id, username, full_name, role')
+        .select('id, username, full_name, role, signature_path')
         .order('username', { ascending: true }),
       supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     ]);
 
     if (profilesRes.error) throw profilesRes.error;
 
-    const bannedMap = new Map<string, boolean>();
+    const authMetaMap = new Map<
+      string,
+      { is_banned: boolean; last_sign_in_at: string | null; created_at: string | null }
+    >();
     if (!authRes.error && authRes.data?.users) {
-      for (const u of authRes.data.users as AuthUserWithBan[]) {
-        bannedMap.set(u.id, isBannedUntilActive(u.banned_until));
+      for (const u of authRes.data.users as AuthUserWithMeta[]) {
+        authMetaMap.set(u.id, {
+          is_banned: isBannedUntilActive(u.banned_until),
+          last_sign_in_at: u.last_sign_in_at ?? null,
+          created_at: u.created_at ?? null,
+        });
       }
     }
 
-    const merged: ManagedUser[] = (profilesRes.data ?? []).map((p) => ({
-      id: p.id,
-      username: p.username,
-      full_name: p.full_name,
-      role: p.role,
-      is_banned: bannedMap.get(p.id) ?? false,
-    }));
+    const merged: ManagedUser[] = (profilesRes.data ?? []).map((p) => {
+      const authMeta = authMetaMap.get(p.id);
+      return {
+        id: p.id,
+        username: p.username,
+        full_name: p.full_name,
+        role: p.role,
+        is_banned: authMeta?.is_banned ?? false,
+        last_sign_in_at: authMeta?.last_sign_in_at ?? null,
+        created_at: authMeta?.created_at ?? null,
+        has_signature: Boolean(p.signature_path && p.signature_path.trim() !== ''),
+      };
+    });
 
     return { success: true, data: merged };
   } catch (error) {

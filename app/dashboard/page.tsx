@@ -40,7 +40,11 @@ export default async function DashboardHome() {
   }
 
   let monitoringAlerts: MonitoringSummaryAlerts | null = null;
-  if (userRole === 'atasan' || userRole === 'superadmin') {
+  if (
+    userRole === 'admin' ||
+    userRole === 'atasan' ||
+    userRole === 'superadmin'
+  ) {
     const mon = await fetchMonitoringData(supabase);
     monitoringAlerts = mon.alerts;
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Download, RefreshCw, Search } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { AlertBanner, useToast } from '@/components/ui/Alert';
 import { fetchAuditLogsAction, type AuditLogEntry } from './actions';
@@ -16,6 +17,8 @@ const TABLE_OPTIONS = [
   { value: 'invoices', label: 'invoices (Tagihan)' },
   { value: 'payments', label: 'payments (Pembayaran)' },
   { value: 'products', label: 'products (Master Produk)' },
+  { value: 'customers', label: 'customers (Master Pelanggan)' },
+  { value: 'customer_activities', label: 'customer_activities (Aktivitas)' },
   { value: 'vendors', label: 'vendors (Master Vendor)' },
   { value: 'purchases', label: 'purchases (Pembelian)' },
   { value: 'purchase_items', label: 'purchase_items' },
@@ -84,6 +87,8 @@ export default function AuditLogClient({
 
   const [tableFilter, setTableFilter] = useState('all');
   const [actionFilter, setActionFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [search, setSearch] = useState('');
   const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(
     null,
@@ -96,8 +101,10 @@ export default function AuditLogClient({
     const res = await fetchAuditLogsAction({
       tableName: tableFilter,
       action: actionFilter,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
       search,
-      limit: 200,
+      limit: 300,
     });
     if (res.success) {
       setLogs(res.data);
@@ -106,6 +113,44 @@ export default function AuditLogClient({
       toast.error(res.error, 'Gagal Memuat Audit Log');
     }
     setLoading(false);
+  };
+
+  const handleExportCsv = () => {
+    if (logs.length === 0) {
+      toast.warning('Tidak ada data audit log untuk diekspor.');
+      return;
+    }
+    const esc = (val: string) => `"${val.replace(/"/g, '""')}"`;
+    const headers = [
+      'Waktu (WIB)',
+      'User',
+      'Tabel',
+      'Aksi',
+      'Referensi',
+      'Doc ID',
+      'Record ID',
+      'Data Lama',
+      'Data Baru',
+    ];
+    const rows = logs.map((entry) => [
+      esc(fmtTimestampID(entry.timestamp)),
+      esc(entry.changed_by || '-'),
+      esc(entry.table_name),
+      esc(entry.action),
+      esc(summarizeRecord(entry)),
+      esc(entry.doc_id || ''),
+      esc(entry.record_id || ''),
+      esc(entry.old_data ? JSON.stringify(entry.old_data) : ''),
+      esc(entry.new_data ? JSON.stringify(entry.new_data) : ''),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Audit_Log_${startDate || 'all'}_${endDate || 'latest'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const diffKeys = selectedEntry
@@ -135,29 +180,33 @@ export default function AuditLogClient({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          disabled={loading}
-          title="Segarkan Audit Log"
-          aria-label="Segarkan Audit Log"
-          className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
-        >
-          <svg
-            className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={logs.length === 0}
+            title="Export CSV Audit Log"
+            aria-label="Export CSV Audit Log"
+            className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap disabled:opacity-50"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline">Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={loading}
+            title="Segarkan Audit Log"
+            aria-label="Segarkan Audit Log"
+            className="btn-secondary btn-icon-mobile shrink-0 whitespace-nowrap"
+          >
+            <RefreshCw
+              className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
             />
-          </svg>
-          <span className="hidden lg:inline">Segarkan</span>
-        </button>
+            <span className="hidden lg:inline">Segarkan</span>
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -174,7 +223,7 @@ export default function AuditLogClient({
         onSubmit={handleRefresh}
         className="card-modern p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
       >
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-3">
           <label className="label-modern">Tabel</label>
           <select
             value={tableFilter}
@@ -203,25 +252,48 @@ export default function AuditLogClient({
           </select>
         </div>
 
-        <div className="lg:col-span-4">
-          <label className="label-modern">Cari User / Nomor / Isi Data</label>
+        <div className="lg:col-span-2">
+          <label className="label-modern">Dari Tanggal</label>
           <input
-            type="text"
-            placeholder="Nama user, Part Code, No. Dokumen, nominal..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
             className="input-modern"
           />
         </div>
 
         <div className="lg:col-span-2">
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full"
-          >
-            {loading ? 'Memuat...' : 'Terapkan Filter'}
-          </button>
+          <label className="label-modern">Sampai Tanggal</label>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="input-modern"
+          />
+        </div>
+
+        <div className="lg:col-span-3">
+          <label className="label-modern">Cari User / No. Dokumen</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="User, No. QO/SO/INV, Part..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input-modern flex-1"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-primary shrink-0 px-3.5"
+              title="Terapkan Filter"
+            >
+              <Search className="w-4 h-4" />
+              <span className="hidden xl:inline">
+                {loading ? 'Memuat...' : 'Cari'}
+              </span>
+            </button>
+          </div>
         </div>
       </form>
 

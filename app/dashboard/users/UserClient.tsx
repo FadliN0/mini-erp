@@ -12,6 +12,32 @@ import {
   type ManagedUser,
 } from './actions';
 
+function fmtUserDateTime(iso: string | null): string {
+  if (!iso) return 'Belum pernah';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function fmtUserDate(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 function getRoleMeta(role: string | null) {
   const r = (role ?? '').toLowerCase();
   if (r === 'superadmin') {
@@ -398,13 +424,16 @@ export default function UserClient({
         <>
           {/* DESKTOP (TABEL) */}
           <div className="hidden md:block card-modern overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left text-sm border-collapse min-w-[820px]">
+            <table className="w-full text-left text-sm border-collapse min-w-[1040px]">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="p-4 label-modern">Nama Lengkap</th>
                   <th className="p-4 label-modern">Username</th>
                   <th className="p-4 label-modern text-center">Hak Akses</th>
                   <th className="p-4 label-modern text-center">Status</th>
+                  <th className="p-4 label-modern text-center">Tanda Tangan</th>
+                  <th className="p-4 label-modern">Login Terakhir</th>
+                  <th className="p-4 label-modern">Akun Dibuat</th>
                   <th className="p-4 label-modern text-center w-64">Aksi</th>
                 </tr>
               </thead>
@@ -476,6 +505,19 @@ export default function UserClient({
                         ) : (
                           <span className="badge-success">Aktif</span>
                         )}
+                      </td>
+                      <td className="p-4 text-center whitespace-nowrap">
+                        {u.has_signature ? (
+                          <span className="badge-success">Sudah Unggah</span>
+                        ) : (
+                          <span className="badge-neutral">Belum</span>
+                        )}
+                      </td>
+                      <td className="p-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                        {fmtUserDateTime(u.last_sign_in_at)}
+                      </td>
+                      <td className="p-4 text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                        {fmtUserDate(u.created_at)}
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-2">
@@ -588,6 +630,33 @@ export default function UserClient({
                       ) : (
                         <span className="badge-success">Aktif</span>
                       )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                    <div>
+                      <span className="text-slate-400 block">TTD</span>
+                      <span
+                        className={
+                          u.has_signature
+                            ? 'font-bold text-emerald-700'
+                            : 'font-semibold text-slate-500'
+                        }
+                      >
+                        {u.has_signature ? 'Sudah Unggah' : 'Belum'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Login Terakhir</span>
+                      <span className="font-semibold text-slate-700 tabular-nums">
+                        {fmtUserDateTime(u.last_sign_in_at)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Dibuat</span>
+                      <span className="font-semibold text-slate-700 tabular-nums">
+                        {fmtUserDate(u.created_at)}
+                      </span>
                     </div>
                   </div>
 

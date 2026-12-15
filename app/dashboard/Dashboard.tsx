@@ -245,7 +245,7 @@ export default function DashboardClient({
         </Link>
       </div>
 
-      {/* ─── STRIP ALARM PERLU PERHATIAN (KHUSUS ATASAN & SUPERADMIN) ─── */}
+      {/* ─── STRIP ALARM PERLU PERHATIAN (ADMIN, ATASAN & SUPERADMIN) ─── */}
       {monitoringAlerts && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -254,22 +254,29 @@ export default function DashboardClient({
                 Perlu Perhatian Hari Ini
               </h2>
               <p className="text-xs text-slate-500">
-                Pilih indikator untuk langsung membedah rincian di halaman
-                Monitoring.
+                {userRole === 'atasan' || userRole === 'superadmin'
+                  ? 'Pilih indikator untuk langsung membedah rincian di halaman Monitoring.'
+                  : 'Ringkasan dokumen yang membutuhkan tindak lanjut operasional hari ini.'}
               </p>
             </div>
-            <Link
-              href="/dashboard/monitoring"
-              className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-            >
-              Monitoring Lengkap
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            {(userRole === 'atasan' || userRole === 'superadmin') && (
+              <Link
+                href="/dashboard/monitoring"
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+              >
+                Monitoring Lengkap
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <Link
-              href="/dashboard/monitoring?tab=pesanan&alert=overdue"
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=pesanan&alert=overdue'
+                  : '/dashboard/invoices?status=Unpaid'
+              }
               className="p-3 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-rose-700">
@@ -285,7 +292,11 @@ export default function DashboardClient({
             </Link>
 
             <Link
-              href="/dashboard/monitoring?tab=pesanan&alert=old_no_do"
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=pesanan&alert=old_no_do'
+                  : '/dashboard/sales-orders?kirim=belum'
+              }
               className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-amber-800">
@@ -301,7 +312,11 @@ export default function DashboardClient({
             </Link>
 
             <Link
-              href="/dashboard/monitoring?tab=pesanan&alert=done_no_inv"
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=pesanan&alert=done_no_inv'
+                  : '/dashboard/sales-orders?tagih=belum'
+              }
               className="p-3 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-blue-700">
@@ -315,7 +330,11 @@ export default function DashboardClient({
             </Link>
 
             <Link
-              href="/dashboard/monitoring?tab=pesanan&alert=not_purchased"
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=pesanan&alert=not_purchased'
+                  : '/dashboard/sales-orders'
+              }
               className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-amber-800">
@@ -331,7 +350,11 @@ export default function DashboardClient({
             </Link>
 
             <Link
-              href="/dashboard/monitoring?tab=qo-basi"
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=qo-basi'
+                  : '/dashboard/quotations?status=Basi'
+              }
               className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors col-span-2 sm:col-span-1"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-amber-800">
