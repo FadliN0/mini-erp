@@ -18,13 +18,16 @@ type SalesOrderListRow = Tables<'sales_orders'> & {
   customers: Pick<Tables<'customers'>, 'company_name'> | null;
   delivery_orders: Pick<Tables<'delivery_orders'>, 'id'>[];
   invoices: Pick<Tables<'invoices'>, 'id' | 'status' | 'canceled_at'>[];
+  purchases?: Pick<Tables<'purchases'>, 'id'>[];
   hasInvoice: boolean;
+  hasPurchase: boolean;
 };
 
 const SO_FILTER_DEFAULTS = {
   q: '',
   kirim: '',
   tagih: '',
+  beli: '',
   customer: '',
   page: '1',
   pageSize: '25',
@@ -48,6 +51,26 @@ function SoDeliveryBadge({
     return <StatusBadge tone="info" dot>Dalam Kirim</StatusBadge>;
   }
   return <StatusBadge tone="neutral" dot>Belum Kirim</StatusBadge>;
+}
+
+function SoPurchaseBadge({
+  status,
+  hasPurchase,
+}: {
+  status: string | null;
+  hasPurchase: boolean;
+}) {
+  const s = (status || '').toLowerCase();
+  if (s === 'cancelled' || s === 'canceled') {
+    return <span className="text-xs text-slate-400">—</span>;
+  }
+  if (hasPurchase) {
+    return <StatusBadge tone="success" dot>Sudah Beli</StatusBadge>;
+  }
+  if (s === 'completed') {
+    return <StatusBadge tone="neutral" dot>Tanpa Catatan</StatusBadge>;
+  }
+  return <StatusBadge tone="warning" dot>Belum Beli</StatusBadge>;
 }
 
 function SoBillingBadge({
@@ -180,6 +203,18 @@ export default function SalesOrderClient({
         ),
       },
       {
+        id: 'pembelian',
+        header: 'Pembelian',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <SoPurchaseBadge
+            status={row.original.status}
+            hasPurchase={row.original.hasPurchase}
+          />
+        ),
+      },
+      {
         id: 'pengiriman',
         header: 'Pengiriman',
         enableSorting: false,
@@ -261,6 +296,17 @@ export default function SalesOrderClient({
         }}
       >
         <select
+          aria-label="Filter Status Pembelian"
+          value={filters.beli}
+          onChange={(e) => setFilter('beli', e.target.value)}
+          className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="">Pembelian: Semua</option>
+          <option value="belum">Belum Dibeli ke Vendor</option>
+          <option value="sudah">Sudah Ada Pembelian</option>
+        </select>
+
+        <select
           aria-label="Filter Status Pengiriman"
           value={filters.kirim}
           onChange={(e) => setFilter('kirim', e.target.value)}
@@ -309,7 +355,7 @@ export default function SalesOrderClient({
         onPaginationChange={(next) =>
           setPageState(next.pageIndex, next.pageSize)
         }
-        minWidthClass="min-w-[960px]"
+        minWidthClass="min-w-[1060px]"
         emptyIcon={<ShoppingBag className="w-5 h-5" />}
         emptyTitle="Tidak ada Sales Order"
         emptyDescription="Belum ada pesanan yang cocok dengan filter aktif."

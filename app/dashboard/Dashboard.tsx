@@ -315,7 +315,7 @@ export default function DashboardClient({
               href={
                 userRole === 'atasan' || userRole === 'superadmin'
                   ? '/dashboard/monitoring?tab=pesanan&alert=done_no_inv'
-                  : '/dashboard/sales-orders?tagih=belum'
+                  : '/dashboard/sales-orders?kirim=selesai&tagih=belum'
               }
               className="p-3 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
             >
@@ -333,7 +333,7 @@ export default function DashboardClient({
               href={
                 userRole === 'atasan' || userRole === 'superadmin'
                   ? '/dashboard/monitoring?tab=pesanan&alert=not_purchased'
-                  : '/dashboard/sales-orders'
+                  : '/dashboard/sales-orders?beli=belum'
               }
               className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
             >

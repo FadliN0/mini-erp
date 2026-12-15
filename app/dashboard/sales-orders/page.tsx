@@ -12,6 +12,7 @@ type SalesOrderSearchParams = {
   q?: string;
   kirim?: string;
   tagih?: string;
+  beli?: string;
   customer?: string;
   page?: string;
   pageSize?: string;
@@ -29,33 +30,46 @@ export default async function SalesOrderListPage({
   const q = sanitizeSearchPattern(sp.q);
   const kirim = (sp.kirim ?? '').trim();
   const tagih = (sp.tagih ?? '').trim();
+  const beli = (sp.beli ?? '').trim();
   const customerId = (sp.customer ?? '').trim();
 
   // Ambil opsi customer, role user, serta indeks bantu HANYA bila filter terkait aktif
-  const [customersRes, userRes, matchedCustRes, doSoIdsRes, invSoIdsRes] =
-    await Promise.all([
-      supabase
-        .from('customers')
-        .select('id, company_name')
-        .order('company_name', { ascending: true }),
-      supabase.auth.getUser(),
-      q
-        ? supabase
-            .from('customers')
-            .select('id')
-            .ilike('company_name', `%${q}%`)
-        : Promise.resolve({ data: [] as { id: string }[] }),
-      kirim === 'belum' || kirim === 'proses'
-        ? supabase.from('delivery_orders').select('so_id')
-        : Promise.resolve({ data: null as { so_id: string }[] | null }),
-      tagih === 'belum' || tagih === 'sudah'
-        ? supabase
-            .from('invoices')
-            .select('so_id')
-            .not('status', 'in', '("Cancelled","Canceled")')
-            .is('canceled_at', null)
-        : Promise.resolve({ data: null as { so_id: string }[] | null }),
-    ]);
+  const [
+    customersRes,
+    userRes,
+    matchedCustRes,
+    doSoIdsRes,
+    invSoIdsRes,
+    purchaseSoIdsRes,
+  ] = await Promise.all([
+    supabase
+      .from('customers')
+      .select('id, company_name')
+      .order('company_name', { ascending: true }),
+    supabase.auth.getUser(),
+    q
+      ? supabase
+          .from('customers')
+          .select('id')
+          .ilike('company_name', `%${q}%`)
+      : Promise.resolve({ data: [] as { id: string }[] }),
+    kirim === 'belum' || kirim === 'proses'
+      ? supabase.from('delivery_orders').select('so_id')
+      : Promise.resolve({ data: null as { so_id: string }[] | null }),
+    tagih === 'belum' || tagih === 'sudah'
+      ? supabase
+          .from('invoices')
+          .select('so_id')
+          .not('status', 'in', '("Cancelled","Canceled")')
+          .is('canceled_at', null)
+      : Promise.resolve({ data: null as { so_id: string }[] | null }),
+    beli === 'belum' || beli === 'sudah'
+      ? supabase
+          .from('purchases')
+          .select('so_id')
+          .not('so_id', 'is', null)
+      : Promise.resolve({ data: null as { so_id: string | null }[] | null }),
+  ]);
 
   let userRole: string | null = null;
   if (userRes.data.user) {
@@ -72,7 +86,8 @@ export default async function SalesOrderListPage({
     `*,
     customers ( company_name ),
     delivery_orders ( id ),
-    invoices ( id, status, canceled_at )`,
+    invoices ( id, status, canceled_at ),
+    purchases ( id )`,
     { count: 'exact' },
   );
 
@@ -131,8 +146,39 @@ export default async function SalesOrderListPage({
     }
   }
 
+  if (beli === 'sudah') {
+    const soIdsWithPurchase = Array.from(
+      new Set(
+        (purchaseSoIdsRes.data ?? [])
+          .map((p) => p.so_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    if (soIdsWithPurchase.length === 0) {
+      impossibleEmpty = true;
+    } else {
+      query = query.in('id', soIdsWithPurchase);
+    }
+  } else if (beli === 'belum') {
+    // Selaras dengan definisi Monitoring: SO aktif (belum Completed/Cancelled) yang belum punya pembelian terkait
+    query = query.not('status', 'in', '("Cancelled","Canceled","Completed")');
+    const soIdsWithPurchase = Array.from(
+      new Set(
+        (purchaseSoIdsRes.data ?? [])
+          .map((p) => p.so_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    if (soIdsWithPurchase.length > 0) {
+      query = query.not('id', 'in', `(${soIdsWithPurchase.join(',')})`);
+    }
+  }
+
   let salesOrders: Array<
-    NonNullable<Awaited<typeof query>['data']>[number] & { hasInvoice: boolean }
+    NonNullable<Awaited<typeof query>['data']>[number] & {
+      hasInvoice: boolean;
+      hasPurchase: boolean;
+    }
   > = [];
   let totalCount = 0;
 
@@ -149,6 +195,7 @@ export default async function SalesOrderListPage({
           inv.status !== 'Cancelled' &&
           inv.status !== 'Canceled',
       ),
+      hasPurchase: (so.purchases || []).length > 0,
     }));
     totalCount = count ?? 0;
   }
