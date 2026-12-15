@@ -81,6 +81,30 @@ export async function createQuotationAction(
       }
     }
 
+    // Validasi sub_code terhadap master product_subcodes (tidak boleh ketik bebas)
+    const itemsWithSubcode = (payload.items ?? []).filter((it) =>
+      Boolean(it.sub_code?.trim()),
+    );
+    if (itemsWithSubcode.length > 0 && productIds.length > 0) {
+      const { data: validSubcodes, error: scErr } = await supabase
+        .from('product_subcodes')
+        .select('product_id, sub_code')
+        .in('product_id', productIds);
+      if (scErr) throw scErr;
+      const validSet = new Set(
+        (validSubcodes ?? []).map((s) => `${s.product_id}::${s.sub_code}`),
+      );
+      for (const it of itemsWithSubcode) {
+        const cleanSc = it.sub_code!.trim();
+        if (!validSet.has(`${it.product_id}::${cleanSc}`)) {
+          return {
+            success: false,
+            error: `Subcode "${cleanSc}" belum terdaftar di Master Produk untuk item tersebut.`,
+          };
+        }
+      }
+    }
+
     const { data, error } = await supabase.rpc('create_quotation_transaction', {
       p_quotation_number: payload.quotationNumber,
       p_customer_id: payload.customerId,
@@ -94,12 +118,15 @@ export async function createQuotationAction(
     if (error) throw error;
 
     const cleanFranco = payload.franco?.trim() || null;
-    if (cleanFranco !== null) {
+    const needsPostUpdate =
+      cleanFranco !== null || itemsWithSubcode.length > 0;
+
+    if (needsPostUpdate) {
       const rpcObj =
         data && typeof data === 'object' && !Array.isArray(data)
           ? (data as Record<string, unknown>)
           : null;
-      const returnedId =
+      let quotationId =
         typeof rpcObj?.quotation_id === 'string'
           ? rpcObj.quotation_id
           : typeof rpcObj?.id === 'string'
@@ -108,13 +135,7 @@ export async function createQuotationAction(
               ? data
               : null;
 
-      if (returnedId) {
-        const { error: francoErr } = await supabase
-          .from('quotations')
-          .update({ franco: cleanFranco })
-          .eq('id', returnedId);
-        if (francoErr) throw francoErr;
-      } else {
+      if (!quotationId) {
         const { data: createdRow, error: findErr } = await supabase
           .from('quotations')
           .select('id')
@@ -123,11 +144,49 @@ export async function createQuotationAction(
           .limit(1)
           .single();
         if (findErr) throw findErr;
+        quotationId = createdRow.id;
+      }
+
+      if (cleanFranco !== null) {
         const { error: francoErr } = await supabase
           .from('quotations')
           .update({ franco: cleanFranco })
-          .eq('id', createdRow.id);
+          .eq('id', quotationId);
         if (francoErr) throw francoErr;
+      }
+
+      // Simpan snapshot sub_code per item (signature RPC create_quotation_transaction tetap utuh)
+      if (itemsWithSubcode.length > 0) {
+        const { data: createdItems, error: ciErr } = await supabase
+          .from('quotation_items')
+          .select('id, product_id, qty, unit_price, sub_code')
+          .eq('quotation_id', quotationId);
+        if (ciErr) throw ciErr;
+
+        const remaining = [...(createdItems ?? [])];
+        for (const reqItem of payload.items ?? []) {
+          const cleanSc = reqItem.sub_code?.trim() || null;
+          const matchIdx = remaining.findIndex(
+            (ci) =>
+              ci.product_id === reqItem.product_id &&
+              Number(ci.qty) === Number(reqItem.qty) &&
+              Number(ci.unit_price) === Number(reqItem.unit_price),
+          );
+          const fallbackIdx =
+            matchIdx >= 0
+              ? matchIdx
+              : remaining.findIndex((ci) => ci.product_id === reqItem.product_id);
+          if (fallbackIdx < 0) continue;
+
+          const [matched] = remaining.splice(fallbackIdx, 1);
+          if (cleanSc && matched.sub_code !== cleanSc) {
+            const { error: scUpdErr } = await supabase
+              .from('quotation_items')
+              .update({ sub_code: cleanSc })
+              .eq('id', matched.id);
+            if (scUpdErr) throw scUpdErr;
+          }
+        }
       }
     }
 

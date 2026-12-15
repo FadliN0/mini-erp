@@ -254,6 +254,51 @@ export async function generateSalesOrderAction(
       p_items: payload.items,
     });
     if (error) throw error;
+
+    // Wariskan snapshot sub_code dari quotation_items -> sales_order_items (tanpa ubah signature RPC)
+    const rpcResult = data as unknown as GenerateSOResult | null;
+    if (rpcResult?.so_id) {
+      const [{ data: qoItems }, { data: soItems }] = await Promise.all([
+        supabase
+          .from('quotation_items')
+          .select('id, product_id, qty, unit_price, sub_code')
+          .eq('quotation_id', payload.quotationId),
+        supabase
+          .from('sales_order_items')
+          .select('id, product_id, qty, unit_price, sub_code')
+          .eq('so_id', rpcResult.so_id),
+      ]);
+
+      const qoWithSubcode = (qoItems ?? []).filter((qi) =>
+        Boolean(qi.sub_code?.trim()),
+      );
+      if (qoWithSubcode.length > 0 && (soItems ?? []).length > 0) {
+        const remainingSo = [...(soItems ?? [])];
+        for (const qi of qoItems ?? []) {
+          const matchIdx = remainingSo.findIndex(
+            (si) =>
+              si.product_id === qi.product_id &&
+              Number(si.qty) === Number(qi.qty) &&
+              Number(si.unit_price) === Number(qi.unit_price),
+          );
+          const fallbackIdx =
+            matchIdx >= 0
+              ? matchIdx
+              : remainingSo.findIndex((si) => si.product_id === qi.product_id);
+          if (fallbackIdx < 0) continue;
+
+          const [matchedSo] = remainingSo.splice(fallbackIdx, 1);
+          const cleanSc = qi.sub_code?.trim() || null;
+          if (cleanSc && matchedSo.sub_code !== cleanSc) {
+            await supabase
+              .from('sales_order_items')
+              .update({ sub_code: cleanSc })
+              .eq('id', matchedSo.id);
+          }
+        }
+      }
+    }
+
     revalidateQuotationPaths(payload.quotationId);
     return { success: true, data: data as unknown as GenerateSOResult };
   } catch (error) {

@@ -294,7 +294,19 @@ export default function DeliveryOrderPrintSheet({
                           style={{ ...tdItem, fontWeight: 700 }}
                           className="whitespace-normal break-words"
                         >
-                          {soItem?.part_code || product?.part_code || "-"}
+                          <div>{soItem?.part_code || product?.part_code || "-"}</div>
+                          {item.sub_code && (
+                            <div
+                              style={{
+                                fontSize: 9,
+                                fontWeight: 400,
+                                color: "#475569",
+                                marginTop: 1,
+                              }}
+                            >
+                              {item.sub_code}
+                            </div>
+                          )}
                         </td>
                         <td
                           style={{ ...tdItem }}

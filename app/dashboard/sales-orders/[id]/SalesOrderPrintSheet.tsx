@@ -319,7 +319,19 @@ export default function SalesOrderPrintSheet({
                     {index + 1}
                   </td>
                   <td style={{ ...tdRow, fontWeight: 700, fontSize: 10.5 }}>
-                    {item.part_code || item.products?.part_code}
+                    <div>{item.part_code || item.products?.part_code}</div>
+                    {item.sub_code && (
+                      <div
+                        style={{
+                          fontSize: 9,
+                          fontWeight: 400,
+                          color: "#52525b",
+                          marginTop: 1,
+                        }}
+                      >
+                        {item.sub_code}
+                      </div>
+                    )}
                   </td>
                   <td
                     style={{

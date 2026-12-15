@@ -14,6 +14,7 @@ import QuotationItemRows from "../QuotationItemRows";
 
 type CreateQuotationClientProps = {
   products: Tables<"products">[];
+  subcodesByProduct: Record<string, string[]>;
   customers: Tables<"customers">[];
   initialQuotationNumber: string;
   initialValidUntil: string;
@@ -21,6 +22,7 @@ type CreateQuotationClientProps = {
 
 export default function CreateQuotationClient({
   products,
+  subcodesByProduct,
   customers,
   initialQuotationNumber,
   initialValidUntil,
@@ -50,6 +52,7 @@ export default function CreateQuotationClient({
       product_id: "",
       part_code: "",
       part_name: "",
+      sub_code: "",
       unit: "",
       qty: 1,
       unit_price: 0,
@@ -112,6 +115,7 @@ export default function CreateQuotationClient({
         product_id: prod.id,
         part_code: prod.part_code,
         part_name: prod.part_name,
+        sub_code: "",
         unit: prod.unit,
         unit_price: prod.price,
         remark: prod.remark ?? "",
@@ -169,12 +173,16 @@ export default function CreateQuotationClient({
   // Jika ada, kurangi sub total dengan diskon nominal tersebut.
   const grandTotal = Math.max(0, subTotal - (discountNominal || 0));
 
-  const getFilteredProducts = (search: string) =>
-    productsList
-      .filter((p) =>
-        p.part_code?.toLowerCase().includes(search.toLowerCase().trim()),
-      )
+  const getFilteredProducts = (search: string) => {
+    const q = search.toLowerCase().trim();
+    return productsList
+      .filter((p) => {
+        if (p.part_code?.toLowerCase().includes(q)) return true;
+        const subs = subcodesByProduct[p.id] ?? [];
+        return subs.some((sc) => sc.toLowerCase().includes(q));
+      })
       .slice(0, 50);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -199,6 +207,7 @@ export default function CreateQuotationClient({
           unit_price: i.unit_price,
           discount: i.discount,
           total_price: lineTotal - discountAmount,
+          sub_code: i.sub_code?.trim() || null,
         };
       });
 
@@ -389,6 +398,7 @@ export default function CreateQuotationClient({
             {/* List Barang */}
             <QuotationItemRows
               items={items}
+              subcodesByProduct={subcodesByProduct}
               qtyVariant="number"
               openSearchIndex={openSearchIndex}
               highlightIndex={highlightIndex}
@@ -412,6 +422,7 @@ export default function CreateQuotationClient({
                       product_id: "",
                       part_code: "",
                       part_name: "",
+                      sub_code: "",
                       unit: "",
                       qty: 1,
                       unit_price: 0,

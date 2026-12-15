@@ -89,6 +89,67 @@ export async function deleteProductAction(id: string): Promise<ActionResult> {
   }
 }
 
+export async function addProductSubcodeAction(
+  productId: string,
+  subCode: string,
+): Promise<
+  | { success: true; data: { id: string; product_id: string; sub_code: string; created_at: string } }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+    const cleaned = subCode.trim();
+    if (!cleaned) {
+      throw new Error('Subcode wajib diisi.');
+    }
+
+    const { data, error } = await supabase
+      .from('product_subcodes')
+      .insert([{ product_id: productId, sub_code: cleaned }])
+      .select('id, product_id, sub_code, created_at')
+      .single();
+
+    if (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw new Error(`Subcode "${cleaned}" sudah terdaftar pada produk ini.`);
+      }
+      throw error;
+    }
+
+    revalidatePath('/dashboard/products');
+    revalidatePath(`/dashboard/products/${productId}`);
+    revalidatePath('/dashboard/quotations/create');
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+export async function deleteProductSubcodeAction(
+  subcodeId: string,
+  productId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+    const { error } = await supabase
+      .from('product_subcodes')
+      .delete()
+      .eq('id', subcodeId)
+      .eq('product_id', productId);
+
+    if (error) throw error;
+
+    revalidatePath('/dashboard/products');
+    revalidatePath(`/dashboard/products/${productId}`);
+    revalidatePath('/dashboard/quotations/create');
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
 export type SmartPasteItem = {
   part_code: string;
   part_name: string;

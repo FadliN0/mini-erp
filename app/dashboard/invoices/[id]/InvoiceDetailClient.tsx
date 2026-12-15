@@ -61,6 +61,7 @@ export type InvoiceDetailItem = {
   id: string;
   product_id: string | null;
   part_code: string | null;
+  sub_code?: string | null;
   part_name: string | null;
   unit: string | null;
   remark: string | null;
@@ -1064,7 +1065,14 @@ export default function InvoiceDetailClient({
                                   {idx + 1}
                                 </td>
                                 <td className="font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
-                                  {item.part_code || product?.part_code || "-"}
+                                  <div>
+                                    {item.part_code || product?.part_code || "-"}
+                                  </div>
+                                  {item.sub_code && (
+                                    <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                                      {item.sub_code}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="font-medium text-slate-800">
                                   {item.part_name || product?.part_name || "-"}

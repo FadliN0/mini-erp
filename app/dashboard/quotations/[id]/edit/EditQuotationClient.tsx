@@ -16,6 +16,7 @@ import QuotationItemRows from "../../QuotationItemRows";
 type EditQuotationClientProps = {
   id: string;
   products: Tables<"products">[];
+  subcodesByProduct: Record<string, string[]>;
   customers: Tables<"customers">[];
   initialAddresses: Tables<"customer_addresses">[];
   initialQuotationNumber: string;
@@ -32,6 +33,7 @@ type EditQuotationClientProps = {
 export default function EditQuotationClient({
   id,
   products,
+  subcodesByProduct,
   customers,
   initialAddresses,
   initialQuotationNumber,
@@ -91,12 +93,16 @@ export default function EditQuotationClient({
   const [openSearchIndex, setOpenSearchIndex] = useState<number | null>(null);
   const [highlightIndex, setHighlightIndex] = useState(0);
 
-  const getFilteredProducts = (search: string) =>
-    productsList
-      .filter((p) =>
-        p.part_code?.toLowerCase().includes(search.toLowerCase().trim()),
-      )
+  const getFilteredProducts = (search: string) => {
+    const q = search.toLowerCase().trim();
+    return productsList
+      .filter((p) => {
+        if (p.part_code?.toLowerCase().includes(q)) return true;
+        const subs = subcodesByProduct[p.id] ?? [];
+        return subs.some((sc) => sc.toLowerCase().includes(q));
+      })
       .slice(0, 50);
+  };
 
   // Auto-update master produk saat user mengubah harga / remark
   const updateProductField = async (
@@ -146,6 +152,7 @@ export default function EditQuotationClient({
         product_id: prod.id,
         part_code: prod.part_code,
         part_name: prod.part_name,
+        sub_code: "",
         unit: prod.unit,
         unit_price: prod.price,
         remark: prod.remark ?? "",
@@ -227,6 +234,7 @@ export default function EditQuotationClient({
           unit_price: i.unit_price,
           discount: i.discount,
           total_price: lineTotal - discountAmount,
+          sub_code: i.sub_code?.trim() || null,
         };
       });
 
@@ -413,6 +421,7 @@ export default function EditQuotationClient({
             {/* List Barang */}
             <QuotationItemRows
               items={items}
+              subcodesByProduct={subcodesByProduct}
               qtyVariant="text"
               openSearchIndex={openSearchIndex}
               highlightIndex={highlightIndex}
@@ -436,6 +445,7 @@ export default function EditQuotationClient({
                       product_id: "",
                       part_code: "",
                       part_name: "",
+                      sub_code: "",
                       unit: "",
                       qty: 1,
                       unit_price: 0,

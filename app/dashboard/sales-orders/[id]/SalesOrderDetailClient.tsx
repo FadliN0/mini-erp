@@ -625,9 +625,16 @@ export default function SalesOrderDetailClient({
                                   {idx + 1}
                                 </td>
                                 <td className="font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
-                                  {item.part_code ||
-                                    item.products?.part_code ||
-                                    "-"}
+                                  <div>
+                                    {item.part_code ||
+                                      item.products?.part_code ||
+                                      "-"}
+                                  </div>
+                                  {item.sub_code && (
+                                    <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                                      {item.sub_code}
+                                    </div>
+                                  )}
                                 </td>
                                 <td>
                                   <p className="font-medium text-slate-800">

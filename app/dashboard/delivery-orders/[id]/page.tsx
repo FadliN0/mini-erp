@@ -79,9 +79,9 @@ export default async function DeliveryOrderDetailPage({
       .from('delivery_order_items')
       .select(
         `
-        id, qty_delivered, so_item_id,
+        id, qty_delivered, so_item_id, sub_code,
         sales_order_items (
-          part_code, part_name, unit, remark,
+          part_code, part_name, unit, remark, sub_code,
           products ( part_code, part_name, unit, remark )
         )
       `,
@@ -165,6 +165,7 @@ export default async function DeliveryOrderDetailPage({
       : null;
     return {
       ...item,
+      sub_code: item.sub_code ?? so?.sub_code ?? null,
       sales_order_items: so
         ? {
             part_code: so.part_code ?? null,

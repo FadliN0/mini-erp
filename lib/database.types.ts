@@ -206,18 +206,21 @@ export type Database = {
           do_id: string
           so_item_id: string
           qty_delivered: number
+          sub_code: string | null
         }
         Insert: {
           id?: string
           do_id: string
           so_item_id: string
           qty_delivered: number
+          sub_code?: string | null
         }
         Update: {
           id?: string
           do_id?: string
           so_item_id?: string
           qty_delivered?: number
+          sub_code?: string | null
         }
         Relationships: [
           {
@@ -294,6 +297,7 @@ export type Database = {
           discount: number | null
           total_price: number
           item_note: string | null
+          sub_code: string | null
         }
         Insert: {
           id?: string
@@ -304,6 +308,7 @@ export type Database = {
           discount?: number | null
           total_price: number
           item_note?: string | null
+          sub_code?: string | null
         }
         Update: {
           id?: string
@@ -314,6 +319,7 @@ export type Database = {
           discount?: number | null
           total_price?: number
           item_note?: string | null
+          sub_code?: string | null
         }
         Relationships: [
           {
@@ -491,6 +497,35 @@ export type Database = {
         }
         Relationships: []
       }
+      product_subcodes: {
+        Row: {
+          id: string
+          product_id: string
+          sub_code: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          product_id: string
+          sub_code: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          product_id?: string
+          sub_code?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_subcodes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           id: string
@@ -542,6 +577,7 @@ export type Database = {
           part_name: string | null
           unit: string | null
           remark: string | null
+          sub_code: string | null
         }
         Insert: {
           id?: string
@@ -555,6 +591,7 @@ export type Database = {
           part_name?: string | null
           unit?: string | null
           remark?: string | null
+          sub_code?: string | null
         }
         Update: {
           id?: string
@@ -568,6 +605,7 @@ export type Database = {
           part_name?: string | null
           unit?: string | null
           remark?: string | null
+          sub_code?: string | null
         }
         Relationships: [
           {
@@ -677,6 +715,7 @@ export type Database = {
           part_name: string | null
           unit: string | null
           remark: string | null
+          sub_code: string | null
         }
         Insert: {
           id?: string
@@ -690,6 +729,7 @@ export type Database = {
           part_name?: string | null
           unit?: string | null
           remark?: string | null
+          sub_code?: string | null
         }
         Update: {
           id?: string
@@ -703,6 +743,7 @@ export type Database = {
           part_name?: string | null
           unit?: string | null
           remark?: string | null
+          sub_code?: string | null
         }
         Relationships: [
           {

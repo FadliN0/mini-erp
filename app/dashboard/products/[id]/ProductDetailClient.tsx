@@ -9,9 +9,11 @@ import {
   FileText,
   Package,
   Pencil,
+  Plus,
   Power,
   ShoppingBag,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import type { Tables } from '@/lib/database.types';
 import DetailLayout, {
@@ -30,6 +32,8 @@ import { useToast } from '@/components/ui/Alert';
 import { fmtDateID, fmtRp } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 import {
+  addProductSubcodeAction,
+  deleteProductSubcodeAction,
   toggleProductActiveAction,
   updateProductAction,
 } from '../actions';
@@ -68,6 +72,7 @@ export type ProductSalesHistoryRow = {
 type Props = {
   product: Tables<'products'>;
   userRole: string | null;
+  initialSubcodes: Tables<'product_subcodes'>[];
   purchaseHistory: ProductPurchaseHistoryRow[];
   salesHistory: ProductSalesHistoryRow[];
 };
@@ -75,12 +80,64 @@ type Props = {
 export default function ProductDetailClient({
   product,
   userRole,
+  initialSubcodes,
   purchaseHistory,
   salesHistory,
 }: Props) {
   const router = useRouter();
   const toast = useToast();
   const canMutate = userRole === 'admin' || userRole === 'superadmin';
+
+  const [subcodes, setSubcodes] =
+    useState<Tables<'product_subcodes'>[]>(initialSubcodes);
+  const [newSubcode, setNewSubcode] = useState('');
+  const [isAddingSubcode, setIsAddingSubcode] = useState(false);
+  const [deletingSubcodeId, setDeletingSubcodeId] = useState<string | null>(
+    null,
+  );
+
+  const handleAddSubcode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newSubcode.trim();
+    if (!cleaned) return;
+    setIsAddingSubcode(true);
+    try {
+      const res = await addProductSubcodeAction(product.id, cleaned);
+      if (!res.success) throw new Error(res.error);
+      setSubcodes((prev) =>
+        [...prev, res.data].sort((a, b) => a.sub_code.localeCompare(b.sub_code)),
+      );
+      setNewSubcode('');
+      toast.success(`Subcode "${res.data.sub_code}" berhasil ditambahkan.`);
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal menambah subcode');
+    } finally {
+      setIsAddingSubcode(false);
+    }
+  };
+
+  const handleDeleteSubcode = async (sc: Tables<'product_subcodes'>) => {
+    if (
+      !window.confirm(
+        `Hapus subcode "${sc.sub_code}" dari produk ${product.part_code}?\nDokumen transaksi lama yang sudah memakai subcode ini tetap utuh.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingSubcodeId(sc.id);
+    try {
+      const res = await deleteProductSubcodeAction(sc.id, product.id);
+      if (!res.success) throw new Error(res.error);
+      setSubcodes((prev) => prev.filter((item) => item.id !== sc.id));
+      toast.success(`Subcode "${sc.sub_code}" dihapus.`);
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal menghapus subcode');
+    } finally {
+      setDeletingSubcodeId(null);
+    }
+  };
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -254,6 +311,71 @@ export default function ProductDetailClient({
             </span>
             <p className="text-slate-700 mt-1">{product.remark || '—'}</p>
           </div>
+        </div>
+
+        {/* Subcode / Cross-Reference Produk */}
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Subcode / Cross-Reference ({subcodes.length})
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Daftar kode referensi alternatif yang dapat dipilih saat membuat
+                Quotation.
+              </p>
+            </div>
+          </div>
+
+          {canMutate && (
+            <form onSubmit={handleAddSubcode} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newSubcode}
+                onChange={(e) => setNewSubcode(e.target.value)}
+                placeholder="Tambah subcode baru (mis. 1R-0716 / P550596)..."
+                className="input-modern text-xs py-1.5 flex-1 font-mono"
+                disabled={isAddingSubcode}
+              />
+              <button
+                type="submit"
+                disabled={isAddingSubcode || !newSubcode.trim()}
+                className="btn-primary text-xs py-1.5 px-3 shrink-0 disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {isAddingSubcode ? 'Menyimpan...' : 'Tambah'}
+              </button>
+            </form>
+          )}
+
+          {subcodes.length === 0 ? (
+            <p className="text-xs text-slate-400 italic">
+              Belum ada subcode terdaftar untuk produk ini.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {subcodes.map((sc) => (
+                <span
+                  key={sc.id}
+                  className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg font-mono text-xs font-semibold"
+                >
+                  {sc.sub_code}
+                  {canMutate && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSubcode(sc)}
+                      disabled={deletingSubcodeId === sc.id}
+                      className="text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-40"
+                      title={`Hapus subcode ${sc.sub_code}`}
+                      aria-label={`Hapus subcode ${sc.sub_code}`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

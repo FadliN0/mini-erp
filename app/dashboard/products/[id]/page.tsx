@@ -20,29 +20,35 @@ export default async function ProductDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [prodRes, purchaseItemsRes, soItemsRes, userRes] = await Promise.all([
-    supabase.from('products').select('*').eq('id', id).single(),
-    supabase
-      .from('purchase_items')
-      .select(
-        `id, qty, unit_price, total_price,
-         purchases!inner(id, purchase_date, vendor_invoice_no, created_at, vendor_id, so_id,
-           vendors(id, name),
-           sales_orders(id, so_number))`,
-      )
-      .eq('product_id', id)
-      .limit(200),
-    supabase
-      .from('sales_order_items')
-      .select(
-        `id, qty, unit_price, discount, total_price,
-         sales_orders!inner(id, so_number, po_number, status, created_at, customer_id,
-           customers(id, company_name, logo_path))`,
-      )
-      .eq('product_id', id)
-      .limit(200),
-    supabase.auth.getUser(),
-  ]);
+  const [prodRes, subcodesRes, purchaseItemsRes, soItemsRes, userRes] =
+    await Promise.all([
+      supabase.from('products').select('*').eq('id', id).single(),
+      supabase
+        .from('product_subcodes')
+        .select('id, product_id, sub_code, created_at')
+        .eq('product_id', id)
+        .order('sub_code', { ascending: true }),
+      supabase
+        .from('purchase_items')
+        .select(
+          `id, qty, unit_price, total_price,
+           purchases!inner(id, purchase_date, vendor_invoice_no, created_at, vendor_id, so_id,
+             vendors(id, name),
+             sales_orders(id, so_number))`,
+        )
+        .eq('product_id', id)
+        .limit(200),
+      supabase
+        .from('sales_order_items')
+        .select(
+          `id, qty, unit_price, discount, total_price,
+           sales_orders!inner(id, so_number, po_number, status, created_at, customer_id,
+             customers(id, company_name, logo_path))`,
+        )
+        .eq('product_id', id)
+        .limit(200),
+      supabase.auth.getUser(),
+    ]);
 
   if (!prodRes.data) {
     notFound();
@@ -118,6 +124,7 @@ export default async function ProductDetailPage({
     <ProductDetailClient
       product={product}
       userRole={userRole}
+      initialSubcodes={subcodesRes.data ?? []}
       purchaseHistory={purchaseHistory}
       salesHistory={salesHistory}
     />

@@ -57,6 +57,7 @@ export default async function InvoiceDetailPage({
         discount,
         total_price,
         item_note,
+        sub_code,
         sales_order_items (
           id,
           product_id,
@@ -65,6 +66,7 @@ export default async function InvoiceDetailPage({
           part_name,
           unit,
           remark,
+          sub_code,
           products ( part_code, part_name, unit, remark )
         )
       `)
@@ -96,6 +98,7 @@ export default async function InvoiceDetailPage({
       id: soItem.id || invItem.so_item_id,
       product_id: soItem.product_id,
       part_code: soItem.part_code ?? null,
+      sub_code: invItem.sub_code ?? soItem.sub_code ?? null,
       part_name: soItem.part_name ?? null,
       unit: soItem.unit ?? null,
       remark: soItem.remark ?? null,

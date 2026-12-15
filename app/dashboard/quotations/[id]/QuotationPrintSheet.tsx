@@ -319,7 +319,18 @@ export default function QuotationPrintSheet({
                         style={{ ...tdItem, fontWeight: 400 }}
                         className="whitespace-normal break-words"
                       >
-                        {item.part_code || item.products?.part_code}
+                        <div>{item.part_code || item.products?.part_code}</div>
+                        {item.sub_code && (
+                          <div
+                            style={{
+                              fontSize: 9.5,
+                              color: "#475569",
+                              marginTop: 1,
+                            }}
+                          >
+                            {item.sub_code}
+                          </div>
+                        )}
                       </td>
                       <td style={tdItem}>
                         <div style={{ lineHeight: 1.35 }}>

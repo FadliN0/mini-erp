@@ -7,6 +7,7 @@ export type QuotationItemPayload = {
   unit_price: number;
   discount: number;
   total_price: number;
+  sub_code?: string | null;
 };
 
 // Bentuk item di state form: data produk terdenormalisasi + field bantu UI
@@ -15,6 +16,7 @@ export type QuotationFormItem = {
   product_id: string;
   part_code: string;
   part_name: string;
+  sub_code: string;
   unit: string;
   qty: number;
   unit_price: number;

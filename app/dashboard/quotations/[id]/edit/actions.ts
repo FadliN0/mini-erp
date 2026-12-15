@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabaseServer';
 import { requireAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from "@/lib/errors";
-import { isQuotationCancelled } from "@/lib/quotation-status";
+import {
+  getQuotationLostInfo,
+  isQuotationCancelled,
+} from "@/lib/quotation-status";
 import type { TablesInsert } from "@/lib/database.types";
 
 type ActionResult = { success: boolean; error?: string };
@@ -30,12 +33,17 @@ export async function updateQuotationAction(
 
     const { data: existing, error: fetchErr } = await supabase
       .from('quotations')
-      .select('status, customer_id')
+      .select('status, customer_id, created_at, lost_reset_at')
       .eq('id', id)
       .single();
     if (fetchErr || !existing) throw new Error('Quotation tidak ditemukan.');
     if (isQuotationCancelled(existing.status)) {
       throw new Error('Quotation berstatus Batal tidak dapat diedit.');
+    }
+    if (getQuotationLostInfo(existing).isLost) {
+      throw new Error(
+        'Quotation berlabel Lost (>30 hari) tidak dapat direvisi sebelum dibuka kembali oleh Superadmin.',
+      );
     }
 
     // Jika pelanggan diganti, pastikan pelanggan tujuan aktif
@@ -55,9 +63,14 @@ export async function updateQuotationAction(
     // Jika ada produk baru ditambahkan (bukan bagian dari item lama), pastikan produk aktif
     const { data: oldItems } = await supabase
       .from('quotation_items')
-      .select('product_id')
+      .select('product_id, sub_code')
       .eq('quotation_id', id);
     const oldProdIds = new Set((oldItems ?? []).map((it) => it.product_id));
+    const oldSubcodePairs = new Set(
+      (oldItems ?? [])
+        .filter((it) => it.sub_code)
+        .map((it) => `${it.product_id}::${it.sub_code}`),
+    );
     const newlyAddedProdIds = Array.from(
       new Set(
         (payload.items ?? [])
@@ -75,6 +88,33 @@ export async function updateQuotationAction(
         throw new Error(
           `Produk "${inactiveProd.part_code}" sedang nonaktif dan tidak dapat ditambahkan.`,
         );
+      }
+    }
+
+    // Validasi sub_code terhadap master product_subcodes (izinkan snapshot lama yang sudah ada di QO ini)
+    const itemsWithSubcode = (payload.items ?? []).filter((it) =>
+      Boolean(it.sub_code?.trim()),
+    );
+    if (itemsWithSubcode.length > 0) {
+      const scProdIds = Array.from(
+        new Set(itemsWithSubcode.map((it) => it.product_id).filter(Boolean)),
+      );
+      const { data: validSubcodes, error: scErr } = await supabase
+        .from('product_subcodes')
+        .select('product_id, sub_code')
+        .in('product_id', scProdIds);
+      if (scErr) throw scErr;
+      const validSet = new Set(
+        (validSubcodes ?? []).map((s) => `${s.product_id}::${s.sub_code}`),
+      );
+      for (const it of itemsWithSubcode) {
+        const cleanSc = it.sub_code!.trim();
+        const key = `${it.product_id}::${cleanSc}`;
+        if (!validSet.has(key) && !oldSubcodePairs.has(key)) {
+          throw new Error(
+            `Subcode "${cleanSc}" belum terdaftar di Master Produk untuk item tersebut.`,
+          );
+        }
       }
     }
 

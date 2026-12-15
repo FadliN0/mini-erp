@@ -30,6 +30,7 @@ type ProductClientProps = {
   pageIndex: number;
   pageSize: number;
   lastPurchasePrices: Record<string, number>;
+  subcodesByProduct: Record<string, string[]>;
   userRole?: string | null;
 };
 
@@ -47,6 +48,7 @@ export default function ProductClient({
   pageIndex,
   pageSize,
   lastPurchasePrices,
+  subcodesByProduct,
   userRole = null,
 }: ProductClientProps) {
   const canMutate = userRole === 'admin' || userRole === 'superadmin';
@@ -193,14 +195,37 @@ export default function ProductClient({
       {
         accessorKey: 'part_code',
         header: 'Part Code',
-        cell: ({ row }) => (
-          <Link
-            href={`/dashboard/products/${row.original.id}`}
-            className="font-mono text-xs font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap"
-          >
-            {row.original.part_code}
-          </Link>
-        ),
+        cell: ({ row }) => {
+          const subs = subcodesByProduct[row.original.id] ?? [];
+          return (
+            <div className="space-y-1">
+              <Link
+                href={`/dashboard/products/${row.original.id}`}
+                className="font-mono text-xs font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap block"
+              >
+                {row.original.part_code}
+              </Link>
+              {subs.length > 0 && (
+                <div className="flex flex-wrap gap-1 max-w-[180px]">
+                  {subs.slice(0, 2).map((sc) => (
+                    <span
+                      key={sc}
+                      className="inline-block font-mono text-[10px] text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded"
+                      title={`Subcode: ${sc}`}
+                    >
+                      {sc}
+                    </span>
+                  ))}
+                  {subs.length > 2 && (
+                    <span className="text-[10px] text-slate-400 font-medium">
+                      +{subs.length - 2}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'part_name',
@@ -325,7 +350,14 @@ export default function ProductClient({
         },
       },
     ],
-    [canMutate, handleToggleActive, lastPurchasePrices, openModal, togglingId],
+    [
+      canMutate,
+      handleToggleActive,
+      lastPurchasePrices,
+      openModal,
+      subcodesByProduct,
+      togglingId,
+    ],
   );
 
   return (
@@ -353,7 +385,7 @@ export default function ProductClient({
       <FilterBar
         searchValue={searchDraft}
         onSearchChange={setSearchDraft}
-        searchPlaceholder="Cari Part Code, Nama Part, atau Remark..."
+        searchPlaceholder="Cari Part Code, Subcode, Nama Part, atau Remark..."
         hasActiveFilters={hasActiveFilters}
         onReset={() => {
           setSearchDraft('');

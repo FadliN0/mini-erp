@@ -26,6 +26,18 @@ export default async function ProductsPage({
   const q = sanitizeSearchPattern(sp.q);
   const status = sp.status ?? 'all';
 
+  // Bila ada kata kunci pencarian, cocokkan juga terhadap tabel product_subcodes
+  let matchedSubcodeProductIds: string[] = [];
+  if (q) {
+    const { data: scMatches } = await supabase
+      .from('product_subcodes')
+      .select('product_id')
+      .ilike('sub_code', `%${q}%`);
+    matchedSubcodeProductIds = Array.from(
+      new Set((scMatches ?? []).map((r) => r.product_id).filter(Boolean)),
+    );
+  }
+
   let query = supabase.from('products').select('*', { count: 'exact' });
   if (status === 'active') {
     query = query.eq('is_active', true);
@@ -33,9 +45,14 @@ export default async function ProductsPage({
     query = query.eq('is_active', false);
   }
   if (q) {
-    query = query.or(
-      `part_code.ilike.%${q}%,part_name.ilike.%${q}%,remark.ilike.%${q}%`,
-    );
+    const baseOr = `part_code.ilike.%${q}%,part_name.ilike.%${q}%,remark.ilike.%${q}%`;
+    if (matchedSubcodeProductIds.length > 0) {
+      query = query.or(
+        `${baseOr},id.in.(${matchedSubcodeProductIds.join(',')})`,
+      );
+    } else {
+      query = query.or(baseOr);
+    }
   }
 
   const [{ data: products, count }, activeCountRes, userRes] = await Promise.all([
@@ -63,13 +80,30 @@ export default async function ProductsPage({
   const pageProducts = products ?? [];
   const pageProductIds = pageProducts.map((p) => p.id);
   const lastPurchasePrices: Record<string, number> = {};
+  const subcodesByProduct: Record<string, string[]> = {};
 
-  // Tarik harga beli terakhir HANYA untuk produk di halaman aktif
+  // Tarik harga beli terakhir & subcode HANYA untuk produk di halaman aktif
   if (pageProductIds.length > 0) {
-    const { data: purchaseItems, error: purchaseError } = await supabase
-      .from('purchase_items')
-      .select('product_id, unit_price, purchases(purchase_date, created_at)')
-      .in('product_id', pageProductIds);
+    const [
+      { data: purchaseItems, error: purchaseError },
+      { data: subcodeRows },
+    ] = await Promise.all([
+      supabase
+        .from('purchase_items')
+        .select('product_id, unit_price, purchases(purchase_date, created_at)')
+        .in('product_id', pageProductIds),
+      supabase
+        .from('product_subcodes')
+        .select('product_id, sub_code')
+        .in('product_id', pageProductIds)
+        .order('sub_code', { ascending: true }),
+    ]);
+
+    for (const sc of subcodeRows ?? []) {
+      const list = subcodesByProduct[sc.product_id] ?? [];
+      list.push(sc.sub_code);
+      subcodesByProduct[sc.product_id] = list;
+    }
 
     if (!purchaseError && purchaseItems) {
       const latestMeta: Record<
@@ -117,6 +151,7 @@ export default async function ProductsPage({
         pageIndex={pageIndex}
         pageSize={pageSize}
         lastPurchasePrices={lastPurchasePrices}
+        subcodesByProduct={subcodesByProduct}
         userRole={userRole}
       />
     </Suspense>

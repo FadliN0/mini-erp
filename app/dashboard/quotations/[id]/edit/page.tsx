@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabaseServer";
 import { notFound, redirect } from "next/navigation";
-import { isQuotationCancelled } from "@/lib/quotation-status";
+import {
+  getQuotationLostInfo,
+  isQuotationCancelled,
+} from "@/lib/quotation-status";
 import EditQuotationClient from "./EditQuotationClient";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +31,17 @@ export default async function EditQuotationPage({
     redirect("/dashboard/quotations");
   }
 
-  const [productsRes, customerRes, quoteRes] = await Promise.all([
+  const [productsRes, subcodesRes, customerRes, quoteRes] = await Promise.all([
     supabase
       .from("products")
       .select("*")
       .eq("is_active", true)
       .order("part_code"),
+
+    supabase
+      .from("product_subcodes")
+      .select("product_id, sub_code")
+      .order("sub_code", { ascending: true }),
 
     supabase
       .from("customers")
@@ -44,12 +52,19 @@ export default async function EditQuotationPage({
     supabase.from("quotations").select("*").eq("id", id).single(),
   ]);
 
+  const subcodesByProduct: Record<string, string[]> = {};
+  for (const sc of subcodesRes.data ?? []) {
+    const list = subcodesByProduct[sc.product_id] ?? [];
+    list.push(sc.sub_code);
+    subcodesByProduct[sc.product_id] = list;
+  }
+
   const quote = quoteRes.data;
   let products = productsRes.data ?? [];
   let customers = customerRes.data ?? [];
 
   if (!quote) notFound();
-  if (isQuotationCancelled(quote.status)) {
+  if (isQuotationCancelled(quote.status) || getQuotationLostInfo(quote).isLost) {
     redirect(`/dashboard/quotations/${id}`);
   }
 
@@ -98,6 +113,7 @@ export default async function EditQuotationPage({
     product_id: i.product_id,
     part_code: i.products?.part_code ?? "",
     part_name: i.products?.part_name ?? "",
+    sub_code: i.sub_code ?? "",
     unit: i.products?.unit ?? "",
     qty: i.qty,
     unit_price: i.unit_price,
@@ -111,6 +127,7 @@ export default async function EditQuotationPage({
     <EditQuotationClient
       id={id}
       products={products || []}
+      subcodesByProduct={subcodesByProduct}
       customers={customers || []}
       initialAddresses={addresses || []}
       initialQuotationNumber={quote.quotation_number}

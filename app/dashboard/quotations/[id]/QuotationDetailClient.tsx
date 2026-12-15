@@ -299,6 +299,7 @@ export default function QuotationDetailClient({
         unit_price: i.unit_price,
         discount: i.discount || 0,
         total_price: i.total_price || 0,
+        sub_code: i.sub_code || null,
       }));
       const res = await generateSalesOrderAction({
         quotationId: id,
@@ -446,15 +447,6 @@ export default function QuotationDetailClient({
                       <RotateCcw className="w-3.5 h-3.5" />
                       {isReopeningLost ? "Membuka..." : "Buka Kembali"}
                     </button>
-                  )}
-                  {canOperateAdmin && (
-                    <Link
-                      href={`/dashboard/quotations/${id}/edit`}
-                      className="btn-secondary text-xs"
-                    >
-                      <FileEdit className="w-3.5 h-3.5" />
-                      Revisi
-                    </Link>
                   )}
                 </>
               ) : (
@@ -693,7 +685,14 @@ export default function QuotationDetailClient({
                                 {idx + 1}
                               </td>
                               <td className="font-mono text-xs font-semibold text-slate-800">
-                                {item.part_code || item.products?.part_code || "-"}
+                                <div>
+                                  {item.part_code || item.products?.part_code || "-"}
+                                </div>
+                                {item.sub_code && (
+                                  <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                                    {item.sub_code}
+                                  </div>
+                                )}
                               </td>
                               <td className="font-medium text-slate-800">
                                 {item.part_name || item.products?.part_name || "-"}

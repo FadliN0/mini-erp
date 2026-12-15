@@ -8,6 +8,7 @@ import type { QuotationFormItem } from "@/lib/quotation-items";
 
 type QuotationItemRowsProps = {
   items: QuotationFormItem[];
+  subcodesByProduct: Record<string, string[]>;
   qtyVariant: "number" | "text";
   openSearchIndex: number | null;
   highlightIndex: number;
@@ -31,6 +32,7 @@ type QuotationItemRowsProps = {
 
 export default function QuotationItemRows({
   items,
+  subcodesByProduct,
   qtyVariant,
   openSearchIndex,
   highlightIndex,
@@ -69,6 +71,7 @@ export default function QuotationItemRows({
                           search: val,
                           product_id: "",
                           part_name: "",
+                          sub_code: "",
                         };
                         setItems(newItems);
                         setOpenSearchIndex(idx);
@@ -141,6 +144,41 @@ export default function QuotationItemRows({
                         )}
                       </div>
                     )}
+
+                    {/* Dropdown Subcode (hanya dari master product_subcodes) */}
+                    {item.product_id && (() => {
+                      const availableSubcodes =
+                        subcodesByProduct[item.product_id] ?? [];
+                      const options =
+                        item.sub_code &&
+                        !availableSubcodes.includes(item.sub_code)
+                          ? [item.sub_code, ...availableSubcodes]
+                          : availableSubcodes;
+                      return (
+                        <div className="mt-1.5">
+                          <select
+                            aria-label={`Subcode untuk ${item.part_code}`}
+                            value={item.sub_code || ""}
+                            onChange={(e) =>
+                              updateItemField(idx, "sub_code", e.target.value)
+                            }
+                            disabled={options.length === 0}
+                            className="w-full bg-white disabled:bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-700 disabled:text-slate-400 focus:outline-none focus:border-blue-500"
+                          >
+                            <option value="">
+                              {options.length === 0
+                                ? "Subcode: tidak ada"
+                                : "Tanpa subcode"}
+                            </option>
+                            {options.map((sc) => (
+                              <option key={sc} value={sc}>
+                                {sc}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Deskripsi Barang */}
