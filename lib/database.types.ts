@@ -869,6 +869,7 @@ export type Database = {
           so_id: string | null
           purchase_date: string
           vendor_invoice_no: string | null
+          po_number: string | null
           subtotal: number
           ppn_rate: number
           ppn_amount: number
@@ -883,6 +884,7 @@ export type Database = {
           so_id?: string | null
           purchase_date: string
           vendor_invoice_no?: string | null
+          po_number?: string | null
           subtotal?: number
           ppn_rate?: number
           ppn_amount?: number
@@ -897,6 +899,7 @@ export type Database = {
           so_id?: string | null
           purchase_date?: string
           vendor_invoice_no?: string | null
+          po_number?: string | null
           subtotal?: number
           ppn_rate?: number
           ppn_amount?: number
@@ -1091,6 +1094,14 @@ export type Database = {
       set_my_signature: {
         Args: { p_path: string | null }
         Returns: undefined
+      }
+      generate_purchase_po_number: {
+        Args: { p_date?: string }
+        Returns: string
+      }
+      ensure_purchase_po_number: {
+        Args: { p_purchase_id: string }
+        Returns: string
       }
     }
     Enums: {

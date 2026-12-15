@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Calendar } from 'lucide-react';
 import { useToast } from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
 import { updatePurchaseDateSuperAdminAction } from '../actions';
@@ -46,22 +47,10 @@ export default function EditPurchaseDateButton({
         }}
         title="Koreksi Tanggal Pembelian (Khusus Superadmin)"
         aria-label="Koreksi Tanggal Pembelian"
-        className="btn-icon-mobile inline-flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 sm:px-3.5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-colors shrink-0 whitespace-nowrap"
+        className="btn-secondary text-xs"
       >
-        <svg
-          className="w-4 h-4 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-          />
-        </svg>
-        <span className="hidden lg:inline">Koreksi Tanggal</span>
+        <Calendar className="w-3.5 h-3.5" />
+        <span>Koreksi Tanggal</span>
       </button>
 
       <Modal
@@ -72,7 +61,7 @@ export default function EditPurchaseDateButton({
         title="Koreksi Tanggal Pembelian (Superadmin)"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs text-purple-800 leading-relaxed">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
             Mengubah tanggal transaksi pembelian ini beserta urutan harga beli
             terakhir dan laporan barang. Tercatat di Audit Log.
           </div>

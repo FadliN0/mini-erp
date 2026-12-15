@@ -1,7 +1,11 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
+import {
+  requireAdmin,
+  requireRole,
+  requireSuperAdmin,
+} from '@/lib/auth-guards';
 import { isValidISODate } from '@/lib/invoice-terms';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
@@ -561,6 +565,43 @@ export async function updatePurchaseSuperAdminAction(
     }
 
     return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Memastikan pembelian memiliki po_number (PO-HJP-YYYYMM-NNN).
+ * - Pembelian baru sudah memiliki po_number sejak INSERT (via trigger DB).
+ * - Pembelian lama tanpa po_number mendapat nomor sekali saat pertama kali Print PO,
+ *   lalu tetap selamanya (idempotent).
+ */
+export async function ensurePurchasePoNumberAction(
+  purchaseId: string,
+): Promise<
+  | { success: true; po_number: string }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireRole(['admin', 'atasan', 'superadmin']);
+    if (!purchaseId?.trim()) {
+      return { success: false, error: 'ID pembelian tidak valid.' };
+    }
+
+    const { data, error } = await supabase.rpc('ensure_purchase_po_number', {
+      p_purchase_id: purchaseId,
+    });
+    if (error) throw error;
+
+    const poNumber = typeof data === 'string' ? data : String(data ?? '');
+    if (!poNumber) {
+      throw new Error('Gagal menghasilkan nomor PO.');
+    }
+
+    revalidatePath(`/dashboard/purchases/${purchaseId}`);
+    revalidatePath('/dashboard/purchases');
+    return { success: true, po_number: poNumber };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }
