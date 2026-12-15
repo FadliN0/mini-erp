@@ -270,7 +270,7 @@ export default function DashboardClient({
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <Link
               href={
                 userRole === 'atasan' || userRole === 'superadmin'
@@ -352,13 +352,13 @@ export default function DashboardClient({
             <Link
               href={
                 userRole === 'atasan' || userRole === 'superadmin'
-                  ? '/dashboard/monitoring?tab=qo-basi'
-                  : '/dashboard/quotations?status=Basi'
+                  ? '/dashboard/monitoring?tab=qo-expired'
+                  : '/dashboard/quotations?status=expired'
               }
-              className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors col-span-2 sm:col-span-1"
+              className="p-3 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-amber-800">
-                <span>Quotation Basi</span>
+                <span>Quotation Expired</span>
                 <FileClock className="w-3.5 h-3.5 shrink-0" />
               </div>
               <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
@@ -366,6 +366,26 @@ export default function DashboardClient({
               </p>
               <p className="text-[11px] text-slate-500 truncate tabular-nums">
                 {fmtRpCompact(monitoringAlerts.staleQuotationTotal)}
+              </p>
+            </Link>
+
+            <Link
+              href={
+                userRole === 'atasan' || userRole === 'superadmin'
+                  ? '/dashboard/monitoring?tab=qo-lost'
+                  : '/dashboard/quotations?status=lost'
+              }
+              className="p-3 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50/40 transition-colors"
+            >
+              <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-rose-700">
+                <span>Quotation Lost</span>
+                <FileWarning className="w-3.5 h-3.5 shrink-0" />
+              </div>
+              <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+                {monitoringAlerts.lostQuotationCount}
+              </p>
+              <p className="text-[11px] text-slate-500 truncate tabular-nums">
+                {fmtRpCompact(monitoringAlerts.lostQuotationTotal)}
               </p>
             </Link>
           </div>

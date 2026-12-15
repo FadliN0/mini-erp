@@ -2,6 +2,10 @@ import { Suspense } from 'react';
 import { createClient } from '@/lib/supabaseServer';
 import { todayJakartaISO } from '@/lib/invoice-terms';
 import {
+  getQuotationLostInfo,
+  getQuotationStaleInfo,
+} from '@/lib/quotation-status';
+import {
   parsePaginationParams,
   sanitizeSearchPattern,
 } from '@/lib/pagination';
@@ -28,14 +32,18 @@ export default async function QuotationsPage({
 
   const q = sanitizeSearchPattern(sp.q);
   const customerId = (sp.customer ?? '').trim();
-  const status = (sp.status ?? 'aktif').trim() || 'aktif';
+  const rawStatus = (sp.status ?? 'aktif').trim() || 'aktif';
+  const status =
+    rawStatus.toLowerCase() === 'basi' || rawStatus.toLowerCase() === 'expired'
+      ? 'expired'
+      : rawStatus.toLowerCase() === 'lost'
+        ? 'lost'
+        : rawStatus;
 
   const todayISO = todayJakartaISO();
-  const cutoffDate = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  const staleOrFilter = `valid_until.lt.${todayISO},and(valid_until.is.null,updated_at.lt.${cutoffDate}),and(valid_until.is.null,updated_at.is.null,created_at.lt.${cutoffDate})`;
 
-  // Ambil opsi customer, role user, jumlah QO basi, dan (jika search aktif) customer cocok secara paralel
-  const [customersRes, userRes, staleCountRes, matchedCustRes] =
+  // Ambil opsi customer, role user, QO Sent (untuk klasifikasi Expired vs Lost yang 100% konsisten), dan (jika search aktif) customer cocok
+  const [customersRes, userRes, sentQuotationsRes, matchedCustRes] =
     await Promise.all([
       supabase
         .from('customers')
@@ -44,9 +52,8 @@ export default async function QuotationsPage({
       supabase.auth.getUser(),
       supabase
         .from('quotations')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'Sent')
-        .or(staleOrFilter),
+        .select('id, status, valid_until, updated_at, created_at, lost_reset_at')
+        .eq('status', 'Sent'),
       q
         ? supabase
             .from('customers')
@@ -54,6 +61,16 @@ export default async function QuotationsPage({
             .ilike('company_name', `%${q}%`)
         : Promise.resolve({ data: [] as { id: string }[] }),
     ]);
+
+  const expiredIds: string[] = [];
+  const lostIds: string[] = [];
+  for (const sq of sentQuotationsRes.data ?? []) {
+    if (getQuotationLostInfo(sq, todayISO).isLost) {
+      lostIds.push(sq.id);
+    } else if (getQuotationStaleInfo(sq, todayISO).isStale) {
+      expiredIds.push(sq.id);
+    }
+  }
 
   let userRole: string | null = null;
   if (userRes.data.user) {
@@ -65,6 +82,7 @@ export default async function QuotationsPage({
     userRole = profile?.role?.toLowerCase() ?? null;
   }
 
+  let impossibleEmpty = false;
   let query = supabase
     .from('quotations')
     .select(`*, customers ( company_name )`, { count: 'exact' });
@@ -75,8 +93,18 @@ export default async function QuotationsPage({
 
   if (status === 'aktif') {
     query = query.not('status', 'in', '("Cancelled","Canceled")');
-  } else if (status === 'basi') {
-    query = query.eq('status', 'Sent').or(staleOrFilter);
+  } else if (status === 'expired') {
+    if (expiredIds.length === 0) {
+      impossibleEmpty = true;
+    } else {
+      query = query.in('id', expiredIds);
+    }
+  } else if (status === 'lost') {
+    if (lostIds.length === 0) {
+      impossibleEmpty = true;
+    } else {
+      query = query.in('id', lostIds);
+    }
   } else if (status === 'Cancelled') {
     query = query.in('status', ['Cancelled', 'Canceled']);
   } else if (status && status !== 'all') {
@@ -94,9 +122,16 @@ export default async function QuotationsPage({
     }
   }
 
-  const { data: quotations, count } = await query
-    .order('created_at', { ascending: false })
-    .range(from, to);
+  let quotations: NonNullable<Awaited<typeof query>['data']> = [];
+  let totalCount = 0;
+
+  if (!impossibleEmpty) {
+    const { data, count } = await query
+      .order('created_at', { ascending: false })
+      .range(from, to);
+    quotations = data || [];
+    totalCount = count ?? 0;
+  }
 
   const customerOptions = (customersRes.data ?? []).map((c) => ({
     id: c.id,
@@ -106,12 +141,13 @@ export default async function QuotationsPage({
   return (
     <Suspense fallback={null}>
       <QuotationClient
-        initialQuotations={quotations || []}
-        totalCount={count ?? 0}
+        initialQuotations={quotations}
+        totalCount={totalCount}
         pageIndex={pageIndex}
         pageSize={pageSize}
         customerOptions={customerOptions}
-        staleCount={staleCountRes.count ?? 0}
+        expiredCount={expiredIds.length}
+        lostCount={lostIds.length}
         userRole={userRole}
       />
     </Suspense>

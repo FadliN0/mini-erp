@@ -489,3 +489,46 @@ BUILD: sukses / gagal
 SKENARIO UJI: <nomor: lulus/gagal + catatan>
 CATATAN: <bug/temuan di luar cakupan, bila ada>
 ```
+
+---
+
+## 11. Req Client Go-Live Januari (Branch `v2/uiux-erp`)
+
+Empat modul permintaan klien untuk persiapan go-live Januari, dikerjakan berurutan (1 modul = 1 commit) dengan gerbang SQL manual per modul (tidak digabung dalam satu file SQL) dan tanpa mengubah signature RPC yang ada.
+
+### 11.1 Modul 1 — QO Lost Otomatis 30 Hari
+
+- **SQL:** `supabase/migrations-manual/12_req_jan_modul1_qo_lost.sql` — menambah kolom `quotations.lost_reset_at timestamptz` nullable + index parsial untuk QO `Sent`.
+- **Aturan Bisnis & Label:**
+  - Label lama **"Basi"** diganti nama menjadi **"Expired"** di seluruh tampilan UI (daftar QO, detail QO, Monitoring); tidak boleh ada sisa kata `"Basi"` di UI. Printsheet QO tetap menampilkan `valid_until` 14 hari.
+  - **"Lost"** adalah label turunan otomatis (bukan status DB tersimpan, bukan cron): berlaku pada QO berstatus `Sent` (bukan `Draft`, `Approved`, `Processed`, `Cancelled`) dengan umur `> 30 hari` sejak basis `COALESCE(lost_reset_at, created_at)`. QO `Approved` tidak ikut Lost.
+  - **Buka Kembali:** tombol **"Buka Kembali"** pada QO Lost (guard khusus `superadmin`) mengisi `lost_reset_at = now()`, status tetap `Sent`, label Lost hilang, dan hitungan 30 hari dimulai ulang dari titik tersebut (tercatat di `document_audit_log`).
+  - **Proteksi SO:** QO Lost ditolak dibuatkan SO baik di UI maupun di server action `generateSalesOrderAction` sebelum dibuka kembali.
+  - **Tampilan & Monitoring:** badge **"Lost"** tampil di daftar QO (filter tersendiri, terpisah dari **Expired** dan **Batal**) dan di detail QO. Di Monitoring, QO Lost masuk hitungan pengecualian terpisah dari QO Expired, dan section lama *"Quotation Basi"* diganti nama menjadi *"Quotation Expired"*.
+
+### 11.2 Modul 2 — Subcode Produk (Cross-Reference)
+
+- **SQL (file terpisah):** tabel `product_subcodes` (`id`, `product_id` FK `products` `ON DELETE CASCADE`, `sub_code text`, `created_at`, `UNIQUE(product_id, sub_code)` — subcode sama boleh dimiliki produk lain), RLS `authenticated`, audit trigger pola master; plus kolom snapshot `sub_code text` nullable di `quotation_items`, `sales_order_items`, `delivery_order_items`, dan `invoice_items`.
+- **Aturan Bisnis:**
+  - Input subcode **hanya lewat Master Produk** (tambah/hapus di form/detail produk); pencarian produk mendukung subcode.
+  - Saat buat/edit QO: setelah produk dipilih, dropdown subcode menampilkan daftar subcode produk tersebut (+ opsi kosong *"tanpa subcode"*); tidak bisa ketik bebas. Tersimpan sebagai snapshot di `quotation_items.sub_code` (isi RPC pembuatan QO membaca `sub_code` dari JSON items; signature RPC tetap).
+  - Snapshot mengalir turun: QO → SO → DO dan SO → Invoice (tanpa baca ulang master).
+  - Cetakan QO/SO/DO/Invoice menampilkan subcode di bawah/samping `part_code` bila terisi; item tanpa subcode (termasuk data lama) tampil normal tanpa placeholder kosong.
+  - Smart Paste tidak mengisi subcode dan tidak menghapus subcode yang sudah terdaftar di master.
+
+### 11.3 Modul 3 — PO dari Pembelian (Print PO)
+
+- **SQL (file terpisah):** kolom `purchases.po_number text` nullable + mekanisme penomoran mengikuti pola dokumen existing (`PO-HJP-YYYYMM-NNN`), terisi otomatis saat pembelian dibuat dan tetap sesudahnya. Pembelian lama tanpa `po_number` mendapat nomor sekali saat tombol **Print PO** pertama kali diklik.
+- **Aturan Bisnis:**
+  - PO dibuat sebagai **printsheet dari data pembelian** (tombol **Print PO** di detail pembelian), tanpa modul PO terpisah dan tanpa lifecycle PO.
+  - Printsheet PO memuat kop perusahaan, nomor + tanggal PO, info vendor (nama, alamat/NPWP bila ada), tabel item (`part_code`, subcode bila ada, nama, qty, satuan, harga beli, subtotal), grand total, syarat pembayaran vendor, referensi SO terkait bila ada, dan tanda tangan perusahaan.
+  - Harga PO adalah harga kesepakatan awal; bila invoice vendor berbeda, koreksi melalui fitur edit pembelian yang sudah ada. PO tidak tampil di dokumen customer mana pun.
+
+### 11.4 Modul 4 — Kode Site per Customer
+
+- **SQL (file terpisah):** tabel `customer_sites` (`id`, `customer_id` FK `customers`, `code text`, `name text`, `address text` nullable, `is_active boolean DEFAULT true`, `created_at`, `UNIQUE(customer_id, code)`), RLS `authenticated`, audit trigger pola master; plus kolom `site_id uuid` nullable FK `customer_sites` di `quotations`, `sales_orders`, `delivery_orders`, dan `invoices`.
+- **Aturan Bisnis:**
+  - 1 PT dapat memiliki banyak site dengan kode unik per customer (mis. `TBG`); kode sama boleh dipakai customer lain. Dikelola di halaman Master Customer.
+  - Buat QO: dropdown site (`KODE — Nama Site`) wajib dipilih bila customer memiliki site aktif; mengalir ke SO, DO (alamat kirim DO memakai alamat site bila terisi), dan Invoice (alamat penagihan Invoice tetap alamat HO customer).
+  - Badge kode site tampil di daftar & detail QO, SO, DO, Invoice (data lama tanpa site tampil `—`).
+  - Laporan Piutang & Aging, Kartu Piutang, Pergerakan Barang, dan Rekap SO mendukung filter per site serta menyertakan kolom **Kode Site** pada ekspor data (termasuk pengelompokan/filter jatuh tempo per site di Piutang & Aging). Tidak ada pengiriman reminder otomatis.

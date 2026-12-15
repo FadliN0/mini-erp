@@ -5,7 +5,10 @@ import { requireAdmin, requireRole, requireSuperAdmin } from '@/lib/auth-guards'
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
 import type { QuotationItemPayload } from '@/lib/quotation-items';
-import { isQuotationCancelled } from '@/lib/quotation-status';
+import {
+  getQuotationLostInfo,
+  isQuotationCancelled,
+} from '@/lib/quotation-status';
 import { isValidISODate, isoDateToJakartaNoonUTC } from '@/lib/invoice-terms';
 
 type ActionResult = { success: boolean; error?: string };
@@ -27,13 +30,18 @@ export async function updateQuotationStatusAction(
 
     const { data: current, error: fetchErr } = await supabase
       .from('quotations')
-      .select('status')
+      .select('status, created_at, lost_reset_at')
       .eq('id', id)
       .single();
     if (fetchErr || !current) throw new Error('Quotation tidak ditemukan.');
     if (isQuotationCancelled(current.status)) {
       throw new Error(
         'Quotation berstatus Batal tidak dapat diubah statusnya. Gunakan "Aktifkan Kembali" terlebih dahulu.',
+      );
+    }
+    if (newStatus === 'Approved' && getQuotationLostInfo(current).isLost) {
+      throw new Error(
+        'Quotation berlabel Lost (>30 hari) tidak dapat disetujui sebelum dibuka kembali. Klik "Buka Kembali" terlebih dahulu.',
       );
     }
 
@@ -152,6 +160,49 @@ export async function reactivateQuotationAction(
   }
 }
 
+/**
+ * Buka Kembali QO berlabel Lost (>30 hari) — mengisi lost_reset_at = now(),
+ * status tetap 'Sent', label Lost hilang, dan hitungan 30 hari dimulai ulang.
+ * Guard khusus superadmin.
+ */
+export async function reopenLostQuotationAction(
+  id: string,
+): Promise<
+  | { success: true; lost_reset_at: string }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const { data: qo, error: qoErr } = await supabase
+      .from('quotations')
+      .select('status, created_at, lost_reset_at')
+      .eq('id', id)
+      .single();
+
+    if (qoErr || !qo) throw new Error('Quotation tidak ditemukan.');
+    if (!getQuotationLostInfo(qo).isLost) {
+      throw new Error(
+        'Quotation ini tidak berlabel Lost atau sudah dibuka kembali.',
+      );
+    }
+
+    const resetAt = new Date().toISOString();
+    const { error } = await supabase
+      .from('quotations')
+      .update({ lost_reset_at: resetAt })
+      .eq('id', id);
+
+    if (error) throw error;
+
+    revalidateQuotationPaths(id);
+    return { success: true, lost_reset_at: resetAt };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
 // Bentuk hasil RPC generate_sales_order saat sukses.
 type GenerateSOResult = {
   success?: boolean;
@@ -175,10 +226,10 @@ export async function generateSalesOrderAction(
   try {
     await requireAdmin();
 
-    // Tolak konversi ke SO bila Quotation berstatus Cancelled (signature RPC tidak diubah)
+    // Tolak konversi ke SO bila Quotation berstatus Cancelled atau berlabel Lost (signature RPC tidak diubah)
     const { data: qo, error: qoErr } = await supabase
       .from('quotations')
-      .select('status')
+      .select('status, created_at, lost_reset_at')
       .eq('id', payload.quotationId)
       .single();
 
@@ -186,6 +237,11 @@ export async function generateSalesOrderAction(
     if (isQuotationCancelled(qo.status)) {
       throw new Error(
         'Quotation berstatus Batal tidak dapat dibuatkan Sales Order.',
+      );
+    }
+    if (getQuotationLostInfo(qo).isLost) {
+      throw new Error(
+        'Quotation berlabel Lost (>30 hari) tidak dapat dibuatkan Sales Order sebelum dibuka kembali.',
       );
     }
 

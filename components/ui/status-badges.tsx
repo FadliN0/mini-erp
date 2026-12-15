@@ -94,7 +94,23 @@ export function QuotationStaleBadge({ daysOverdue }: { daysOverdue?: number }) {
       }
       className="font-bold tabular-nums"
     >
-      Basi{daysOverdue && daysOverdue > 0 ? ` (${daysOverdue}h)` : ''}
+      Expired{daysOverdue && daysOverdue > 0 ? ` (${daysOverdue}h)` : ''}
+    </StatusBadge>
+  );
+}
+
+export function QuotationLostBadge({ ageDays }: { ageDays?: number }) {
+  return (
+    <StatusBadge
+      tone="danger"
+      title={
+        ageDays && ageDays > 0
+          ? `Quotation Lost — berumur ${ageDays} hari (>30 hari) tanpa Sales Order`
+          : 'Quotation Lost (>30 hari tanpa Sales Order)'
+      }
+      className="font-bold tabular-nums"
+    >
+      Lost{ageDays && ageDays > 0 ? ` (${ageDays}h)` : ''}
     </StatusBadge>
   );
 }

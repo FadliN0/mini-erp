@@ -2,15 +2,22 @@ import { todayJakartaISO } from './invoice-terms';
 
 export type QuotationStaleCheckInput = {
   status: string | null | undefined;
-  valid_until: string | null | undefined;
+  valid_until?: string | null;
   updated_at?: string | null;
   created_at?: string | null;
+  lost_reset_at?: string | null;
 };
 
 export type QuotationStaleInfo = {
   isStale: boolean;
   daysOverdue: number;
   basis: 'valid_until' | 'age_14d' | null;
+};
+
+export type QuotationLostInfo = {
+  isLost: boolean;
+  ageDays: number;
+  basisDate: string | null;
 };
 
 export function isQuotationCancelled(status?: string | null): boolean {
@@ -38,8 +45,39 @@ export function diffCalendarDays(dateA: string, dateB: string): number {
 }
 
 /**
- * Label "Basi" adalah label turunan otomatis (bukan status DB):
- * Quotation berstatus 'Sent' yang:
+ * Label "Lost" adalah label turunan otomatis (bukan status DB, bukan cron):
+ * Quotation berstatus 'Sent' (bukan Draft, Approved, Processed, Cancelled)
+ * dengan umur > 30 hari sejak basis COALESCE(lost_reset_at, created_at).
+ */
+export function getQuotationLostInfo(
+  q: Pick<QuotationStaleCheckInput, 'status' | 'created_at' | 'lost_reset_at'>,
+  todayISO: string = todayJakartaISO(),
+): QuotationLostInfo {
+  if ((q.status ?? '').trim() !== 'Sent') {
+    return { isLost: false, ageDays: 0, basisDate: null };
+  }
+
+  const refTs = q.lost_reset_at || q.created_at;
+  if (!refTs) {
+    return { isLost: false, ageDays: 0, basisDate: null };
+  }
+
+  const refISO = toJakartaDateISO(refTs);
+  if (!refISO) {
+    return { isLost: false, ageDays: 0, basisDate: null };
+  }
+
+  const ageDays = diffCalendarDays(todayISO, refISO);
+  if (ageDays > 30) {
+    return { isLost: true, ageDays, basisDate: refISO };
+  }
+
+  return { isLost: false, ageDays: Math.max(0, ageDays), basisDate: refISO };
+}
+
+/**
+ * Label "Expired" adalah label turunan otomatis (bukan status DB):
+ * Quotation berstatus 'Sent' yang BELUM masuk tahap Lost (> 30 hari) dan:
  *  - tanggal valid_until-nya sudah lewat, ATAU
  *  - bila valid_until kosong, berumur > 14 hari sejak updated_at (fallback created_at)
  * dan belum Approved / Processed / Cancelled.
@@ -49,6 +87,11 @@ export function getQuotationStaleInfo(
   todayISO: string = todayJakartaISO(),
 ): QuotationStaleInfo {
   if ((q.status ?? '').trim() !== 'Sent') {
+    return { isStale: false, daysOverdue: 0, basis: null };
+  }
+
+  // Tahap Lost (>30 hari) menggantikan peringatan awal Expired
+  if (getQuotationLostInfo(q, todayISO).isLost) {
     return { isStale: false, daysOverdue: 0, basis: null };
   }
 

@@ -18,12 +18,16 @@ import {
   updateQuotationStatusAction,
   generateSalesOrderAction,
   reactivateQuotationAction,
+  reopenLostQuotationAction,
   updateQuotationDatesSuperAdminAction,
 } from "./actions";
 import { getErrorMessage } from "@/lib/errors";
 import { fmtDateID, fmtRp } from "@/lib/format";
 import { todayJakartaISO } from "@/lib/invoice-terms";
-import { isQuotationCancelled } from "@/lib/quotation-status";
+import {
+  getQuotationLostInfo,
+  isQuotationCancelled,
+} from "@/lib/quotation-status";
 import type { Tables } from "@/lib/database.types";
 import type {
   DocumentAuditRow,
@@ -31,7 +35,11 @@ import type {
 } from "@/lib/document-detail";
 import Modal from "@/components/ui/Modal";
 import DetailLayout from "@/components/ui/DetailLayout";
-import { QuotationStatusBadge, StatusBadge } from "@/components/ui/status-badges";
+import {
+  QuotationLostBadge,
+  QuotationStatusBadge,
+  StatusBadge,
+} from "@/components/ui/status-badges";
 import { useToast } from "@/components/ui/Alert";
 import DocumentRelatedTab from "@/components/document/DocumentRelatedTab";
 import DocumentAuditTab from "@/components/document/DocumentAuditTab";
@@ -113,6 +121,8 @@ export default function QuotationDetailClient({
   const canCancelOrReactivate =
     userRole === "admin" || userRole === "atasan" || isSuperAdmin;
   const isCancelled = isQuotationCancelled(quotation.status);
+  const lostInfo = getQuotationLostInfo(quotation);
+  const isLost = lostInfo.isLost;
 
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [editCreatedDate, setEditCreatedDate] = useState(
@@ -125,6 +135,7 @@ export default function QuotationDetailClient({
   );
   const [isSavingDates, setIsSavingDates] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
+  const [isReopeningLost, setIsReopeningLost] = useState(false);
 
   const [isCreatingSO, setIsCreatingSO] = useState(false);
   const [isPOModalOpen, setIsPOModalOpen] = useState(false);
@@ -246,6 +257,34 @@ export default function QuotationDetailClient({
     }
   };
 
+  const handleReopenLost = async () => {
+    if (
+      !window.confirm(
+        "Buka kembali Quotation Lost ini? Status tetap Sent dan hitungan 30 hari akan dimulai ulang dari hari ini.",
+      )
+    ) {
+      return;
+    }
+    setIsReopeningLost(true);
+    try {
+      const res = await reopenLostQuotationAction(id);
+      if (!res.success) throw new Error(res.error);
+      setQuotation({
+        ...quotation,
+        lost_reset_at: res.lost_reset_at,
+      });
+      toast.success(
+        "Quotation berhasil dibuka kembali. Label Lost dihapus dan penawaran dapat dilanjutkan ke Sales Order.",
+        "Sukses",
+      );
+      router.refresh();
+    } catch (error) {
+      toast.error(`Gagal membuka kembali Quotation: ${getErrorMessage(error)}`);
+    } finally {
+      setIsReopeningLost(false);
+    }
+  };
+
   const handleCreateSO = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!poInput.trim()) {
@@ -351,7 +390,7 @@ export default function QuotationDetailClient({
           ]}
           backHref={
             userRole === "atasan"
-              ? "/dashboard/monitoring?tab=qo-basi"
+              ? "/dashboard/monitoring?tab=qo-expired"
               : "/dashboard/quotations"
           }
           backLabel={
@@ -362,8 +401,9 @@ export default function QuotationDetailClient({
           title={quotation.quotation_number}
           subtitle={customer?.company_name || "Pelanggan tidak diketahui"}
           statusBadge={
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <QuotationStatusBadge status={quotation.status} />
+              {isLost && <QuotationLostBadge ageDays={lostInfo.ageDays} />}
               {isLocked && (
                 <StatusBadge tone="neutral">
                   <Lock className="w-3 h-3" />
@@ -394,6 +434,29 @@ export default function QuotationDetailClient({
                     {isReactivating ? "Mengaktifkan..." : "Aktifkan Kembali"}
                   </button>
                 )
+              ) : isLost ? (
+                <>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      disabled={isReopeningLost}
+                      onClick={handleReopenLost}
+                      className="btn-secondary text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      {isReopeningLost ? "Membuka..." : "Buka Kembali"}
+                    </button>
+                  )}
+                  {canOperateAdmin && (
+                    <Link
+                      href={`/dashboard/quotations/${id}/edit`}
+                      className="btn-secondary text-xs"
+                    >
+                      <FileEdit className="w-3.5 h-3.5" />
+                      Revisi
+                    </Link>
+                  )}
+                </>
               ) : (
                 <>
                   {canOperateAdmin && quotation.status === "Sent" && (
@@ -518,6 +581,23 @@ export default function QuotationDetailClient({
                       <p className="text-xs text-rose-600">
                         Dokumen tidak dapat diedit, dicetak, maupun dibuatkan
                         Sales Order kecuali diaktifkan kembali ke Draft.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Banner Lost (>30 hari) */}
+                  {!isCancelled && !isLocked && isLost && (
+                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs sm:text-sm space-y-1">
+                      <div className="font-bold text-rose-800">
+                        Quotation ini berlabel LOST ({lostInfo.ageDays} hari
+                        tanpa Sales Order).
+                      </div>
+                      <p className="text-xs text-rose-700">
+                        Penawaran yang melewati 30 hari sejak tanggal terbit
+                        (atau sejak terakhir dibuka kembali) tidak dapat
+                        disetujui maupun dibuatkan Sales Order. Hubungi{" "}
+                        <strong>Superadmin</strong> untuk membuka kembali
+                        penawaran ini bila pelanggan ingin melanjutkan pesanan.
                       </p>
                     </div>
                   )}
@@ -798,8 +878,8 @@ export default function QuotationDetailClient({
           <form onSubmit={handleSaveDates} className="space-y-4">
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
               Mengubah tanggal penawaran dan masa berlaku pada cetakan PDF serta
-              perhitungan status Basi di Monitoring. Tercatat otomatis di Audit
-              Log.
+              perhitungan status Expired &amp; Lost di Monitoring. Tercatat
+              otomatis di Audit Log.
             </div>
             <div>
               <label htmlFor="sa-qo-date" className="label-modern">

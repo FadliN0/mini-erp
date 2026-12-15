@@ -1,6 +1,10 @@
 import type { createClient } from '@/lib/supabaseServer';
 import { todayJakartaISO } from '@/lib/invoice-terms';
-import { diffCalendarDays, getQuotationStaleInfo } from '@/lib/quotation-status';
+import {
+  diffCalendarDays,
+  getQuotationLostInfo,
+  getQuotationStaleInfo,
+} from '@/lib/quotation-status';
 import {
   computeMonthlyCashIn,
   computeMonthlyOmset,
@@ -99,6 +103,18 @@ export type StaleQuotationRow = {
   created_by: string;
 };
 
+export type LostQuotationRow = {
+  id: string;
+  quotation_number: string;
+  customer_id: string;
+  customer_name: string;
+  customer_logo_path: string | null;
+  grand_total: number;
+  basis_date: string | null;
+  age_days: number;
+  created_by: string;
+};
+
 export type AgingCustomerRow = {
   customer_id: string;
   customer_name: string;
@@ -131,6 +147,8 @@ export type MonitoringSummaryAlerts = {
   notPurchasedSoCount: number;
   staleQuotationCount: number;
   staleQuotationTotal: number;
+  lostQuotationCount: number;
+  lostQuotationTotal: number;
 };
 
 export type MonitoringData = {
@@ -153,6 +171,7 @@ export type MonitoringData = {
   marginByCustomer: MarginCustomerAggregate[];
   marginByMonth: MarginMonthAggregate[];
   staleQuotations: StaleQuotationRow[];
+  lostQuotations: LostQuotationRow[];
   agingByCustomer: AgingCustomerRow[];
   agingTotals: {
     not_due: number;
@@ -224,7 +243,7 @@ export async function fetchMonitoringData(
     supabase
       .from('quotations')
       .select(
-        'id, quotation_number, customer_id, valid_until, grand_total, status, created_by, created_at, updated_at, customers(id, company_name, logo_path)',
+        'id, quotation_number, customer_id, valid_until, grand_total, status, created_by, created_at, updated_at, lost_reset_at, customers(id, company_name, logo_path)',
         { count: 'exact' },
       )
       .eq('status', 'Sent')
@@ -623,15 +642,34 @@ export async function fetchMonitoringData(
     b.month_key.localeCompare(a.month_key),
   );
 
-  // 6. Quotation Basi
+  // 6. Quotation Expired & Quotation Lost (>30 hari)
   const staleQuotations: StaleQuotationRow[] = [];
   let staleQuotationTotal = 0;
+  const lostQuotations: LostQuotationRow[] = [];
+  let lostQuotationTotal = 0;
 
   for (const q of sentQuotations) {
-    const info = getQuotationStaleInfo(q, todayISO);
-    if (!info.isStale || !info.basis) continue;
     const cust = one(q.customers);
     const gt = Number(q.grand_total ?? 0);
+    const lostInfo = getQuotationLostInfo(q, todayISO);
+    if (lostInfo.isLost) {
+      lostQuotationTotal += gt;
+      lostQuotations.push({
+        id: q.id,
+        quotation_number: q.quotation_number,
+        customer_id: q.customer_id,
+        customer_name: cust?.company_name ?? '-',
+        customer_logo_path: cust?.logo_path ?? null,
+        grand_total: gt,
+        basis_date: lostInfo.basisDate,
+        age_days: lostInfo.ageDays,
+        created_by: q.created_by?.trim() || 'Fatin',
+      });
+      continue;
+    }
+
+    const info = getQuotationStaleInfo(q, todayISO);
+    if (!info.isStale || !info.basis) continue;
     staleQuotationTotal += gt;
     staleQuotations.push({
       id: q.id,
@@ -647,6 +685,7 @@ export async function fetchMonitoringData(
     });
   }
   staleQuotations.sort((a, b) => b.days_overdue - a.days_overdue);
+  lostQuotations.sort((a, b) => b.age_days - a.age_days);
 
   const marginBulanIni =
     marginCompleteCountMonth > 0 ? sellCompleteMonth - buyCompleteMonth : null;
@@ -677,12 +716,15 @@ export async function fetchMonitoringData(
       notPurchasedSoCount,
       staleQuotationCount: staleQuotations.length,
       staleQuotationTotal,
+      lostQuotationCount: lostQuotations.length,
+      lostQuotationTotal,
     },
     orders,
     margins,
     marginByCustomer,
     marginByMonth,
     staleQuotations,
+    lostQuotations,
     agingByCustomer,
     agingTotals,
     upcomingInvoices14d,

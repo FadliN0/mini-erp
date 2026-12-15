@@ -14,11 +14,15 @@ import { getErrorMessage } from '@/lib/errors';
 import type { Tables } from '@/lib/database.types';
 import { fmtDateID, fmtRp } from '@/lib/format';
 import {
+  QuotationLostBadge,
   QuotationStaleBadge,
   QuotationStatusBadge,
 } from '@/components/ui/status-badges';
 import { usePersistentFilters } from '@/lib/use-persistent-filters';
-import { getQuotationStaleInfo } from '@/lib/quotation-status';
+import {
+  getQuotationLostInfo,
+  getQuotationStaleInfo,
+} from '@/lib/quotation-status';
 
 type QuotationListRow = Tables<'quotations'> & {
   customers: Pick<Tables<'customers'>, 'company_name'> | null;
@@ -30,7 +34,8 @@ type QuotationClientProps = {
   pageIndex: number;
   pageSize: number;
   customerOptions: { id: string; name: string }[];
-  staleCount: number;
+  expiredCount: number;
+  lostCount: number;
   userRole?: string | null;
 };
 
@@ -48,7 +53,8 @@ export default function QuotationClient({
   pageIndex,
   pageSize,
   customerOptions,
-  staleCount,
+  expiredCount,
+  lostCount,
   userRole = null,
 }: QuotationClientProps) {
   const canMutate = userRole === 'admin' || userRole === 'superadmin';
@@ -163,11 +169,13 @@ export default function QuotationClient({
         meta: { align: 'center' },
         cell: ({ row }) => {
           const q = row.original;
+          const lost = getQuotationLostInfo(q);
           const stale = getQuotationStaleInfo(q);
           return (
             <div className="inline-flex flex-wrap items-center justify-center gap-1">
               <QuotationStatusBadge status={q.status} />
-              {stale.isStale && (
+              {lost.isLost && <QuotationLostBadge ageDays={lost.ageDays} />}
+              {!lost.isLost && stale.isStale && (
                 <QuotationStaleBadge daysOverdue={stale.daysOverdue} />
               )}
             </div>
@@ -246,13 +254,16 @@ export default function QuotationClient({
       >
         <select
           aria-label="Filter Status Quotation"
-          value={filters.status}
+          value={filters.status === 'basi' ? 'expired' : filters.status}
           onChange={(e) => setFilter('status', e.target.value)}
           className="bg-slate-50 focus:bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
         >
           <option value="aktif">Aktif (Non-Batal)</option>
-          <option value="basi">
-            Basi{staleCount > 0 ? ` (${staleCount})` : ''}
+          <option value="expired">
+            Expired{expiredCount > 0 ? ` (${expiredCount})` : ''}
+          </option>
+          <option value="lost">
+            Lost (&gt;30h){lostCount > 0 ? ` (${lostCount})` : ''}
           </option>
           <option value="Draft">Draft</option>
           <option value="Sent">Dikirim (Sent)</option>

@@ -605,6 +605,7 @@ export type Database = {
           updated_at: string | null
           cancel_reason: string | null
           cancelled_at: string | null
+          lost_reset_at: string | null
         }
         Insert: {
           id?: string
@@ -624,6 +625,7 @@ export type Database = {
           updated_at?: string | null
           cancel_reason?: string | null
           cancelled_at?: string | null
+          lost_reset_at?: string | null
         }
         Update: {
           id?: string
@@ -643,6 +645,7 @@ export type Database = {
           updated_at?: string | null
           cancel_reason?: string | null
           cancelled_at?: string | null
+          lost_reset_at?: string | null
         }
         Relationships: [
           {

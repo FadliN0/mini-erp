@@ -29,6 +29,7 @@ import {
 } from '@/components/MonitoringCharts';
 import type {
   AgingCustomerRow,
+  LostQuotationRow,
   MonitoringData,
   MonitoringMarginRow,
   MonitoringOrderRow,
@@ -36,7 +37,7 @@ import type {
   UpcomingInvoiceRow,
 } from './queries';
 
-type MonitoringTab = 'pesanan' | 'margin' | 'qo-basi' | 'piutang';
+type MonitoringTab = 'pesanan' | 'margin' | 'qo-expired' | 'qo-lost' | 'piutang';
 type OrderAlertFilter =
   | 'attention'
   | 'all'
@@ -68,7 +69,8 @@ function fmtMonthKey(key: string): string {
 }
 
 function resolveInitialTab(tab?: string): MonitoringTab {
-  if (tab === 'margin' || tab === 'qo-basi' || tab === 'piutang') return tab;
+  if (tab === 'qo-basi' || tab === 'qo-expired') return 'qo-expired';
+  if (tab === 'qo-lost' || tab === 'margin' || tab === 'piutang') return tab;
   return 'pesanan';
 }
 
@@ -492,7 +494,7 @@ export default function MonitoringClient({
     [],
   );
 
-  // === KOLOM DATATABLE: QUOTATION BASI ===
+  // === KOLOM DATATABLE: QUOTATION EXPIRED ===
   const staleQoColumns = useMemo<DataTableColumnDef<StaleQuotationRow>[]>(
     () => [
       {
@@ -551,6 +553,96 @@ export default function MonitoringClient({
                 {q.basis === 'valid_until' && q.valid_until
                   ? `Valid s/d ${fmtDateID(q.valid_until)}`
                   : 'Tanpa valid_until (>14h)'}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'created_by',
+        header: 'Dibuat Oleh (Follow-up)',
+        cell: ({ row }) => (
+          <span className="font-medium text-slate-700">
+            {row.original.created_by}
+          </span>
+        ),
+      },
+      {
+        id: 'action',
+        header: 'Detail',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/quotations/${row.original.id}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap"
+          >
+            Buka QO
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+        ),
+      },
+    ],
+    [],
+  );
+
+  // === KOLOM DATATABLE: QUOTATION LOST (>30 HARI) ===
+  const lostQoColumns = useMemo<DataTableColumnDef<LostQuotationRow>[]>(
+    () => [
+      {
+        accessorKey: 'quotation_number',
+        header: 'No. Quotation',
+        cell: ({ row }) => (
+          <Link
+            href={`/dashboard/quotations/${row.original.id}`}
+            className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+          >
+            {row.original.quotation_number}
+          </Link>
+        ),
+      },
+      {
+        accessorKey: 'customer_name',
+        header: 'Customer',
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CustomerAvatar
+              companyName={row.original.customer_name}
+              logoPath={row.original.customer_logo_path}
+              size="list"
+            />
+            <Link
+              href={`/dashboard/customers/${row.original.customer_id}`}
+              className="font-semibold text-slate-800 hover:text-blue-600 truncate"
+            >
+              {row.original.customer_name}
+            </Link>
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'grand_total',
+        header: 'Nilai Penawaran',
+        meta: { align: 'right', numeric: true },
+        cell: ({ row }) => (
+          <span className="font-bold text-slate-900 whitespace-nowrap">
+            {fmtRp(row.original.grand_total)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'age_days',
+        header: 'Umur Penawaran',
+        meta: { align: 'center', numeric: true },
+        cell: ({ row }) => {
+          const q = row.original;
+          return (
+            <div className="whitespace-nowrap">
+              <StatusBadge tone="danger" className="font-bold">
+                Lost ({q.age_days} hari)
+              </StatusBadge>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Basis: {q.basis_date ? fmtDateID(q.basis_date) : '—'}
               </div>
             </div>
           );
@@ -745,7 +837,7 @@ export default function MonitoringClient({
           { label: 'Monitoring Eksekutif' },
         ]}
         title="Monitoring Eksekutif"
-        subtitle="Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation basi, dan umur piutang."
+        subtitle="Pantau jalur pesanan (SO), sisa kirim, margin per pesanan, quotation expired & lost, dan umur piutang."
         meta={
           <span>
             Per tanggal:{' '}
@@ -887,8 +979,8 @@ export default function MonitoringClient({
         </div>
       </div>
 
-      {/* ─── 5 KARTU PENGECUALIAN (CLICKABLE) ─── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      {/* ─── 6 KARTU PENGECUALIAN (CLICKABLE) ─── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => jumpToOrderAlert('overdue')}
@@ -975,15 +1067,15 @@ export default function MonitoringClient({
 
         <button
           type="button"
-          onClick={() => setActiveTab('qo-basi')}
-          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors col-span-2 sm:col-span-1 ${
-            activeTab === 'qo-basi'
+          onClick={() => setActiveTab('qo-expired')}
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
+            activeTab === 'qo-expired'
               ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-500/15'
               : 'bg-white border-slate-200 hover:border-amber-300'
           }`}
         >
           <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-amber-800">
-            <span>Quotation Basi</span>
+            <span>Quotation Expired</span>
             <FileClock className="w-3.5 h-3.5 shrink-0" />
           </div>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
@@ -993,9 +1085,30 @@ export default function MonitoringClient({
             {fmtRpCompact(data.alerts.staleQuotationTotal)} menggantung
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('qo-lost')}
+          className={`text-left p-3.5 rounded-xl border shadow-sm transition-colors ${
+            activeTab === 'qo-lost'
+              ? 'bg-rose-50/70 border-rose-400 ring-2 ring-rose-500/15'
+              : 'bg-white border-slate-200 hover:border-rose-300'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase text-rose-700">
+            <span>Quotation Lost</span>
+            <FileWarning className="w-3.5 h-3.5 shrink-0" />
+          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+            {data.alerts.lostQuotationCount}
+          </div>
+          <div className="text-[11px] text-slate-500 truncate tabular-nums">
+            {fmtRpCompact(data.alerts.lostQuotationTotal)} (&gt;30 hr)
+          </div>
+        </button>
       </div>
 
-      {/* ─── NAVIGASI 4 TAB (UNDERLINE ERP TABS) ─── */}
+      {/* ─── NAVIGASI 5 TAB (UNDERLINE ERP TABS) ─── */}
       <div
         role="tablist"
         className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto custom-scrollbar"
@@ -1013,9 +1126,14 @@ export default function MonitoringClient({
               count: data.margins.length,
             },
             {
-              id: 'qo-basi',
-              label: 'Quotation Basi',
+              id: 'qo-expired',
+              label: 'Quotation Expired',
               count: data.staleQuotations.length,
+            },
+            {
+              id: 'qo-lost',
+              label: 'Quotation Lost',
+              count: data.lostQuotations.length,
             },
             {
               id: 'piutang',
@@ -1466,18 +1584,18 @@ export default function MonitoringClient({
         </div>
       )}
 
-      {/* ================= TAB 3: QUOTATION BASI (TABEL + BADGE, TANPA CHART) ================= */}
-      {activeTab === 'qo-basi' && (
+      {/* ================= TAB 3: QUOTATION EXPIRED (TABEL + BADGE, TANPA CHART) ================= */}
+      {activeTab === 'qo-expired' && (
         <div className="space-y-3">
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Quotation Basi ({data.staleQuotations.length})
+                Quotation Expired ({data.staleQuotations.length})
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Quotation berstatus Sent yang melewati <code>valid_until</code>{' '}
-                (atau &gt;14 hari bila tanpa <code>valid_until</code>) dan belum
-                Approved.
+                (atau &gt;14 hari bila tanpa <code>valid_until</code>), belum
+                Approved, dan belum masuk tahap Lost (&gt;30 hari).
               </p>
             </div>
             <div className="text-right tabular-nums">
@@ -1499,8 +1617,46 @@ export default function MonitoringClient({
             stickyHeader
             pageSize={25}
             emptyIcon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
-            emptyTitle="Tidak ada Quotation basi saat ini"
+            emptyTitle="Tidak ada Quotation Expired saat ini"
             emptyDescription="Semua penawaran yang dikirim masih dalam masa berlaku."
+          />
+        </div>
+      )}
+
+      {/* ================= TAB 4: QUOTATION LOST (>30 HARI) ================= */}
+      {activeTab === 'qo-lost' && (
+        <div className="space-y-3">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Quotation Lost ({data.lostQuotations.length})
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Quotation berstatus Sent yang berumur &gt;30 hari sejak tanggal
+                terbit (atau sejak terakhir dibuka kembali) tanpa Sales Order.
+              </p>
+            </div>
+            <div className="text-right tabular-nums">
+              <span className="text-[11px] font-semibold uppercase text-slate-400 block">
+                Total Nilai Lost
+              </span>
+              <span className="text-base font-bold text-rose-700">
+                {fmtRp(data.alerts.lostQuotationTotal)}
+              </span>
+            </div>
+          </div>
+
+          <DataTable
+            data={data.lostQuotations}
+            columns={lostQoColumns}
+            getRowId={(r) => r.id}
+            minWidthClass="min-w-[760px]"
+            maxHeightClass="max-h-[65vh]"
+            stickyHeader
+            pageSize={25}
+            emptyIcon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+            emptyTitle="Tidak ada Quotation Lost saat ini"
+            emptyDescription="Belum ada penawaran terkirim yang melewati ambang 30 hari."
           />
         </div>
       )}
