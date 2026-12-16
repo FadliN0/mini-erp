@@ -4,29 +4,38 @@ import { test, expect } from "@playwright/test";
 // login dan judulnya tampil. Tidak membuat/mengubah data apa pun.
 
 const pages: { path: string; heading: string | RegExp }[] = [
-  { path: "/dashboard", heading: /selamat/i },
-  { path: "/dashboard/quotations", heading: "Dokumen Quotation" },
-  { path: "/dashboard/sales-orders", heading: "Sales Order (SO)" },
-  { path: "/dashboard/delivery-orders", heading: "Surat Jalan (Delivery Order)" },
-  { path: "/dashboard/invoices", heading: "Tagihan (Invoices)" },
-  { path: "/dashboard/products", heading: "Master Data Produk" },
-  { path: "/dashboard/customers", heading: "Master Pelanggan" },
-  { path: "/dashboard/reports", heading: "Pusat Laporan Eksekutif" },
-  { path: "/dashboard/tracking", heading: "Tracking Dokumen Operasional" },
-  { path: "/dashboard/profile", heading: "Profil Saya" },
+  { path: "/dashboard", heading: /selamat|dashboard/i },
+  { path: "/dashboard/monitoring", heading: /monitoring/i },
+  { path: "/dashboard/quotations", heading: /quotation|penawaran/i },
+  { path: "/dashboard/sales-orders", heading: /sales order/i },
+  { path: "/dashboard/delivery-orders", heading: /surat jalan|delivery order/i },
+  { path: "/dashboard/invoices", heading: /tagihan|invoice/i },
+  { path: "/dashboard/vendors", heading: /vendor/i },
+  { path: "/dashboard/purchases", heading: /pembelian/i },
+  { path: "/dashboard/products", heading: /produk/i },
+  { path: "/dashboard/customers", heading: /pelanggan/i },
+  { path: "/dashboard/reports", heading: /laporan/i },
+  { path: "/dashboard/profile", heading: /profil/i },
 ];
 
-test.describe("halaman utama (sudah login)", () => {
+test.describe("halaman utama v2.0.0 (sudah login)", () => {
   for (const { path, heading } of pages) {
     test(`membuka ${path}`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
     });
   }
+
+  test("/dashboard/tracking diarahkan ke /dashboard/monitoring (Fase 5)", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/tracking");
+    await expect(page).toHaveURL(/\/dashboard\/monitoring/);
+  });
 });
 
-test.describe("dashboard & Fase A (SO tanpa nominal)", () => {
+test.describe("dashboard, Fase A & Fase 2 (SO tanpa nominal di pratinjau cetak)", () => {
   test("kartu Dashboard SO Belum Dikirim mengarah ke daftar SO terfilter", async ({
     page,
   }) => {
@@ -45,7 +54,7 @@ test.describe("dashboard & Fase A (SO tanpa nominal)", () => {
     await expect(page).toHaveURL(/\/dashboard\/sales-orders$/);
   });
 
-  test("cetakan detail SO tampil sebagai form cek barang tanpa nominal", async ({
+  test("pratinjau cetak detail SO (?print=1) tampil sebagai form cek barang tanpa nominal", async ({
     page,
   }) => {
     await page.goto("/dashboard/sales-orders");
@@ -56,8 +65,9 @@ test.describe("dashboard & Fase A (SO tanpa nominal)", () => {
       test.skip(true, "Belum ada dokumen SO untuk diuji");
     }
 
-    await firstDetailLink.click();
-    await expect(page).toHaveURL(/\/dashboard\/sales-orders\/.+/);
+    const href = await firstDetailLink.getAttribute("href");
+    await page.goto(`${href}?print=1`);
+    await expect(page).toHaveURL(/\/dashboard\/sales-orders\/.+\?print=1/);
 
     await expect(
       page.getByRole("columnheader", { name: "Qty Diterima" }),
@@ -72,6 +82,36 @@ test.describe("dashboard & Fase A (SO tanpa nominal)", () => {
       page.getByRole("columnheader", { name: "Total (IDR)" }),
     ).toHaveCount(0);
     await expect(page.getByText("GRAND TOTAL")).toHaveCount(0);
+  });
+});
+
+test.describe("Req Januari & Delivery-Only (baca-saja)", () => {
+  test("daftar QO & Monitoring tidak menyisakan teks Basi (rename Expired/Lost)", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/quotations");
+    await expect(page.getByText(/\bBasi\b/)).toHaveCount(0);
+
+    await page.goto("/dashboard/monitoring");
+    await expect(page.getByText(/\bBasi\b/)).toHaveCount(0);
+  });
+
+  test("daftar SO mendukung filter Penagihan Tidak Ditagih (Delivery-Only)", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/sales-orders");
+    await page.getByLabel("Filter Status Penagihan").selectOption("tidak_ditagih");
+    await expect(page).toHaveURL(/tagih=tidak_ditagih/);
+
+    await page.getByRole("button", { name: "Reset Filter" }).click();
+    await expect(page).toHaveURL(/\/dashboard\/sales-orders$/);
+  });
+
+  test("pintu buat invoice (/dashboard/invoices/create) dapat diakses (Fase 3)", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/invoices/create");
+    await expect(page).toHaveURL(/\/dashboard\/invoices\/create/);
   });
 });
 

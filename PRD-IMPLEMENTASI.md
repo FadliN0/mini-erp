@@ -577,3 +577,50 @@ Audit wajib implementasi modal & server action edit item SO existing terlebih da
   - Seluruh aturan ditegakkan di **server action** dengan pesan error eksplisit (mis. *"Item terkunci karena invoice sudah diterbitkan"*).
   - Modal UI menandai baris terkunci dengan penjelasan singkat (atau menonaktifkan tombol edit dengan keterangan bila seluruh item terkunci).
   - Setiap perubahan tetap tercatat di `document_audit_log`; `grand_total` dihitung ulang di server (tetap dipaksa `0` untuk SO delivery-only) dan status pengiriman SO disinkronkan ulang terhadap DO existing.
+
+---
+
+## 13. V2 UI/UX — Ringkasan Struktur Final (Versi 2.0.0 Go-Live Januari)
+
+Rilis **v2.0.0** di branch `v2/uiux-erp` menyatukan seluruh pembaruan UI/UX standar ERP (Fase 1–6), paket permintaan klien go-live Januari (§11), serta modul koreksi dokumen SO (§12) tanpa mengubah format print sheet existing, pola snapshot, trigger audit `to_jsonb`, maupun signature RPC database.
+
+### 13.1 Ringkasan Fase V2 UI/UX (Fase 1–6)
+
+1. **Fase 1 — Design System & Kerangka (`c88baa0`):**
+   - Token desain *Corporate Trust* (netral slate dominan, aksen tunggal `blue-600`, warna status semantik, `tabular-nums`, kepadatan tabel ERP), ikon `lucide-react`, dan komponen bersama di `components/ui/` (`DataTable`, `PageHeader`, `FilterBar`, `StatusBadge`, `EmptyState`, `DetailLayout`).
+   - Sidebar berkelompok (*Utama*, *Penjualan*, *Pembelian*, *Master Data*, *Laporan*, *Administrasi*) dengan `allowedRoles` sesuai hasil Fase R (atasan read-only operasional + akses penuh payment, monitoring, user, target).
+   - Chart Recharts pada Dashboard (sparkline KPI, ComposedChart Omset vs Uang Masuk 6 bulan, Uang Masuk per Customer, stacked bar Aging Piutang) dan Monitoring (margin per bulan & distribusi status SO).
+2. **Fase 2 — Pemisahan Detail dari Print Sheet (`baca7eb`):**
+   - Detail QO, SO, DO, dan Invoice diubah menjadi workspace data dengan tab **Ringkasan & Item**, **Dokumen Terkait** (`lib/document-detail.ts` yang dapat diklik ujung-ke-ujung), dan **Riwayat** (`document_audit_log`).
+   - Print sheet dirender khusus pada mode `?print=1` lewat tombol **Pratinjau Cetak** tanpa mengubah isi/format cetakan; aksi ubah alamat/term invoice dipindah ke panel data detail; tabel progress per item SO tampil untuk semua role berhak; status DO Partial disamakan antara daftar & detail.
+3. **Fase 3 — Standarisasi Daftar, Pagination Server & Pintu Buat (`118b9cf`):**
+   - Seluruh daftar operasional menggunakan `DataTable` + pagination & filter sisi server (`.range()`, mempertahankan persistensi URL + `sessionStorage`).
+   - Penambahan pintu buat **Buat DO** dari menu DO (pemilih SO dengan sisa kirim > 0 + pilihan tanggal kirim) dan halaman **Buat Invoice** (`/dashboard/invoices/create`) yang selaras dengan modal Fase C di detail SO. Badge pengiriman dan penagihan SO dipisah secara visual.
+4. **Fase 4 — Master Data Standar Vendor (`ea93f54`):**
+   - SQL manual: `is_active` pada `customers` & `products`, `logo_path` + bucket publik `customer-logos`, serta tabel `customer_activities`.
+   - Halaman detail Pelanggan (logo tile 40×40/56×56 dengan fallback avatar deterministik, ringkasan transaksi, NPWP `tax_id`, tab **Aktivitas** untuk log follow-up penagihan, indikator pelanggan dorman) dan detail Produk (harga beli terakhir beserta vendor & tanggal, riwayat jual/beli). Tombol hapus diganti **Nonaktifkan** dengan penegakan server.
+5. **Fase 5 — Katalog Laporan & Definisi Omset Terpadu (`d86d636`, `5cf7b59`, `78363f9`, `fd0cb1d`):**
+   - Helper bersama `lib/reporting.ts` menyatukan definisi omset (`Σ grand_total` invoice non-Cancelled per tanggal invoice), uang masuk (`Σ payments` per tanggal bayar), dan piutang *as-of* tanggal potong untuk Dashboard, Monitoring, KPI, dan Laporan.
+   - Katalog Laporan bernama dengan basis tanggal jelas: *Penjualan*, *Penerimaan*, *Piutang & Aging (as-of + ekspor CSV)*, *Pembelian & Margin*, *Pergerakan Barang*, *Kartu Piutang per Customer*, dan *Rekap SO-DO-INV* lengkap (memuat jatuh tempo, hari telat, dan kelompok aging).
+   - Route `/dashboard/tracking` ditutup dan diarahkan (redirect) ke `/dashboard/monitoring`.
+6. **Fase 6 — Administrasi User, Audit Log & Strip Perhatian (`9cbc99f`, `e40ee06`):**
+   - Daftar user menampilkan login terakhir (`last_sign_in_at`), tanggal dibuat, dan status tanda tangan.
+   - Audit Log mendukung filter rentang tanggal, pencarian di server sebelum limit, dan ekspor CSV.
+   - Strip **Perlu Perhatian** di Dashboard (termasuk tautan filter SO belum dibeli ke vendor `/dashboard/sales-orders?beli=belum`) ditampilkan untuk `admin`, `atasan`, dan `superadmin`.
+
+### 13.2 Paket Go-Live Januari & Koreksi Dokumen (Termasuk dalam v2.0.0)
+
+- **Req Januari Modul 1 — QO Lost 30 Hari (`699bf80`):** label turunan **Lost** (> 30 hari dari `COALESCE(lost_reset_at, created_at)` pada QO `Sent`), tombol **Buka Kembali** khusus `superadmin`, penolakan buat SO dari QO Lost di UI & server, dan penggantian menyeluruh label lama *"Basi"* menjadi **"Expired"**.
+- **Req Januari Modul 2 — Subcode Produk (`8611469`):** `product_subcodes` dikelola dari Master Produk, dipilih via dropdown di QO, dan diwariskan sebagai snapshot `sub_code` ke SO, DO, Invoice, serta cetakannya (Smart Paste tidak menghapus subcode master).
+- **Req Januari Modul 3 — PO dari Pembelian (`466532b`):** kolom `purchases.po_number` (`PO-HJP-YYYYMM-NNN`) terisi otomatis (atau sekali saat pertama cetak untuk data lama) dan printsheet **Print PO** langsung dari detail pembelian.
+- **Req Januari Modul 4 — Kode Site per Customer (`1091902`):** kolom `site_code`, `site_name`, `is_active` pada `customer_addresses` (mendukung multi-PIC pada site yang sama + autocomplete `<datalist>`), mengalir dari QO → SO → DO (alamat kirim site) → Invoice (tetap ditagihkan ke HO), badge site di daftar/detail, serta filter & kolom **Kode Site** pada laporan & ekspor CSV.
+- **Koreksi Dokumen Modul 1 — SO Delivery-Only (`05be84d`, `9a839df`, `1b5237f`):** SO pengiriman pengganti berlabel **"Tidak Ditagih"** (`grand_total = 0`, harga satuan referensi tersimpan), pemblokiran total pembuatan invoice (UI, `/dashboard/invoices/create?so_id=`, dan server action), penyatuan pembelian grup SO Delivery-Only + SO referensi di Detail SO, Daftar SO, Monitoring, dan Margin, serta aksi superadmin Tandai/Lepas/Ubah Referensi Delivery-Only.
+- **Koreksi Dokumen Modul 2 — Batasan Edit Item SO (`1b5237f`):** penegakan 4 tingkat di server action & UI (bebas sebelum DO/Invoice; kunci produk/subcode/harga/diskon + `qty >= delivered` untuk item yang sudah masuk DO; kunci total pasca-Invoice non-Cancelled; kunci total pasca-DO untuk SO Delivery-Only).
+
+### 13.3 Sisa yang Sengaja Tidak Masuk Cakupan V2.0.0
+
+- Hutang & pencatatan pembayaran ke vendor.
+- Validasi duplikat nomor invoice vendor.
+- Penagihan parsial per item (invoice parsial).
+- *Credit note*, tutup sisa qty SO (*short-close*), dan catatan selisih DO.
+- Ganti password mandiri oleh user dan pencabutan sesi aktif instan saat akun dinonaktifkan.
