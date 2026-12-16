@@ -21,7 +21,7 @@ export default async function DeliveryOrderDetailPage({
       sales_orders (
         po_number,
         customer_id,
-        invoices ( invoice_number, status )
+        invoices!invoices_so_id_fkey ( invoice_number, status )
       ),
       delivery_order_items ( *, sales_order_items ( *, products ( * ) ) )
     `)

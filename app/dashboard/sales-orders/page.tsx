@@ -14,7 +14,7 @@ export default async function SalesOrderListPage() {
         `*,
       customers ( company_name ),
       delivery_orders ( id ),
-      invoices ( id, status, canceled_at )
+      invoices!invoices_so_id_fkey ( id, status, canceled_at )
       `
       )
       .order('created_at', { ascending: false }),

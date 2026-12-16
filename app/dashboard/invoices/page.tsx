@@ -11,7 +11,7 @@ export default async function InvoiceListPage() {
     supabase
       .from('invoices')
       .select(
-        '*, customers ( company_name ), sales_orders ( so_number ), payments ( amount_paid )',
+        '*, customers ( company_name ), sales_orders!invoices_so_id_fkey ( so_number ), payments ( amount_paid )',
       )
       .order('created_at', { ascending: false }),
     supabase.auth.getUser(),

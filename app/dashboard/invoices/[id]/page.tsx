@@ -18,7 +18,7 @@ export default async function InvoiceDetailPage({
     .from('invoices')
     .select(`
       *,
-      sales_orders (*),
+      sales_orders!invoices_so_id_fkey (*),
       customers (*),
       customer_addresses (*)
     `)
