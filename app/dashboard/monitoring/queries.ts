@@ -12,6 +12,7 @@ import {
   toJakartaDateKey,
   unwrapOne,
 } from '@/lib/reporting';
+import { isSoNotBilled } from '@/lib/sales-order-billing';
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -33,6 +34,7 @@ export type MonitoringOrderRow = {
   so_id: string;
   so_number: string;
   po_number: string;
+  is_delivery_only: boolean;
   customer_id: string;
   customer_name: string;
   customer_logo_path: string | null;
@@ -40,8 +42,14 @@ export type MonitoringOrderRow = {
   so_grand_total: number;
   purchase_status: 'belum' | 'sebagian' | 'sudah';
   delivery_status: 'belum' | 'dalam' | 'selesai';
-  invoice_status: 'belum' | 'terbit';
-  payment_status: 'belum_invoice' | 'belum' | 'partial' | 'lunas' | 'overdue';
+  invoice_status: 'belum' | 'terbit' | 'tidak_ditagih';
+  payment_status:
+    | 'belum_invoice'
+    | 'tidak_ditagih'
+    | 'belum'
+    | 'partial'
+    | 'lunas'
+    | 'overdue';
   days_since_so: number;
   stage_age_days: number;
   stage_label: string;
@@ -206,6 +214,7 @@ export async function fetchMonitoringData(
       .from('sales_orders')
       .select(
         `id, so_number, po_number, status, grand_total, created_at, customer_id,
+         is_delivery_only, reference_so_id, reference_invoice_id,
          customers(id, company_name, logo_path),
          sales_order_items(id, product_id, qty, part_code, part_name, unit, products(part_code, part_name, unit))`,
         { count: 'exact' },
@@ -381,6 +390,30 @@ export async function fetchMonitoringData(
   let marginCompleteCountMonth = 0;
   let marginIncompleteCountMonth = 0;
 
+  // Alokasi biaya pembelian dari SO Delivery-Only ke SO referensinya
+  const soIdSet = new Set(salesOrders.map((s) => s.id));
+  const extraBuyByRefSo = new Map<string, number>();
+  const extraPurchaseCountByRefSo = new Map<string, number>();
+  for (const so of salesOrders) {
+    if (!so.is_delivery_only || !so.reference_so_id) continue;
+    if (!soIdSet.has(so.reference_so_id)) continue;
+    const refSoPurs = purchasesBySo.get(so.id) ?? [];
+    if (refSoPurs.length === 0) continue;
+    const sumBuy = refSoPurs.reduce(
+      (sum, p) => sum + Number(p.grand_total ?? 0),
+      0,
+    );
+    extraBuyByRefSo.set(
+      so.reference_so_id,
+      (extraBuyByRefSo.get(so.reference_so_id) ?? 0) + sumBuy,
+    );
+    extraPurchaseCountByRefSo.set(
+      so.reference_so_id,
+      (extraPurchaseCountByRefSo.get(so.reference_so_id) ?? 0) +
+        refSoPurs.length,
+    );
+  }
+
   for (const so of salesOrders) {
     const cust = one(so.customers);
     const customerName = cust?.company_name ?? '-';
@@ -439,33 +472,41 @@ export async function fetchMonitoringData(
     }
 
     // Status Invoice & Pembayaran
-    const invoiceStatus: 'belum' | 'terbit' =
-      soInvoices.length > 0 ? 'terbit' : 'belum';
+    const hasActiveInvoice = soInvoices.length > 0;
+    const notBilled = isSoNotBilled(so, hasActiveInvoice);
+    const invoiceStatus: MonitoringOrderRow['invoice_status'] = notBilled
+      ? 'tidak_ditagih'
+      : hasActiveInvoice
+        ? 'terbit'
+        : 'belum';
 
     let sellValue = 0;
     let totalPaidSo = 0;
     let maxOverdueDaysSo = 0;
     let latestInvoiceDate = soDate;
 
-    for (const inv of soInvoices) {
-      const gt = Number(inv.grand_total ?? 0);
-      const paid = paidByInvoice.get(inv.id) ?? Number(inv.amount_paid ?? 0);
-      sellValue += gt;
-      totalPaidSo += paid;
+    if (!notBilled) {
+      for (const inv of soInvoices) {
+        const gt = Number(inv.grand_total ?? 0);
+        const paid = paidByInvoice.get(inv.id) ?? Number(inv.amount_paid ?? 0);
+        sellValue += gt;
+        totalPaidSo += paid;
 
-      const invDate = toJakartaDate(inv.created_at, soDate);
-      if (invDate > latestInvoiceDate) latestInvoiceDate = invDate;
+        const invDate = toJakartaDate(inv.created_at, soDate);
+        if (invDate > latestInvoiceDate) latestInvoiceDate = invDate;
 
-      if (gt > paid) {
-        const dueDate = toJakartaDate(inv.due_date, todayISO);
-        const past = diffCalendarDays(todayISO, dueDate);
-        if (past > maxOverdueDaysSo) maxOverdueDaysSo = past;
+        if (gt > paid) {
+          const dueDate = toJakartaDate(inv.due_date, todayISO);
+          const past = diffCalendarDays(todayISO, dueDate);
+          if (past > maxOverdueDaysSo) maxOverdueDaysSo = past;
+        }
       }
     }
 
-    let paymentStatus: 'belum_invoice' | 'belum' | 'partial' | 'lunas' | 'overdue' =
-      'belum_invoice';
-    if (soInvoices.length > 0) {
+    let paymentStatus: MonitoringOrderRow['payment_status'] = 'belum_invoice';
+    if (notBilled) {
+      paymentStatus = 'tidak_ditagih';
+    } else if (hasActiveInvoice) {
       if (sellValue > 0 && totalPaidSo >= sellValue) {
         paymentStatus = 'lunas';
       } else if (maxOverdueDaysSo > 0) {
@@ -487,7 +528,20 @@ export async function fetchMonitoringData(
     // Umur tahap saat ini
     let stageAgeDays = 0;
     let stageLabel = 'Selesai';
-    if (paymentStatus === 'overdue') {
+    if (notBilled) {
+      if (deliveryStatus === 'selesai') {
+        stageLabel = 'Selesai (Tidak Ditagih)';
+      } else if (deliveryStatus === 'dalam') {
+        stageAgeDays = Math.max(0, diffCalendarDays(todayISO, latestDoDate));
+        stageLabel = `Kirim parsial (${stageAgeDays} hr)`;
+      } else {
+        stageAgeDays = daysSinceSo;
+        stageLabel =
+          purchaseStatus === 'belum'
+            ? `Belum dibeli & belum DO (${stageAgeDays} hr)`
+            : `Menunggu barang / DO (${stageAgeDays} hr)`;
+      }
+    } else if (paymentStatus === 'overdue') {
       stageAgeDays = maxOverdueDaysSo;
       stageLabel = `Telat bayar ${stageAgeDays} hr`;
     } else if (deliveryStatus === 'selesai' && invoiceStatus === 'belum') {
@@ -507,9 +561,9 @@ export async function fetchMonitoringData(
       stageLabel = `Menunggu bayar (${stageAgeDays} hr)`;
     }
 
-    const isOverdue = paymentStatus === 'overdue';
+    const isOverdue = !notBilled && paymentStatus === 'overdue';
     const isDoneNoInvoice =
-      deliveryStatus === 'selesai' && invoiceStatus === 'belum';
+      !notBilled && deliveryStatus === 'selesai' && invoiceStatus === 'belum';
     const isNotPurchased =
       purchaseStatus === 'belum' && deliveryStatus !== 'selesai';
     const hasBackorder = backorderItems.some((it) => it.qty_remaining > 0);
@@ -522,11 +576,12 @@ export async function fetchMonitoringData(
       so_id: so.id,
       so_number: so.so_number,
       po_number: so.po_number,
+      is_delivery_only: Boolean(so.is_delivery_only),
       customer_id: so.customer_id,
       customer_name: customerName,
       customer_logo_path: customerLogoPath,
       so_date: soDate,
-      so_grand_total: Number(so.grand_total ?? 0),
+      so_grand_total: so.is_delivery_only ? 0 : Number(so.grand_total ?? 0),
       purchase_status: purchaseStatus,
       delivery_status: deliveryStatus,
       invoice_status: invoiceStatus,
@@ -542,12 +597,38 @@ export async function fetchMonitoringData(
     });
 
     // Margin per Pesanan
-    const buyValue = soPurchases.reduce(
+    // Untuk SO Delivery-Only: revenue tidak dihitung; pembelian dibebankan ke SO referensinya
+    // (bila referensi kosong & ada pembelian, tandai data beli belum lengkap tanpa menggeser margin SO lain).
+    const ownBuyValue = soPurchases.reduce(
       (sum, p) => sum + Number(p.grand_total ?? 0),
       0,
     );
+    if (so.is_delivery_only) {
+      const refLinked = Boolean(so.reference_so_id && soIdSet.has(so.reference_so_id));
+      if (!refLinked && soPurchases.length > 0) {
+        margins.push({
+          so_id: so.id,
+          so_number: so.so_number,
+          customer_id: so.customer_id,
+          customer_name: customerName,
+          customer_logo_path: customerLogoPath,
+          month_key: soDate.slice(0, 7),
+          so_date: soDate,
+          has_invoice: false,
+          has_purchase: true,
+          sell_value: 0,
+          buy_value: ownBuyValue,
+          margin_amount: null,
+          margin_pct: null,
+        });
+      }
+      continue;
+    }
+
+    const buyValue = ownBuyValue + (extraBuyByRefSo.get(so.id) ?? 0);
     const hasInvoice = soInvoices.length > 0;
-    const hasPurchase = soPurchases.length > 0;
+    const hasPurchase =
+      soPurchases.length > 0 || (extraPurchaseCountByRefSo.get(so.id) ?? 0) > 0;
     const isMarginComplete = hasInvoice && hasPurchase;
     const marginAmount = isMarginComplete ? sellValue - buyValue : null;
     const marginPct =

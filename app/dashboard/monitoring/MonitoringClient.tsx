@@ -123,6 +123,9 @@ function InvoiceBadge({
   if (status === 'terbit') {
     return <StatusBadge tone="success">Terbit</StatusBadge>;
   }
+  if (status === 'tidak_ditagih') {
+    return <StatusBadge tone="neutral">Tidak Ditagih</StatusBadge>;
+  }
   return <StatusBadge tone="neutral">Belum</StatusBadge>;
 }
 
@@ -140,6 +143,8 @@ function PaymentBadge({
       return <StatusBadge tone="info">Partial</StatusBadge>;
     case 'belum':
       return <StatusBadge tone="warning">Belum</StatusBadge>;
+    case 'tidak_ditagih':
+      return <StatusBadge tone="neutral">Tidak Ditagih</StatusBadge>;
     default:
       return <span className="text-xs text-slate-400">—</span>;
   }
@@ -315,12 +320,19 @@ export default function MonitoringClient({
                 size="list"
               />
               <div className="min-w-0">
-                <Link
-                  href={`/dashboard/sales-orders/${o.so_id}`}
-                  className="font-mono text-xs font-semibold text-blue-700 hover:underline"
-                >
-                  {o.so_number}
-                </Link>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Link
+                    href={`/dashboard/sales-orders/${o.so_id}`}
+                    className="font-mono text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    {o.so_number}
+                  </Link>
+                  {o.is_delivery_only && (
+                    <span className="inline-block text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded">
+                      Delivery-Only
+                    </span>
+                  )}
+                </div>
                 <div className="font-semibold text-slate-800 text-xs sm:text-sm truncate">
                   {o.customer_name}
                 </div>

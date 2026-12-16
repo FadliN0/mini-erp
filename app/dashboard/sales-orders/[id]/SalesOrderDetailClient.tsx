@@ -23,7 +23,13 @@ import {
   updateSalesOrderStatusAction,
   createInvoiceFromSoAction,
   updateSalesOrderDateSuperAdminAction,
+  markSalesOrderDeliveryOnlyAction,
+  unmarkSalesOrderDeliveryOnlyAction,
 } from "./actions";
+import {
+  isSoNotBilled,
+  type ReferenceSoOption,
+} from "@/lib/sales-order-billing";
 import EditSalesOrderItemsModal, {
   type SoProductOption,
 } from "./EditSalesOrderItemsModal";
@@ -70,6 +76,9 @@ export default function SalesOrderDetailClient({
   customer,
   address,
   site = null,
+  referenceSo = null,
+  referenceInvoice = null,
+  referenceSoOptions = [],
   items,
   hasDO,
   hasInvoice,
@@ -89,6 +98,12 @@ export default function SalesOrderDetailClient({
   customer: Tables<"customers"> | null;
   address: Tables<"customer_addresses"> | null;
   site?: { id: string; code: string; name: string } | null;
+  referenceSo?: Pick<
+    Tables<"sales_orders">,
+    "id" | "so_number" | "po_number"
+  > | null;
+  referenceInvoice?: Pick<Tables<"invoices">, "id" | "invoice_number"> | null;
+  referenceSoOptions?: ReferenceSoOption[];
   items: SalesOrderItemWithProduct[];
   hasDO: boolean;
   hasInvoice: boolean;
@@ -258,6 +273,65 @@ export default function SalesOrderDetailClient({
     invDueTermUnit,
   );
 
+  const [isMarkDoModalOpen, setIsMarkDoModalOpen] = useState(false);
+  const [markRefSoId, setMarkRefSoId] = useState("");
+  const [markReason, setMarkReason] = useState("");
+  const [isMarkingDo, setIsMarkingDo] = useState(false);
+
+  const [isUnmarkDoModalOpen, setIsUnmarkDoModalOpen] = useState(false);
+  const [unmarkReason, setUnmarkReason] = useState("");
+  const [isUnmarkingDo, setIsUnmarkingDo] = useState(false);
+
+  const isNotBilled = isSoNotBilled(salesOrder, hasInvoice);
+
+  const handleMarkDeliveryOnly = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!markRefSoId || !markReason.trim()) {
+      toast.warning("SO Referensi dan alasan wajib diisi.");
+      return;
+    }
+    setIsMarkingDo(true);
+    try {
+      const res = await markSalesOrderDeliveryOnlyAction(salesOrder.id, {
+        referenceSoId: markRefSoId,
+        reason: markReason.trim(),
+      });
+      if (!res.success) throw new Error(res.error);
+      toast.success("Sales Order berhasil ditandai sebagai Delivery-Only.");
+      setIsMarkDoModalOpen(false);
+      setMarkRefSoId("");
+      setMarkReason("");
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), "Gagal");
+    } finally {
+      setIsMarkingDo(false);
+    }
+  };
+
+  const handleUnmarkDeliveryOnly = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unmarkReason.trim()) {
+      toast.warning("Alasan pelepasan tanda Delivery-Only wajib diisi.");
+      return;
+    }
+    setIsUnmarkingDo(true);
+    try {
+      const res = await unmarkSalesOrderDeliveryOnlyAction(salesOrder.id, {
+        reason: unmarkReason.trim(),
+      });
+      if (!res.success) throw new Error(res.error);
+      toast.success("Tanda Delivery-Only berhasil dilepas dan nilai SO dihitung ulang.");
+      setIsUnmarkDoModalOpen(false);
+      setUnmarkReason("");
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), "Gagal");
+    } finally {
+      setIsUnmarkingDo(false);
+    }
+  };
+
   const handleCreateDO = () => {
     router.push(`/dashboard/delivery-orders/create?so_id=${salesOrder.id}`);
   };
@@ -375,6 +449,15 @@ export default function SalesOrderDetailClient({
                 status={salesOrder.status}
                 hasInvoice={hasInvoice}
               />
+              {salesOrder.is_delivery_only ? (
+                <StatusBadge tone="neutral" dot>
+                  Delivery-Only — Tidak Ditagih
+                </StatusBadge>
+              ) : isNotBilled ? (
+                <StatusBadge tone="neutral" dot>
+                  Tidak Ditagih
+                </StatusBadge>
+              ) : null}
               {site?.code && (
                 <StatusBadge
                   tone="info"
@@ -414,6 +497,7 @@ export default function SalesOrderDetailClient({
 
               {canOperateAdmin &&
                 !hasInvoice &&
+                !salesOrder.is_delivery_only &&
                 salesOrder.status !== "Cancelled" && (
                   <button
                     type="button"
@@ -461,6 +545,27 @@ export default function SalesOrderDetailClient({
                     <Calendar className="w-3.5 h-3.5" />
                     Koreksi Tanggal
                   </button>
+                  {!salesOrder.is_delivery_only &&
+                    !hasInvoice &&
+                    salesOrder.status !== "Cancelled" && (
+                      <button
+                        type="button"
+                        onClick={() => setIsMarkDoModalOpen(true)}
+                        className="btn-secondary text-xs"
+                      >
+                        <Truck className="w-3.5 h-3.5" />
+                        Tandai Delivery-Only
+                      </button>
+                    )}
+                  {salesOrder.is_delivery_only && !hasDO && (
+                    <button
+                      type="button"
+                      onClick={() => setIsUnmarkDoModalOpen(true)}
+                      className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
+                    >
+                      Lepas Delivery-Only
+                    </button>
+                  )}
                 </>
               )}
 
@@ -508,9 +613,19 @@ export default function SalesOrderDetailClient({
             },
             {
               label: "Status Penagihan",
-              value: hasInvoice ? "Sudah Ditagih" : "Belum Ditagih",
-              hint: `${documentChain.deliveryOrders.length} DO · ${documentChain.invoices.length} Invoice`,
-              tone: hasInvoice ? "success" : "default",
+              value: isNotBilled
+                ? "Tidak Ditagih"
+                : hasInvoice
+                  ? "Sudah Ditagih"
+                  : "Belum Ditagih",
+              hint: salesOrder.is_delivery_only
+                ? `Delivery-Only · ${documentChain.deliveryOrders.length} DO`
+                : `${documentChain.deliveryOrders.length} DO · ${documentChain.invoices.length} Invoice`,
+              tone: isNotBilled
+                ? "default"
+                : hasInvoice
+                  ? "success"
+                  : "default",
             },
           ]}
           tabs={[
@@ -520,6 +635,56 @@ export default function SalesOrderDetailClient({
               count: items.length,
               content: (
                 <div className="space-y-4">
+                  {/* Banner Referensi Delivery-Only */}
+                  {salesOrder.is_delivery_only && (
+                    <div className="bg-slate-50 rounded-xl border border-slate-300 shadow-sm p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                          Pengiriman Pengganti (Delivery-Only — Tidak Ditagih)
+                        </span>
+                        <StatusBadge tone="neutral">Rp 0 (Non-Omset)</StatusBadge>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                        <div>
+                          <span className="text-slate-400 block">
+                            SO Referensi
+                          </span>
+                          {referenceSo ? (
+                            <Link
+                              href={`/dashboard/sales-orders/${referenceSo.id}`}
+                              className="font-mono font-bold text-blue-700 hover:underline"
+                            >
+                              {referenceSo.so_number} (PO: {referenceSo.po_number})
+                            </Link>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">
+                            Invoice Referensi
+                          </span>
+                          {referenceInvoice ? (
+                            <Link
+                              href={`/dashboard/invoices/${referenceInvoice.id}`}
+                              className="font-mono font-bold text-blue-700 hover:underline"
+                            >
+                              {referenceInvoice.invoice_number}
+                            </Link>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Alasan</span>
+                          <span className="text-slate-700 font-medium">
+                            {salesOrder.delivery_only_reason || "—"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Info 2 Kolom */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
@@ -1042,6 +1207,128 @@ export default function SalesOrderDetailClient({
                 className="btn-primary"
               >
                 {isSavingDate ? "Menyimpan..." : "Simpan Tanggal"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* MODAL TANDAI DELIVERY-ONLY (KHUSUS SUPERADMIN) */}
+        <Modal
+          isOpen={isMarkDoModalOpen && isSuperAdmin}
+          onClose={() => {
+            if (!isMarkingDo) setIsMarkDoModalOpen(false);
+          }}
+          title="Tandai SO sebagai Delivery-Only (Superadmin)"
+        >
+          <form onSubmit={handleMarkDeliveryOnly} className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 leading-relaxed">
+              SO ini akan diubah menjadi <strong>Tidak Ditagih (Rp 0)</strong>.
+              Harga satuan per item tetap tersimpan sebagai referensi, tetapi{" "}
+              <code className="font-mono">total_price</code> dan{" "}
+              <code className="font-mono">grand_total</code> dinolkan dan SO
+              tidak dapat diterbitkan Invoice. DO yang sudah ada tetap sah.
+            </div>
+            <div>
+              <label className="label-modern">
+                SO Referensi (Ber-Invoice Aktif) *
+              </label>
+              {referenceSoOptions.length === 0 ? (
+                <div className="mt-1 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                  Pelanggan ini belum memiliki SO lain dengan Invoice aktif untuk
+                  dijadikan referensi.
+                </div>
+              ) : (
+                <select
+                  required
+                  value={markRefSoId}
+                  onChange={(e) => setMarkRefSoId(e.target.value)}
+                  className="input-modern mt-1 text-xs font-medium"
+                >
+                  <option value="">
+                    -- Pilih SO &amp; No. Invoice Referensi --
+                  </option>
+                  {referenceSoOptions.map((opt) => (
+                    <option key={opt.so_id} value={opt.so_id}>
+                      {opt.so_number} · INV: {opt.invoice_number} (PO:{" "}
+                      {opt.po_number})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div>
+              <label className="label-modern">Alasan *</label>
+              <textarea
+                required
+                rows={3}
+                value={markReason}
+                onChange={(e) => setMarkReason(e.target.value)}
+                placeholder="Misal: SO pengganti atas item yang sudah lunas di SO referensi..."
+                className="input-modern mt-1 text-xs"
+              />
+            </div>
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isMarkingDo}
+                onClick={() => setIsMarkDoModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isMarkingDo || referenceSoOptions.length === 0}
+                className="btn-primary"
+              >
+                {isMarkingDo ? "Menyimpan..." : "Tandai Delivery-Only"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* MODAL LEPAS TANDA DELIVERY-ONLY (KHUSUS SUPERADMIN, SEBELUM ADA DO) */}
+        <Modal
+          isOpen={isUnmarkDoModalOpen && isSuperAdmin}
+          onClose={() => {
+            if (!isUnmarkingDo) setIsUnmarkDoModalOpen(false);
+          }}
+          title="Lepas Tanda Delivery-Only (Superadmin)"
+        >
+          <form onSubmit={handleUnmarkDeliveryOnly} className="space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+              Status Delivery-Only akan dilepas dan{" "}
+              <code className="font-mono">grand_total</code> SO{" "}
+              <strong>{salesOrder.so_number}</strong> akan dihitung ulang dari
+              qty × harga satuan item. Aksi ini hanya tersedia selama belum ada
+              Surat Jalan (DO).
+            </div>
+            <div>
+              <label className="label-modern">Alasan Pelepasan *</label>
+              <textarea
+                required
+                rows={3}
+                value={unmarkReason}
+                onChange={(e) => setUnmarkReason(e.target.value)}
+                placeholder="Jelaskan alasan koreksi..."
+                className="input-modern mt-1 text-xs"
+              />
+            </div>
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isUnmarkingDo}
+                onClick={() => setIsUnmarkDoModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isUnmarkingDo}
+                className="btn-primary"
+              >
+                {isUnmarkingDo ? "Memproses..." : "Lepas Delivery-Only"}
               </button>
             </div>
           </form>

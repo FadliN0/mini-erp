@@ -12,6 +12,7 @@ import {
   unwrapOne,
   type AsOfReceivablesResult,
 } from '@/lib/reporting';
+import { isSoNotBilled } from '@/lib/sales-order-billing';
 import type { Tables } from '@/lib/database.types';
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -80,7 +81,7 @@ export async function fetchSalesReportAction(filter: {
     let query = supabase
       .from('invoices')
       .select(
-        'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name, logo_path), sales_orders(id, so_number)',
+        'id, invoice_number, so_id, customer_id, grand_total, amount_paid, due_date, status, payment_category, created_at, customers(id, company_name, logo_path), sales_orders!invoices_so_id_fkey(id, so_number)',
       )
       .neq('status', 'Cancelled')
       .order('created_at', { ascending: false })
@@ -268,7 +269,7 @@ export async function fetchReceivablesAsOfReportAction(filter: {
       supabase
         .from('invoices')
         .select(
-          'id, invoice_number, customer_id, so_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path), sales_orders(address_id, customer_addresses(id, site_code, site_name, complete_address))',
+          'id, invoice_number, customer_id, so_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path), sales_orders!invoices_so_id_fkey(address_id, customer_addresses(id, site_code, site_name, complete_address))',
         )
         .neq('status', 'Cancelled')
         .limit(5000),
@@ -366,7 +367,7 @@ export async function fetchPurchasingMarginReportAction(filter: {
       supabase
         .from('sales_orders')
         .select(
-          'id, so_number, customer_id, status, created_at, customers(id, company_name, logo_path)',
+          'id, so_number, customer_id, status, created_at, is_delivery_only, reference_so_id, customers(id, company_name, logo_path)',
         )
         .neq('status', 'Cancelled')
         .order('created_at', { ascending: false })
@@ -430,15 +431,28 @@ export async function fetchPurchasingMarginReportAction(filter: {
       );
     }
 
+    const allSoRows = soRes.data ?? [];
+    const soIdSet = new Set(allSoRows.map((s) => s.id));
+    const deliveryOnlyRefBySo = new Map<string, string>();
+    for (const s of allSoRows) {
+      if (s.is_delivery_only && s.reference_so_id && soIdSet.has(s.reference_so_id)) {
+        deliveryOnlyRefBySo.set(s.id, s.reference_so_id);
+      }
+    }
+
     const purTotalBySo = new Map<string, number>();
     const hasPurBySo = new Set<string>();
+    const ownPurTotalBySo = new Map<string, number>();
+    const hasOwnPurBySo = new Set<string>();
     for (const p of allPurRes.data ?? []) {
       if (!p.so_id) continue;
-      hasPurBySo.add(p.so_id);
-      purTotalBySo.set(
-        p.so_id,
-        (purTotalBySo.get(p.so_id) ?? 0) + Number(p.grand_total ?? 0),
-      );
+      const gt = Number(p.grand_total ?? 0);
+      hasOwnPurBySo.add(p.so_id);
+      ownPurTotalBySo.set(p.so_id, (ownPurTotalBySo.get(p.so_id) ?? 0) + gt);
+
+      const targetSoId = deliveryOnlyRefBySo.get(p.so_id) ?? p.so_id;
+      hasPurBySo.add(targetSoId);
+      purTotalBySo.set(targetSoId, (purTotalBySo.get(targetSoId) ?? 0) + gt);
     }
 
     const soMargins: SoMarginReportRow[] = [];
@@ -446,12 +460,36 @@ export async function fetchPurchasingMarginReportAction(filter: {
     let completeBuyTotal = 0;
     let incompleteMarginCount = 0;
 
-    for (const so of soRes.data ?? []) {
+    for (const so of allSoRows) {
       if (filter.customerId && so.customer_id !== filter.customerId) continue;
       const soDate = toJakartaDateKey(so.created_at);
       if (!soDate) continue;
       if (filter.startDate && soDate < filter.startDate) continue;
       if (filter.endDate && soDate > filter.endDate) continue;
+
+      if (so.is_delivery_only) {
+        const hasOwnPurchase = hasOwnPurBySo.has(so.id);
+        const refLinked = deliveryOnlyRefBySo.has(so.id);
+        if (!refLinked && hasOwnPurchase) {
+          incompleteMarginCount += 1;
+          const cust = unwrapOne(so.customers);
+          soMargins.push({
+            so_id: so.id,
+            so_number: so.so_number,
+            so_date: soDate,
+            customer_id: so.customer_id,
+            customer_name: cust?.company_name ?? '-',
+            customer_logo_path: cust?.logo_path ?? null,
+            has_invoice: false,
+            has_purchase: true,
+            sell_total: 0,
+            buy_total: ownPurTotalBySo.get(so.id) ?? 0,
+            margin_amount: null,
+            margin_pct: null,
+          });
+        }
+        continue;
+      }
 
       const hasInvoice = hasInvBySo.has(so.id);
       const hasPurchase = hasPurBySo.has(so.id);
@@ -526,7 +564,7 @@ export type ProductHistoryRow = Pick<
   products: Pick<Tables<'products'>, 'part_code' | 'part_name' | 'unit'>;
   sales_orders: Pick<
     Tables<'sales_orders'>,
-    'id' | 'so_number' | 'created_at' | 'customer_id' | 'address_id'
+    'id' | 'so_number' | 'created_at' | 'customer_id' | 'address_id' | 'is_delivery_only'
   > & {
     customers: Pick<Tables<'customers'>, 'company_name'> | null;
     customer_addresses: Pick<
@@ -585,7 +623,7 @@ export async function fetchProductHistoryAction(filter: {
       .select(`
       id, qty, unit_price, total_price,
       products!inner(part_code, part_name, unit),
-      sales_orders!inner(id, so_number, created_at, customer_id, address_id, status, customers(company_name), customer_addresses(site_code, site_name, complete_address))
+      sales_orders!inner(id, so_number, created_at, customer_id, address_id, is_delivery_only, status, customers(company_name), customer_addresses(site_code, site_name, complete_address))
     `)
       .neq('sales_orders.status', 'Cancelled');
 
@@ -662,6 +700,7 @@ export async function fetchProductHistoryAction(filter: {
 
 // ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INVOICE - PEMBAYARAN - AGING) ────
 export type TransactionReportRow = Tables<'view_finance_reports'> & {
+  is_delivery_only: boolean;
   site_id: string | null;
   site_code: string | null;
   site_name: string | null;
@@ -705,7 +744,13 @@ export async function fetchTransactionsReportAction(filter: {
     const dueDateBySo = new Map<string, string>();
     const siteBySo = new Map<
       string,
-      { site_id: string | null; site_code: string | null; site_name: string | null }
+      {
+        site_id: string | null;
+        site_code: string | null;
+        site_name: string | null;
+        is_delivery_only: boolean;
+        grand_total: number | null;
+      }
     >();
     const chunkSize = 200;
     for (let i = 0; i < soIds.length; i += chunkSize) {
@@ -720,7 +765,7 @@ export async function fetchTransactionsReportAction(filter: {
           supabase
             .from('sales_orders')
             .select(
-              'id, customer_id, address_id, customer_addresses(site_code, site_name, complete_address)',
+              'id, customer_id, address_id, is_delivery_only, grand_total, customer_addresses(site_code, site_name, complete_address)',
             )
             .in('id', chunk),
         ]);
@@ -736,6 +781,8 @@ export async function fetchTransactionsReportAction(filter: {
           site_name: code
             ? sRel?.site_name?.trim() || sRel?.complete_address || null
             : null,
+          is_delivery_only: Boolean(so.is_delivery_only),
+          grand_total: so.grand_total ?? null,
         });
       }
 
@@ -764,21 +811,32 @@ export async function fetchTransactionsReportAction(filter: {
       const payLower = (item.payment_status ?? '').toLowerCase();
       const isCancelled = payLower.includes('cancel');
       const isPaid = payLower === 'paid';
+      const dueDate = item.so_id ? (dueDateBySo.get(item.so_id) ?? null) : null;
+      const siteInfo = item.so_id ? siteBySo.get(item.so_id) : undefined;
+      const notBilled =
+        !isCancelled &&
+        isSoNotBilled(
+          {
+            is_delivery_only: siteInfo?.is_delivery_only,
+            grand_total: siteInfo?.grand_total ?? item.total_order_value,
+          },
+          Boolean(item.invoice_number),
+        );
       const balance =
-        isPaid || isCancelled
+        isPaid || isCancelled || notBilled
           ? 0
           : Math.max(
               0,
               Number(item.total_order_value ?? 0) -
                 Number(item.total_paid_amount ?? 0),
             );
-      const dueDate = item.so_id ? (dueDateBySo.get(item.so_id) ?? null) : null;
-      const siteInfo = item.so_id ? siteBySo.get(item.so_id) : undefined;
 
       let daysPastDue = 0;
       let agingBucket = 'Belum Terbit';
       if (isCancelled) {
         agingBucket = 'Dibatalkan';
+      } else if (notBilled) {
+        agingBucket = 'Tidak Ditagih';
       } else if (!item.invoice_number) {
         agingBucket = 'Belum Terbit';
       } else if (isPaid || balance <= 0) {
@@ -794,6 +852,11 @@ export async function fetchTransactionsReportAction(filter: {
 
       return {
         ...item,
+        is_delivery_only: Boolean(siteInfo?.is_delivery_only),
+        total_order_value: siteInfo?.is_delivery_only
+          ? 0
+          : item.total_order_value,
+        payment_status: notBilled ? 'Tidak Ditagih' : item.payment_status,
         site_id: siteInfo?.site_id ?? null,
         site_code: siteInfo?.site_code ?? null,
         site_name: siteInfo?.site_name ?? null,
@@ -898,8 +961,8 @@ export async function fetchCustomerLedgerAction(filter: {
       .from('invoices')
       .select(
         matchingAddrIds && matchingAddrIds.length > 0
-          ? 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders!inner(so_number, address_id, customer_addresses(site_code, site_name, complete_address))'
-          : 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders(so_number, address_id, customer_addresses(site_code, site_name, complete_address))',
+          ? 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders!invoices_so_id_fkey!inner(so_number, address_id, customer_addresses(site_code, site_name, complete_address))'
+          : 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders!invoices_so_id_fkey(so_number, address_id, customer_addresses(site_code, site_name, complete_address))',
       )
       .eq('customer_id', filter.customerId)
       .neq('status', 'Cancelled')
@@ -922,7 +985,7 @@ export async function fetchCustomerLedgerAction(filter: {
         : supabase
             .from('payments')
             .select(
-              'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, so_id, status, sales_orders(address_id, customer_addresses(site_code, site_name, complete_address)))',
+              'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, so_id, status, sales_orders!invoices_so_id_fkey(address_id, customer_addresses(site_code, site_name, complete_address)))',
             )
             .eq('invoices.customer_id', filter.customerId)
             .limit(10000),

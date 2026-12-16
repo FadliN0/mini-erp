@@ -4,6 +4,8 @@ import {
   fetchDocumentAuditHistory,
   fetchDocumentChain,
 } from '@/lib/document-detail';
+import { fetchReferenceSoOptionsForCustomer } from '@/lib/sales-order-reference';
+import type { ReferenceSoOption } from '@/lib/sales-order-billing';
 import SalesOrderDetailClient from './SalesOrderDetailClient';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +33,8 @@ export default async function SalesOrderDetailPage({
   const [
     customerRes,
     addressRes,
+    referenceSoRes,
+    referenceInvoiceRes,
     itemsRes,
     doItemsRes,
     purchaseItemsRes,
@@ -53,6 +57,20 @@ export default async function SalesOrderDetailPage({
           .select('*')
           .eq('id', salesOrder.address_id)
           .single()
+      : Promise.resolve({ data: null }),
+    salesOrder.reference_so_id
+      ? supabase
+          .from('sales_orders')
+          .select('id, so_number, po_number')
+          .eq('id', salesOrder.reference_so_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    salesOrder.reference_invoice_id
+      ? supabase
+          .from('invoices')
+          .select('id, invoice_number')
+          .eq('id', salesOrder.reference_invoice_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     supabase
       .from('sales_order_items')
@@ -175,6 +193,20 @@ export default async function SalesOrderDetailPage({
       inv.status?.toLowerCase() !== 'canceled',
   );
 
+  let referenceSoOptions: ReferenceSoOption[] = [];
+  if (
+    userRole === 'superadmin' &&
+    !salesOrder.is_delivery_only &&
+    !hasInvoice &&
+    salesOrder.customer_id
+  ) {
+    referenceSoOptions = await fetchReferenceSoOptionsForCustomer(
+      supabase,
+      salesOrder.customer_id,
+      salesOrder.id,
+    );
+  }
+
   const site = addressRes.data?.site_code?.trim()
     ? {
         id: addressRes.data.id,
@@ -192,6 +224,9 @@ export default async function SalesOrderDetailPage({
       customer={customerRes.data}
       address={addressRes.data}
       site={site}
+      referenceSo={referenceSoRes.data}
+      referenceInvoice={referenceInvoiceRes.data}
+      referenceSoOptions={referenceSoOptions}
       items={items}
       hasDO={hasDO}
       hasInvoice={hasInvoice}

@@ -5,6 +5,7 @@ import {
   fetchDocumentAuditHistory,
   fetchDocumentChain,
 } from '@/lib/document-detail';
+import { fetchReferenceSoOptionsForCustomer } from '@/lib/sales-order-reference';
 import QuotationDetailClient from './QuotationDetailClient';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +38,7 @@ export default async function QuotationDetailPage({
     userRes,
     documentChain,
     auditLogs,
+    referenceSoOptions,
   ] = await Promise.all([
     supabase
       .from('sales_orders')
@@ -64,6 +66,9 @@ export default async function QuotationDetailPage({
     supabase.auth.getUser(),
     fetchDocumentChain(supabase, { quotationId: id }),
     fetchDocumentAuditHistory(supabase, id),
+    quotation.customer_id
+      ? fetchReferenceSoOptionsForCustomer(supabase, quotation.customer_id)
+      : Promise.resolve([]),
   ]);
 
   let userRole: string | null = null;
@@ -157,6 +162,7 @@ export default async function QuotationDetailPage({
       userRole={userRole}
       documentChain={documentChain}
       auditLogs={auditLogs}
+      referenceSoOptions={referenceSoOptions}
       initialPrintPreview={initialPrintPreview}
     />
   );

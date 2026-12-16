@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badges';
 import { getErrorMessage } from '@/lib/errors';
 import type { Tables } from '@/lib/database.types';
 import { fmtDateID, fmtRp } from '@/lib/format';
+import { isSoNotBilled } from '@/lib/sales-order-billing';
 import { usePersistentFilters } from '@/lib/use-persistent-filters';
 
 type SalesOrderListRow = Tables<'sales_orders'> & {
@@ -80,13 +81,20 @@ function SoPurchaseBadge({
 function SoBillingBadge({
   status,
   hasInvoice,
+  isDeliveryOnly,
+  grandTotal,
 }: {
   status: string | null;
   hasInvoice: boolean;
+  isDeliveryOnly?: boolean | null;
+  grandTotal?: number | null;
 }) {
   const s = (status || '').toLowerCase();
   if (s === 'cancelled' || s === 'canceled') {
     return <span className="text-xs text-slate-400">—</span>;
+  }
+  if (isSoNotBilled({ is_delivery_only: isDeliveryOnly, grand_total: grandTotal, status }, hasInvoice)) {
+    return <StatusBadge tone="neutral" dot>Tidak Ditagih</StatusBadge>;
   }
   if (hasInvoice) {
     return <StatusBadge tone="success" dot>Sudah Ditagih</StatusBadge>;
@@ -155,12 +163,19 @@ export default function SalesOrderClient({
         accessorKey: 'so_number',
         header: 'No. Sales Order',
         cell: ({ row }) => (
-          <Link
-            href={`/dashboard/sales-orders/${row.original.id}`}
-            className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
-          >
-            {row.original.so_number}
-          </Link>
+          <div className="space-y-0.5">
+            <Link
+              href={`/dashboard/sales-orders/${row.original.id}`}
+              className="font-mono text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap block"
+            >
+              {row.original.so_number}
+            </Link>
+            {row.original.is_delivery_only && (
+              <span className="inline-block text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded">
+                Delivery-Only
+              </span>
+            )}
+          </div>
         ),
       },
       {
@@ -260,6 +275,8 @@ export default function SalesOrderClient({
           <SoBillingBadge
             status={row.original.status}
             hasInvoice={row.original.hasInvoice}
+            isDeliveryOnly={row.original.is_delivery_only}
+            grandTotal={row.original.grand_total}
           />
         ),
       },
@@ -352,6 +369,7 @@ export default function SalesOrderClient({
           <option value="">Penagihan: Semua</option>
           <option value="belum">Belum Ditagih</option>
           <option value="sudah">Sudah Ditagih</option>
+          <option value="tidak_ditagih">Tidak Ditagih</option>
         </select>
 
         <select

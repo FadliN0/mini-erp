@@ -29,6 +29,7 @@ type DeliveryOrderPrintSheetProps = {
   totalPages: number;
   totalQty: number;
   invoiceNumber: string | null;
+  deliveryOnlyRefInvoiceNumber?: string | null;
 };
 
 // Lembar cetak Surat Jalan (multi-halaman A4). Dipisah dari
@@ -43,6 +44,7 @@ export default function DeliveryOrderPrintSheet({
   totalPages,
   totalQty,
   invoiceNumber,
+  deliveryOnlyRefInvoiceNumber = null,
 }: DeliveryOrderPrintSheetProps) {
   return (
     <>
@@ -367,6 +369,20 @@ export default function DeliveryOrderPrintSheet({
                   )}
                 </tbody>
               </table>
+
+              {isLastPage && salesOrder?.is_delivery_only && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    fontSize: 10.5,
+                    color: "#222",
+                    fontStyle: "italic",
+                  }}
+                >
+                  Catatan: Pengiriman pengganti — sudah ditagih di invoice{" "}
+                  {deliveryOnlyRefInvoiceNumber || "-"}
+                </div>
+              )}
 
               {/* ===== TANDA TANGAN -> Hanya di halaman terakhir ===== */}
               {isLastPage && (

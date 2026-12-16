@@ -2041,10 +2041,12 @@ export default function ReportsClient({
                           const isCancelled = item.payment_status
                             ?.toLowerCase()
                             .includes('cancel');
+                          const isNotBilled =
+                            item.aging_bucket === 'Tidak Ditagih';
                           const isPaid =
                             item.payment_status?.toLowerCase() === 'paid';
                           const sisaTagihan =
-                            isPaid || isCancelled
+                            isPaid || isCancelled || isNotBilled
                               ? 0
                               : Math.max(
                                   0,
@@ -2113,10 +2115,12 @@ export default function ReportsClient({
                         const isCancelled = item.payment_status
                           ?.toLowerCase()
                           .includes('cancel');
+                        const isNotBilled =
+                          item.aging_bucket === 'Tidak Ditagih';
                         const isPaid =
                           item.payment_status?.toLowerCase() === 'paid';
                         const balance =
-                          isPaid || isCancelled
+                          isPaid || isCancelled || isNotBilled
                             ? 0
                             : Math.max(
                                 0,
@@ -2170,6 +2174,11 @@ export default function ReportsClient({
                               <div className="text-[11px] text-slate-400">
                                 PO: {item.po_number || '-'}
                               </div>
+                              {item.is_delivery_only && (
+                                <span className="inline-block text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded mt-0.5">
+                                  Delivery-Only
+                                </span>
+                              )}
                             </td>
                             <td>
                               <div className="font-medium text-slate-700">
@@ -2183,7 +2192,9 @@ export default function ReportsClient({
                             </td>
                             <td>
                               <div className="font-mono font-semibold text-slate-800">
-                                {item.invoice_number || 'Belum terbit'}
+                                {isNotBilled
+                                  ? 'Tidak Ditagih'
+                                  : item.invoice_number || 'Belum terbit'}
                               </div>
                               <div className="text-[11px] text-slate-400">
                                 {item.payment_status || '-'}
@@ -2193,7 +2204,11 @@ export default function ReportsClient({
                               </div>
                             </td>
                             <td className="whitespace-nowrap">
-                              {item.days_past_due > 0 ? (
+                              {isNotBilled ? (
+                                <StatusBadge tone="neutral">
+                                  Tidak Ditagih
+                                </StatusBadge>
+                              ) : item.days_past_due > 0 ? (
                                 <StatusBadge tone="danger">
                                   {item.aging_bucket} (+{item.days_past_due}h)
                                 </StatusBadge>

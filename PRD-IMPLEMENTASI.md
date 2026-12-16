@@ -532,3 +532,47 @@ Empat modul permintaan klien untuk persiapan go-live Januari, dikerjakan berurut
   - Buat QO: dropdown site (`KODE — Nama Site`) wajib dipilih bila customer memiliki site aktif; mengalir ke SO, DO (alamat kirim DO memakai alamat site bila terisi), dan Invoice (alamat penagihan Invoice tetap alamat HO customer).
   - Badge kode site tampil di daftar & detail QO, SO, DO, Invoice (data lama tanpa site tampil `—`).
   - Laporan Piutang & Aging, Kartu Piutang, Pergerakan Barang, dan Rekap SO mendukung filter per site serta menyertakan kolom **Kode Site** pada ekspor data (termasuk pengelompokan/filter jatuh tempo per site di Piutang & Aging). Tidak ada pengiriman reminder otomatis.
+
+---
+
+## 12. Koreksi Dokumen: SO Delivery-Only & Batasan Edit Item SO (Branch `v2/uiux-erp`)
+
+Dua modul koreksi dokumen yang dikerjakan berurutan (1 modul = 1 commit) **sebelum V2 Fase 7**, tanpa mengubah signature RPC maupun fungsi audit existing. Di luar cakupan section ini (tidak dibangun): *credit note*, tutup sisa qty SO (*short-close*), dan catatan selisih DO.
+
+### 12.1 Modul 1 — SO Delivery-Only (Pengiriman Pengganti, Tidak Ditagih)
+
+- **SQL (gerbang):** `supabase/migrations-manual/16_so_delivery_only.sql` — menambah pada `public.sales_orders`:
+  - `is_delivery_only boolean NOT NULL DEFAULT false`
+  - `reference_so_id uuid` nullable FK `sales_orders(id)` `ON DELETE SET NULL` (+ constraint `chk_sales_orders_ref_not_self`)
+  - `reference_invoice_id uuid` nullable FK `invoices(id)` `ON DELETE SET NULL`
+  - `delivery_only_reason text` nullable
+  - Tanpa backfill paksa (data lama tetap `is_delivery_only = false`); trigger audit `sales_orders` existing otomatis mencatat kolom baru lewat `to_jsonb(NEW)` / `to_jsonb(OLD)`.
+- **Konsep & Label:**
+  - SO pengiriman pengganti atas transaksi yang sudah ditagih di SO/invoice lain: tidak menerbitkan invoice, tidak menerima pembayaran, tidak masuk omset dan piutang, tetapi DO tetap terbit & backorder tetap dipantau hingga terkirim lengkap.
+  - Label penagihan: **"Tidak Ditagih"** (warna netral; terpisah dari **"Belum Ditagih"** dan **"Sudah Ditagih"**). Fallback data lama: SO ber-`grand_total = 0` tanpa invoice juga berlabel **"Tidak Ditagih"** dan keluar dari filter *Belum Ditagih*.
+- **Pembuatan & Guard Server:**
+  - Form buat SO menyediakan toggle **"Delivery-only (tidak ditagih)"**; saat aktif wajib mengisi **SO referensi** (dari customer yang sama dan sudah punya invoice non-Cancelled; `reference_invoice_id` otomatis mengambil invoice non-Cancelled terbaru SO tersebut) dan **Alasan**.
+  - Harga satuan item tetap tersimpan sebagai harga referensi, tetapi server memaksa `total_price = 0` pada tiap baris dan `grand_total = 0` pada SO.
+  - Pembuatan invoice ditolak di UI (tombol Buat Invoice disembunyikan) maupun di server action (`generateInvoiceAction` / `createInvoiceFromSoAction`) bila `is_delivery_only = true`.
+- **Detail, Daftar, Cetakan, Monitoring & Laporan:**
+  - Detail SO menampilkan badge **"Delivery-Only — Tidak Ditagih"**, tautan SO referensi, nomor invoice referensi, dan alasan.
+  - Cetakan DO menampilkan catatan *"Pengiriman pengganti — sudah ditagih di invoice [No. Invoice Referensi]"* tanpa mengubah kop, tanda tangan, atau stempel.
+  - Monitoring: dikecualikan dari daftar *"Terkirim, Belum Ditagih"*, tidak dihitung ke omset/piutang/aging; pipeline pengiriman & backorder tetap aktif; untuk margin, revenue delivery-only tidak dihitung dan biaya pembelian (`purchases.so_id`) dibebankan ke SO referensinya (bila referensi kosong, dikeluarkan dari margin dan ditandai data beli belum lengkap).
+  - Laporan (Rekap SO, Pergerakan Barang, ekspor CSV): tampil dengan penanda **"Tidak Ditagih"** dan nilai `0`, sedangkan pergerakan barang tetap tercatat.
+- **Tandai / Lepas Delivery-Only SO Lama (Khusus `superadmin`):**
+  - **Tandai Delivery-Only:** di detail SO untuk SO yang **belum punya invoice** (DO yang sudah terbit tidak menghalangi); wajib SO referensi + alasan; server menolkan `total_price` seluruh item dan `grand_total` (harga satuan tetap), menyimpan referensi & alasan, serta tercatat di `document_audit_log`.
+  - **Lepas Delivery-Only:** khusus `superadmin`, wajib alasan, dan hanya diizinkan bila SO **belum punya DO**.
+
+### 12.2 Modul 2 — Batasan Edit Item SO
+
+Audit wajib implementasi modal & server action edit item SO existing terlebih dahulu sebelum menambah batasan penegakan di bawah ini.
+
+- **Aturan Penguncian Berdasarkan Dokumen Turunan:**
+  1. **Belum ada DO dan belum ada invoice:** edit item *full* diizinkan (`superadmin`) — ganti produk (snapshot `part_code`/`part_name`/`unit`/`remark` mengikuti produk baru; `sub_code` di-reset kecuali dipilih ulang), ubah qty, harga, diskon, tambah item, hapus item.
+  2. **Sudah ada DO, belum ada invoice:** baris dengan `qty terkirim > 0` **terkunci produk dan harganya**, serta qty tidak boleh lebih kecil dari qty terkirim; baris yang belum terkirim sama sekali masih boleh diedit penuh & dihapus; tambah item baru tetap diizinkan.
+  3. **Sudah ada invoice (non-Cancelled):** seluruh item **terkunci total** untuk role apa pun termasuk `superadmin` (tidak boleh ubah produk, qty, harga, diskon, tambah, maupun hapus). Koreksi pasca-invoice wajib melalui SO Delivery-Only (Modul 1). Edit tanggal SO superadmin tetap berjalan seperti sekarang.
+  4. **SO delivery-only:** item boleh diedit penuh selama belum ada DO; setelah DO terbit item terkunci total. Pengubahan referensi/alasan delivery-only hanya oleh `superadmin` dan tercatat di audit trail.
+- **Penegakan, UI & Sinkronisasi:**
+  - Seluruh aturan ditegakkan di **server action** dengan pesan error eksplisit (mis. *"Item terkunci karena invoice sudah diterbitkan"*).
+  - Modal UI menandai baris terkunci dengan penjelasan singkat (atau menonaktifkan tombol edit dengan keterangan bila seluruh item terkunci).
+  - Setiap perubahan tetap tercatat di `document_audit_log`; `grand_total` dihitung ulang di server (tetap dipaksa `0` untuk SO delivery-only) dan status pengiriman SO disinkronkan ulang terhadap DO existing.

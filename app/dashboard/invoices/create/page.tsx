@@ -40,6 +40,7 @@ export default async function CreateInvoicePage({
          quotations(franco),
          sales_order_items(id, qty, unit_price, discount, total_price, part_code, part_name, unit, products(part_code, part_name, unit))`,
       )
+      .eq('is_delivery_only', false)
       .not('status', 'in', '("Cancelled","Canceled")')
       .order('created_at', { ascending: false })
       .limit(300),

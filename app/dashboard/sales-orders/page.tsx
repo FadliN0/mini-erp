@@ -87,7 +87,7 @@ export default async function SalesOrderListPage({
     customers ( company_name ),
     customer_addresses ( site_code, site_name, complete_address ),
     delivery_orders ( id ),
-    invoices ( id, status, canceled_at ),
+    invoices!invoices_so_id_fkey ( id, status, canceled_at ),
     purchases ( id )`,
     { count: 'exact' },
   );
@@ -145,6 +145,16 @@ export default async function SalesOrderListPage({
     if (soIdsWithInv.length > 0) {
       query = query.not('id', 'in', `(${soIdsWithInv.join(',')})`);
     }
+    query = query.eq('is_delivery_only', false).gt('grand_total', 0);
+  } else if (tagih === 'tidak_ditagih') {
+    query = query.not('status', 'in', '("Cancelled","Canceled")');
+    const soIdsWithInv = Array.from(
+      new Set((invSoIdsRes.data ?? []).map((i) => i.so_id).filter(Boolean)),
+    );
+    if (soIdsWithInv.length > 0) {
+      query = query.not('id', 'in', `(${soIdsWithInv.join(',')})`);
+    }
+    query = query.or('is_delivery_only.eq.true,grand_total.eq.0');
   }
 
   if (beli === 'sudah') {

@@ -82,6 +82,7 @@ export default function DeliveryOrderDetailClient({
   items,
   isPartialDelivery,
   invoiceNumber,
+  deliveryOnlyRefInvoiceNumber = null,
   isSuperAdmin = false,
   soItemQtyById = {},
   deliveredBySoItem = {},
@@ -98,6 +99,7 @@ export default function DeliveryOrderDetailClient({
   items: DeliveryOrderItemRow[];
   isPartialDelivery: boolean;
   invoiceNumber: string | null;
+  deliveryOnlyRefInvoiceNumber?: string | null;
   isSuperAdmin?: boolean;
   soItemQtyById?: Record<string, number>;
   deliveredBySoItem?: Record<string, number>;
@@ -220,6 +222,7 @@ export default function DeliveryOrderDetailClient({
             totalPages={totalPages}
             totalQty={totalQty}
             invoiceNumber={invoiceNumber}
+            deliveryOnlyRefInvoiceNumber={deliveryOnlyRefInvoiceNumber}
           />
         </div>
       </div>
@@ -518,6 +521,7 @@ export default function DeliveryOrderDetailClient({
           totalPages={totalPages}
           totalQty={totalQty}
           invoiceNumber={invoiceNumber}
+          deliveryOnlyRefInvoiceNumber={deliveryOnlyRefInvoiceNumber}
         />
       </div>
 

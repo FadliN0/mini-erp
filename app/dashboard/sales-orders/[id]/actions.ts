@@ -15,6 +15,7 @@ import {
   type DueTermUnit,
   type PaymentCategory,
 } from '@/lib/invoice-terms';
+import { resolveValidReferenceSo } from '@/lib/sales-order-reference';
 
 export type CreateInvoiceModalPayload = {
   deliveryTerm: string | null;
@@ -92,6 +93,20 @@ export async function createInvoiceFromSoAction(
   }
 
   const supabase = await createClient();
+
+  const { data: targetSo, error: targetSoErr } = await supabase
+    .from('sales_orders')
+    .select('id, is_delivery_only')
+    .eq('id', id)
+    .single();
+  if (targetSoErr || !targetSo) {
+    throw new Error('Sales Order tidak ditemukan.');
+  }
+  if (targetSo.is_delivery_only) {
+    throw new Error(
+      'SO Delivery-Only tidak dapat diterbitkan invoice karena sudah ditagih di SO referensi.',
+    );
+  }
 
   // Validasi awal diskon terhadap item SO sebelum menerbitkan invoice
   if (validDiscount > 0) {
@@ -514,6 +529,180 @@ export async function updateSalesOrderItemsSuperAdminAction(
     revalidatePath('/dashboard');
 
     return { success: true, grand_total: newGrandTotal, status: nextStatus };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Tandai SO yang sudah terlanjur dibuat sebagai Delivery-Only
+ * (pengiriman pengganti, tidak ditagih). Menolkan total_price & grand_total SO,
+ * mempertahankan harga satuan referensi. Ditolak bila SO sudah punya invoice aktif.
+ */
+export async function markSalesOrderDeliveryOnlyAction(
+  soId: string,
+  payload: { referenceSoId: string; reason: string },
+): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanReason = (payload.reason ?? '').trim();
+    if (!cleanReason) {
+      throw new Error('Alasan Delivery-Only wajib diisi.');
+    }
+
+    const [{ data: so, error: soErr }, { data: invs, error: invErr }] =
+      await Promise.all([
+        supabase
+          .from('sales_orders')
+          .select('id, customer_id, status, is_delivery_only')
+          .eq('id', soId)
+          .single(),
+        supabase
+          .from('invoices')
+          .select('id, status, canceled_at')
+          .eq('so_id', soId),
+      ]);
+
+    if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
+    if (invErr) throw invErr;
+    if ((so.status ?? '').toLowerCase() === 'cancelled') {
+      throw new Error('Sales Order berstatus Cancelled tidak dapat ditandai.');
+    }
+    if (so.is_delivery_only) {
+      throw new Error('Sales Order ini sudah berstatus Delivery-Only.');
+    }
+
+    const hasActiveInvoice = (invs ?? []).some((inv) => {
+      const st = (inv.status ?? '').toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled' && !inv.canceled_at;
+    });
+    if (hasActiveInvoice) {
+      throw new Error(
+        'SO yang sudah memiliki Invoice aktif tidak dapat ditandai sebagai Delivery-Only.',
+      );
+    }
+
+    const resolvedRef = await resolveValidReferenceSo(supabase, {
+      referenceSoId: payload.referenceSoId ?? '',
+      expectedCustomerId: so.customer_id,
+      excludeSoId: soId,
+    });
+
+    const { error: itemsUpdErr } = await supabase
+      .from('sales_order_items')
+      .update({ total_price: 0 })
+      .eq('so_id', soId);
+    if (itemsUpdErr) throw itemsUpdErr;
+
+    const { error: soUpdErr } = await supabase
+      .from('sales_orders')
+      .update({
+        is_delivery_only: true,
+        reference_so_id: resolvedRef.referenceSoId,
+        reference_invoice_id: resolvedRef.referenceInvoiceId,
+        delivery_only_reason: cleanReason,
+        grand_total: 0,
+      })
+      .eq('id', soId);
+    if (soUpdErr) throw soUpdErr;
+
+    revalidatePath(`/dashboard/sales-orders/${soId}`);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/invoices/create');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard');
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Lepas tanda Delivery-Only pada SO yang belum punya DO.
+ * Menghitung ulang total_price & grand_total dari harga satuan existing.
+ */
+export async function unmarkSalesOrderDeliveryOnlyAction(
+  soId: string,
+  payload: { reason: string },
+): Promise<{ success: true; grand_total: number } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanReason = (payload.reason ?? '').trim();
+    if (!cleanReason) {
+      throw new Error('Alasan pelepasan tanda Delivery-Only wajib diisi.');
+    }
+
+    const [{ data: so, error: soErr }, { count: doCount, error: doErr }, { data: soItems, error: itemsErr }] =
+      await Promise.all([
+        supabase
+          .from('sales_orders')
+          .select('id, is_delivery_only')
+          .eq('id', soId)
+          .single(),
+        supabase
+          .from('delivery_orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('so_id', soId),
+        supabase
+          .from('sales_order_items')
+          .select('id, qty, unit_price, discount')
+          .eq('so_id', soId),
+      ]);
+
+    if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
+    if (!so.is_delivery_only) {
+      throw new Error('Sales Order ini bukan berstatus Delivery-Only.');
+    }
+    if (doErr) throw doErr;
+    if ((doCount ?? 0) > 0) {
+      throw new Error(
+        'Tanda Delivery-Only tidak dapat dilepas karena Surat Jalan (DO) sudah diterbitkan.',
+      );
+    }
+    if (itemsErr) throw itemsErr;
+
+    let newGrandTotal = 0;
+    for (const item of soItems ?? []) {
+      const qty = Number(item.qty ?? 0);
+      const unitPrice = Number(item.unit_price ?? 0);
+      const discount = Number(item.discount ?? 0);
+      const lineTotal = Math.round(qty * unitPrice * (1 - discount / 100));
+      newGrandTotal += lineTotal;
+
+      const { error: lineUpdErr } = await supabase
+        .from('sales_order_items')
+        .update({ total_price: lineTotal })
+        .eq('id', item.id)
+        .eq('so_id', soId);
+      if (lineUpdErr) throw lineUpdErr;
+    }
+
+    const { error: soUpdErr } = await supabase
+      .from('sales_orders')
+      .update({
+        is_delivery_only: false,
+        reference_so_id: null,
+        reference_invoice_id: null,
+        delivery_only_reason: `Dilepas: ${cleanReason}`,
+        grand_total: newGrandTotal,
+      })
+      .eq('id', soId);
+    if (soUpdErr) throw soUpdErr;
+
+    revalidatePath(`/dashboard/sales-orders/${soId}`);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/invoices/create');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard');
+
+    return { success: true, grand_total: newGrandTotal };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

@@ -154,7 +154,9 @@ export default function ProductsTab({
           : '-',
         `"${item.sales_orders?.customers?.company_name || '-'}"`,
         item.sales_orders?.customer_addresses?.site_code?.trim() || '-',
-        item.sales_orders?.so_number ?? '',
+        item.sales_orders?.is_delivery_only
+          ? `${item.sales_orders?.so_number ?? ''} (Tidak Ditagih)`
+          : (item.sales_orders?.so_number ?? ''),
         `"${item.products.part_code}"`,
         `"${item.products.part_name}"`,
         item.qty,
@@ -357,10 +359,15 @@ export default function ProductsTab({
                       <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
                         <Link
                           href={`/dashboard/sales-orders/${item.sales_orders?.id}`}
-                          className="hover:underline"
+                          className="hover:underline block"
                         >
                           {item.sales_orders?.so_number}
                         </Link>
+                        {item.sales_orders?.is_delivery_only && (
+                          <span className="inline-block font-sans text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded mt-0.5">
+                            Tidak Ditagih
+                          </span>
+                        )}
                       </td>
                       <td>
                         <div className="font-mono font-semibold text-slate-800">
@@ -377,7 +384,9 @@ export default function ProductsTab({
                         {fmtRp(item.unit_price)}
                       </td>
                       <td className="text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
-                        {fmtRp(item.total_price)}
+                        {item.sales_orders?.is_delivery_only
+                          ? fmtRp(0)
+                          : fmtRp(item.total_price)}
                       </td>
                       <td>
                         {item.purchases.length === 0 ? (

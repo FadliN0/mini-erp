@@ -33,6 +33,7 @@ import type {
   DocumentAuditRow,
   DocumentChain,
 } from "@/lib/document-detail";
+import type { ReferenceSoOption } from "@/lib/sales-order-billing";
 import Modal from "@/components/ui/Modal";
 import DetailLayout from "@/components/ui/DetailLayout";
 import {
@@ -92,6 +93,7 @@ type QuotationDetailClientProps = {
   userRole?: string | null;
   documentChain: DocumentChain;
   auditLogs: DocumentAuditRow[];
+  referenceSoOptions?: ReferenceSoOption[];
   initialPrintPreview?: boolean;
 };
 
@@ -107,6 +109,7 @@ export default function QuotationDetailClient({
   userRole = null,
   documentChain,
   auditLogs,
+  referenceSoOptions = [],
   initialPrintPreview = false,
 }: QuotationDetailClientProps) {
   const router = useRouter();
@@ -142,6 +145,9 @@ export default function QuotationDetailClient({
   const [isCreatingSO, setIsCreatingSO] = useState(false);
   const [isPOModalOpen, setIsPOModalOpen] = useState(false);
   const [poInput, setPoInput] = useState("");
+  const [isDeliveryOnly, setIsDeliveryOnly] = useState(false);
+  const [referenceSoId, setReferenceSoId] = useState("");
+  const [deliveryOnlyReason, setDeliveryOnlyReason] = useState("");
 
   const subTotal = (items || []).reduce(
     (sum: number, i) => sum + (i.total_price || 0),
@@ -293,6 +299,16 @@ export default function QuotationDetailClient({
       toast.warning("Nomor PO dari klien wajib diisi!");
       return;
     }
+    if (isDeliveryOnly) {
+      if (!referenceSoId) {
+        toast.warning("Pilih SO Referensi yang sudah memiliki Invoice!");
+        return;
+      }
+      if (!deliveryOnlyReason.trim()) {
+        toast.warning("Alasan SO Delivery-Only wajib diisi!");
+        return;
+      }
+    }
     setIsCreatingSO(true);
     try {
       const itemsPayload = items.map((i) => ({
@@ -300,7 +316,7 @@ export default function QuotationDetailClient({
         qty: i.qty,
         unit_price: i.unit_price,
         discount: i.discount || 0,
-        total_price: i.total_price || 0,
+        total_price: isDeliveryOnly ? 0 : i.total_price || 0,
         sub_code: i.sub_code || null,
       }));
       const res = await generateSalesOrderAction({
@@ -308,8 +324,11 @@ export default function QuotationDetailClient({
         poNumber: poInput.trim(),
         customerId: quotation.customer_id,
         addressId: quotation.address_id,
-        grandTotal: quotation.grand_total ?? 0,
+        grandTotal: isDeliveryOnly ? 0 : quotation.grand_total ?? 0,
         items: itemsPayload,
+        isDeliveryOnly,
+        referenceSoId: isDeliveryOnly ? referenceSoId : null,
+        deliveryOnlyReason: isDeliveryOnly ? deliveryOnlyReason.trim() : null,
       });
       if (!res.success) throw new Error(res.error);
       const rpcResult = res.data;
@@ -855,6 +874,81 @@ export default function QuotationDetailClient({
                   Surat Jalan, dan Invoice.
                 </p>
               </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-3">
+                <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100/70 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={isDeliveryOnly}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setIsDeliveryOnly(next);
+                      if (!next) {
+                        setReferenceSoId("");
+                        setDeliveryOnlyReason("");
+                      }
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <div>
+                    <span className="block text-xs font-bold text-slate-800">
+                      Delivery-only (tidak ditagih)
+                    </span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Aktifkan bila SO ini adalah pengiriman pengganti yang sudah
+                      ditagih di SO/Invoice lain. Nilai SO akan otomatis Rp 0 dan
+                      tidak dapat diterbitkan Invoice.
+                    </span>
+                  </div>
+                </label>
+
+                {isDeliveryOnly && (
+                  <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div>
+                      <label className="label-modern">
+                        SO Referensi (Ber-Invoice Aktif) *
+                      </label>
+                      {referenceSoOptions.length === 0 ? (
+                        <div className="mt-1 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                          Pelanggan ini belum memiliki Sales Order dengan Invoice
+                          aktif (non-Cancelled) untuk dijadikan referensi.
+                        </div>
+                      ) : (
+                        <select
+                          required={isDeliveryOnly}
+                          value={referenceSoId}
+                          onChange={(e) => setReferenceSoId(e.target.value)}
+                          className="input-modern mt-1 text-xs font-medium"
+                        >
+                          <option value="">
+                            -- Pilih SO &amp; No. Invoice Referensi --
+                          </option>
+                          {referenceSoOptions.map((opt) => (
+                            <option key={opt.so_id} value={opt.so_id}>
+                              {opt.so_number} · INV: {opt.invoice_number} (PO:{" "}
+                              {opt.po_number})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="label-modern">
+                        Alasan Pengiriman Pengganti *
+                      </label>
+                      <textarea
+                        required={isDeliveryOnly}
+                        rows={2}
+                        value={deliveryOnlyReason}
+                        onChange={(e) => setDeliveryOnlyReason(e.target.value)}
+                        placeholder="Misal: Pengganti item tidak terkirim pada pengiriman pertama, sudah lunas di invoice SO referensi."
+                        className="input-modern mt-1 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="shrink-0 p-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 rounded-b-none sm:rounded-b-xl">
               <button
@@ -866,10 +960,17 @@ export default function QuotationDetailClient({
               </button>
               <button
                 type="submit"
-                disabled={isCreatingSO}
+                disabled={
+                  isCreatingSO ||
+                  (isDeliveryOnly && referenceSoOptions.length === 0)
+                }
                 className="btn-primary"
               >
-                {isCreatingSO ? "Memproses..." : "Buat Sales Order"}
+                {isCreatingSO
+                  ? "Memproses..."
+                  : isDeliveryOnly
+                    ? "Buat SO Delivery-Only"
+                    : "Buat Sales Order"}
               </button>
             </div>
           </form>

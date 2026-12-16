@@ -782,6 +782,10 @@ export type Database = {
           grand_total: number | null
           status: string | null
           created_at: string | null
+          is_delivery_only: boolean
+          reference_so_id: string | null
+          reference_invoice_id: string | null
+          delivery_only_reason: string | null
         }
         Insert: {
           id?: string
@@ -793,6 +797,10 @@ export type Database = {
           grand_total?: number | null
           status?: string | null
           created_at?: string | null
+          is_delivery_only?: boolean
+          reference_so_id?: string | null
+          reference_invoice_id?: string | null
+          delivery_only_reason?: string | null
         }
         Update: {
           id?: string
@@ -804,6 +812,10 @@ export type Database = {
           grand_total?: number | null
           status?: string | null
           created_at?: string | null
+          is_delivery_only?: boolean
+          reference_so_id?: string | null
+          reference_invoice_id?: string | null
+          delivery_only_reason?: string | null
         }
         Relationships: [
           {
@@ -825,6 +837,20 @@ export type Database = {
             columns: ["quotation_id"]
             isOneToOne: false
             referencedRelation: "quotations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_orders_reference_so_id_fkey"
+            columns: ["reference_so_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_orders_reference_invoice_id_fkey"
+            columns: ["reference_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
             referencedColumns: ["id"]
           },
         ]

@@ -10,6 +10,7 @@ import {
   isQuotationCancelled,
 } from '@/lib/quotation-status';
 import { isValidISODate, isoDateToJakartaNoonUTC } from '@/lib/invoice-terms';
+import { resolveValidReferenceSo } from '@/lib/sales-order-reference';
 
 type ActionResult = { success: boolean; error?: string };
 
@@ -217,6 +218,9 @@ type GenerateSOPayload = {
   addressId: string;
   grandTotal: number;
   items: QuotationItemPayload[];
+  isDeliveryOnly?: boolean;
+  referenceSoId?: string | null;
+  deliveryOnlyReason?: string | null;
 };
 
 export async function generateSalesOrderAction(
@@ -245,19 +249,61 @@ export async function generateSalesOrderAction(
       );
     }
 
+    const isDeliveryOnly = Boolean(payload.isDeliveryOnly);
+    const cleanReason = (payload.deliveryOnlyReason ?? '').trim();
+    let resolvedRef: Awaited<ReturnType<typeof resolveValidReferenceSo>> | null =
+      null;
+
+    if (isDeliveryOnly) {
+      if (!cleanReason) {
+        throw new Error('Alasan SO Delivery-Only wajib diisi.');
+      }
+      resolvedRef = await resolveValidReferenceSo(supabase, {
+        referenceSoId: payload.referenceSoId ?? '',
+        expectedCustomerId: payload.customerId,
+      });
+    }
+
+    const effectiveItems = isDeliveryOnly
+      ? (payload.items ?? []).map((it) => ({ ...it, total_price: 0 }))
+      : payload.items;
+    const effectiveGrandTotal = isDeliveryOnly ? 0 : payload.grandTotal;
+
     const { data, error } = await supabase.rpc('generate_sales_order', {
       p_quotation_id: payload.quotationId,
       p_po_number: payload.poNumber,
       p_customer_id: payload.customerId,
       p_address_id: payload.addressId,
-      p_grand_total: payload.grandTotal,
-      p_items: payload.items,
+      p_grand_total: effectiveGrandTotal,
+      p_items: effectiveItems,
     });
     if (error) throw error;
 
-    // Wariskan snapshot sub_code dari quotation_items -> sales_order_items (tanpa ubah signature RPC)
+    // Wariskan snapshot sub_code + tegakkan kolom delivery-only & nolkan total di server (tanpa ubah signature RPC)
     const rpcResult = data as unknown as GenerateSOResult | null;
     if (rpcResult?.so_id) {
+      if (isDeliveryOnly && resolvedRef) {
+        const [{ error: soUpdErr }, { error: soItemsUpdErr }] =
+          await Promise.all([
+            supabase
+              .from('sales_orders')
+              .update({
+                is_delivery_only: true,
+                reference_so_id: resolvedRef.referenceSoId,
+                reference_invoice_id: resolvedRef.referenceInvoiceId,
+                delivery_only_reason: cleanReason,
+                grand_total: 0,
+              })
+              .eq('id', rpcResult.so_id),
+            supabase
+              .from('sales_order_items')
+              .update({ total_price: 0 })
+              .eq('so_id', rpcResult.so_id),
+          ]);
+        if (soUpdErr) throw soUpdErr;
+        if (soItemsUpdErr) throw soItemsUpdErr;
+      }
+
       const [{ data: qoItems }, { data: soItems }] = await Promise.all([
         supabase
           .from('quotation_items')
@@ -300,6 +346,8 @@ export async function generateSalesOrderAction(
     }
 
     revalidateQuotationPaths(payload.quotationId);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/invoices/create');
     return { success: true, data: data as unknown as GenerateSOResult };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };

@@ -34,7 +34,7 @@ export default async function DeliveryOrderDetailPage({
         customer_id,
         address_id,
         customer_addresses ( id, site_code, site_name, complete_address ),
-        invoices ( invoice_number, status )
+        invoices!invoices_so_id_fkey ( invoice_number, status )
       ),
       delivery_order_items ( *, sales_order_items ( *, products ( * ) ) )
     `)
@@ -121,9 +121,10 @@ export default async function DeliveryOrderDetailPage({
   // ── TAHAP 3: customer + billing (butuh salesOrder.customer_id) → paralel ──
   let customer: Tables<'customers'> | null = null;
   let billingAddress: Tables<'customer_addresses'> | null = null;
+  let deliveryOnlyRefInvoiceNumber: string | null = null;
 
   if (salesOrder?.customer_id) {
-    const [custRes, addrsRes] = await Promise.all([
+    const [custRes, addrsRes, refInvRes] = await Promise.all([
       supabase
         .from('customers')
         .select('*')
@@ -133,9 +134,17 @@ export default async function DeliveryOrderDetailPage({
         .from('customer_addresses')
         .select('*')
         .eq('customer_id', salesOrder.customer_id),
+      salesOrder.is_delivery_only && salesOrder.reference_invoice_id
+        ? supabase
+            .from('invoices')
+            .select('invoice_number')
+            .eq('id', salesOrder.reference_invoice_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
 
     customer = custRes.data;
+    deliveryOnlyRefInvoiceNumber = refInvRes.data?.invoice_number ?? null;
     const allAddrs = addrsRes.data;
     if (allAddrs && allAddrs.length > 0) {
       billingAddress =
@@ -219,6 +228,7 @@ export default async function DeliveryOrderDetailPage({
       items={items}
       isPartialDelivery={isPartialDelivery}
       invoiceNumber={invoiceNumber}
+      deliveryOnlyRefInvoiceNumber={deliveryOnlyRefInvoiceNumber}
       isSuperAdmin={isSuperAdmin}
       soItemQtyById={soItemQtyById}
       deliveredBySoItem={deliveredMap}
