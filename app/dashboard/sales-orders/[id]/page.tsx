@@ -29,6 +29,24 @@ export default async function SalesOrderDetailPage({
 
   if (!salesOrder) notFound();
 
+  // Tentukan grup SO pembelian: SO Delivery-Only menyatu pembeliannya dengan SO referensi
+  const groupRootSoId =
+    salesOrder.is_delivery_only && salesOrder.reference_so_id
+      ? salesOrder.reference_so_id
+      : salesOrder.id;
+  const { data: siblingDeliveryOnlySos } = await supabase
+    .from('sales_orders')
+    .select('id')
+    .eq('reference_so_id', groupRootSoId)
+    .eq('is_delivery_only', true);
+  const purchaseGroupSoIds = Array.from(
+    new Set([
+      salesOrder.id,
+      groupRootSoId,
+      ...(siblingDeliveryOnlySos ?? []).map((s) => s.id),
+    ]),
+  );
+
   // Ambil data pendukung + progress kirim/beli untuk SEMUA role yang berhak
   const [
     customerRes,
@@ -83,7 +101,7 @@ export default async function SalesOrderDetailPage({
     supabase
       .from('purchase_items')
       .select('so_item_id, product_id, qty, purchases!inner(so_id)')
-      .eq('purchases.so_id', id),
+      .in('purchases.so_id', purchaseGroupSoIds),
     salesOrder.quotation_id
       ? supabase
           .from('quotations')
@@ -154,16 +172,21 @@ export default async function SalesOrderDetailPage({
     unit: string;
     price: number;
     remark: string | null;
+    subcodes: string[];
   }> = [];
   let invoicedItemIds: string[] = [];
 
   if (userRole === 'superadmin') {
     const soItemIds = items.map((it) => it.id);
-    const [prodRes, invItemsRes] = await Promise.all([
+    const [prodRes, subcodesRes, invItemsRes] = await Promise.all([
       supabase
         .from('products')
         .select('id, part_code, part_name, unit, price, remark')
         .order('part_code', { ascending: true }),
+      supabase
+        .from('product_subcodes')
+        .select('product_id, sub_code')
+        .order('sub_code', { ascending: true }),
       soItemIds.length > 0
         ? supabase
             .from('invoice_items')
@@ -172,6 +195,13 @@ export default async function SalesOrderDetailPage({
         : Promise.resolve({ data: [] as { so_item_id: string }[] }),
     ]);
 
+    const subcodesByProd = new Map<string, string[]>();
+    for (const sc of subcodesRes.data ?? []) {
+      const list = subcodesByProd.get(sc.product_id) ?? [];
+      list.push(sc.sub_code);
+      subcodesByProd.set(sc.product_id, list);
+    }
+
     allProducts = (prodRes.data ?? []).map((p) => ({
       id: p.id,
       part_code: p.part_code,
@@ -179,6 +209,7 @@ export default async function SalesOrderDetailPage({
       unit: p.unit,
       price: Number(p.price ?? 0),
       remark: p.remark,
+      subcodes: subcodesByProd.get(p.id) ?? [],
     }));
 
     invoicedItemIds = Array.from(
@@ -196,9 +227,8 @@ export default async function SalesOrderDetailPage({
   let referenceSoOptions: ReferenceSoOption[] = [];
   if (
     userRole === 'superadmin' &&
-    !salesOrder.is_delivery_only &&
-    !hasInvoice &&
-    salesOrder.customer_id
+    salesOrder.customer_id &&
+    (salesOrder.is_delivery_only || !hasInvoice)
   ) {
     referenceSoOptions = await fetchReferenceSoOptionsForCustomer(
       supabase,

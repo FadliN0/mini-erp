@@ -390,12 +390,17 @@ export async function fetchMonitoringData(
   let marginCompleteCountMonth = 0;
   let marginIncompleteCountMonth = 0;
 
-  // Alokasi biaya pembelian dari SO Delivery-Only ke SO referensinya
+  // Alokasi biaya & penyatuan grup pembelian antara SO Delivery-Only dan SO referensinya
   const soIdSet = new Set(salesOrders.map((s) => s.id));
   const extraBuyByRefSo = new Map<string, number>();
   const extraPurchaseCountByRefSo = new Map<string, number>();
+  const childDoSosByRefSo = new Map<string, string[]>();
   for (const so of salesOrders) {
     if (!so.is_delivery_only || !so.reference_so_id) continue;
+    const childList = childDoSosByRefSo.get(so.reference_so_id) ?? [];
+    childList.push(so.id);
+    childDoSosByRefSo.set(so.reference_so_id, childList);
+
     if (!soIdSet.has(so.reference_so_id)) continue;
     const refSoPurs = purchasesBySo.get(so.id) ?? [];
     if (refSoPurs.length === 0) continue;
@@ -421,6 +426,17 @@ export async function fetchMonitoringData(
     const soDate = toJakartaDate(so.created_at, todayISO);
     const daysSinceSo = Math.max(0, diffCalendarDays(todayISO, soDate));
 
+    // Grup SO pembelian: SO Delivery-Only & SO referensinya dibaca sebagai 1 kesatuan
+    const purchaseGroupRootId =
+      so.is_delivery_only && so.reference_so_id ? so.reference_so_id : so.id;
+    const purchaseGroupIds = Array.from(
+      new Set([
+        so.id,
+        purchaseGroupRootId,
+        ...(childDoSosByRefSo.get(purchaseGroupRootId) ?? []),
+      ]),
+    );
+
     const soItemsRaw = Array.isArray(so.sales_order_items)
       ? so.sales_order_items
       : [];
@@ -430,10 +446,12 @@ export async function fetchMonitoringData(
       const qtySo = Number(it.qty ?? 0);
       const qtyDelivered = deliveredBySoItem.get(it.id) ?? 0;
       const qtyBoughtExact = boughtBySoItem.get(it.id) ?? 0;
+      const qtyBoughtGroup = purchaseGroupIds.reduce(
+        (sum, gid) => sum + (boughtBySoProduct.get(`${gid}:${it.product_id}`) ?? 0),
+        0,
+      );
       const qtyBoughtFallback =
-        qtyBoughtExact > 0
-          ? qtyBoughtExact
-          : boughtBySoProduct.get(`${so.id}:${it.product_id}`) ?? 0;
+        qtyBoughtExact > 0 ? qtyBoughtExact : qtyBoughtGroup;
 
       return {
         so_item_id: it.id,
@@ -448,12 +466,16 @@ export async function fetchMonitoringData(
     });
 
     const soPurchases = purchasesBySo.get(so.id) ?? [];
+    const groupPurchaseCount = purchaseGroupIds.reduce(
+      (sum, gid) => sum + (purchasesBySo.get(gid)?.length ?? 0),
+      0,
+    );
     const soDOs = dosBySo.get(so.id) ?? [];
     const soInvoices = invoicesBySo.get(so.id) ?? [];
 
-    // Status Pembelian
+    // Status Pembelian (memperhitungkan grup SO referensi + Delivery-Only)
     let purchaseStatus: 'belum' | 'sebagian' | 'sudah' = 'belum';
-    if (soPurchases.length > 0) {
+    if (groupPurchaseCount > 0) {
       const allItemsBought =
         backorderItems.length > 0 &&
         backorderItems.every((it) => it.qty_bought >= it.qty_so);

@@ -553,9 +553,10 @@ Dua modul koreksi dokumen yang dikerjakan berurutan (1 modul = 1 commit) **sebel
 - **Pembuatan & Guard Server:**
   - Form buat SO menyediakan toggle **"Delivery-only (tidak ditagih)"**; saat aktif wajib mengisi **SO referensi** (dari customer yang sama dan sudah punya invoice non-Cancelled; `reference_invoice_id` otomatis mengambil invoice non-Cancelled terbaru SO tersebut) dan **Alasan**.
   - Harga satuan item tetap tersimpan sebagai harga referensi, tetapi server memaksa `total_price = 0` pada tiap baris dan `grand_total = 0` pada SO.
-  - Pembuatan invoice ditolak di UI (tombol Buat Invoice disembunyikan) maupun di server action (`generateInvoiceAction` / `createInvoiceFromSoAction`) bila `is_delivery_only = true`.
+  - Pembuatan invoice ditolak di UI (tombol Buat Invoice disembunyikan), di halaman `/dashboard/invoices/create` (disaring dari daftar & redirect otomatis bila `?so_id=` mengarah ke SO Delivery-Only), maupun di server action (`createInvoiceFromSoAction`) bila `is_delivery_only = true`.
 - **Detail, Daftar, Cetakan, Monitoring & Laporan:**
   - Detail SO menampilkan badge **"Delivery-Only — Tidak Ditagih"**, tautan SO referensi, nomor invoice referensi, dan alasan.
+  - **Penyatuan Pembelian dengan SO Referensi:** pembelian yang terhubung ke SO Delivery-Only dan SO referensinya dibaca sebagai **satu kesatuan grup pembelian** pada Detail SO (rantai dokumen & progress beli per item), Daftar SO (kolom & filter *Pembelian*), Monitoring (status pembelian & pengecualian *SO belum dibeli ke vendor*), dan perhitungan margin (tanpa double-count).
   - Cetakan DO menampilkan catatan *"Pengiriman pengganti — sudah ditagih di invoice [No. Invoice Referensi]"* tanpa mengubah kop, tanda tangan, atau stempel.
   - Monitoring: dikecualikan dari daftar *"Terkirim, Belum Ditagih"*, tidak dihitung ke omset/piutang/aging; pipeline pengiriman & backorder tetap aktif; untuk margin, revenue delivery-only tidak dihitung dan biaya pembelian (`purchases.so_id`) dibebankan ke SO referensinya (bila referensi kosong, dikeluarkan dari margin dan ditandai data beli belum lengkap).
   - Laporan (Rekap SO, Pergerakan Barang, ekspor CSV): tampil dengan penanda **"Tidak Ditagih"** dan nilai `0`, sedangkan pergerakan barang tetap tercatat.

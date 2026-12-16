@@ -41,6 +41,7 @@ export default async function SalesOrderListPage({
     doSoIdsRes,
     invSoIdsRes,
     purchaseSoIdsRes,
+    deliveryOnlyLinksRes,
   ] = await Promise.all([
     supabase
       .from('customers')
@@ -63,13 +64,38 @@ export default async function SalesOrderListPage({
           .not('status', 'in', '("Cancelled","Canceled")')
           .is('canceled_at', null)
       : Promise.resolve({ data: null as { so_id: string }[] | null }),
-    beli === 'belum' || beli === 'sudah'
-      ? supabase
-          .from('purchases')
-          .select('so_id')
-          .not('so_id', 'is', null)
-      : Promise.resolve({ data: null as { so_id: string | null }[] | null }),
+    supabase
+      .from('purchases')
+      .select('so_id')
+      .not('so_id', 'is', null),
+    supabase
+      .from('sales_orders')
+      .select('id, reference_so_id')
+      .eq('is_delivery_only', true)
+      .not('reference_so_id', 'is', null),
   ]);
+
+  // Penyatuan status pembelian antara SO Delivery-Only dan SO referensinya
+  const rawPurchasedSoIds = new Set(
+    (purchaseSoIdsRes.data ?? [])
+      .map((p) => p.so_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const childrenByRefSo = new Map<string, string[]>();
+  for (const link of deliveryOnlyLinksRes.data ?? []) {
+    if (!link.reference_so_id) continue;
+    const list = childrenByRefSo.get(link.reference_so_id) ?? [];
+    list.push(link.id);
+    childrenByRefSo.set(link.reference_so_id, list);
+  }
+  const unifiedPurchasedSoIdSet = new Set<string>(rawPurchasedSoIds);
+  for (const [refSoId, childIds] of childrenByRefSo.entries()) {
+    const groupIds = [refSoId, ...childIds];
+    if (groupIds.some((gid) => rawPurchasedSoIds.has(gid))) {
+      for (const gid of groupIds) unifiedPurchasedSoIdSet.add(gid);
+    }
+  }
+  const unifiedPurchasedSoIds = Array.from(unifiedPurchasedSoIdSet);
 
   let userRole: string | null = null;
   if (userRes.data.user) {
@@ -158,30 +184,16 @@ export default async function SalesOrderListPage({
   }
 
   if (beli === 'sudah') {
-    const soIdsWithPurchase = Array.from(
-      new Set(
-        (purchaseSoIdsRes.data ?? [])
-          .map((p) => p.so_id)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    );
-    if (soIdsWithPurchase.length === 0) {
+    if (unifiedPurchasedSoIds.length === 0) {
       impossibleEmpty = true;
     } else {
-      query = query.in('id', soIdsWithPurchase);
+      query = query.in('id', unifiedPurchasedSoIds);
     }
   } else if (beli === 'belum') {
     // Selaras dengan definisi Monitoring: SO aktif (belum Completed/Cancelled) yang belum punya pembelian terkait
     query = query.not('status', 'in', '("Cancelled","Canceled","Completed")');
-    const soIdsWithPurchase = Array.from(
-      new Set(
-        (purchaseSoIdsRes.data ?? [])
-          .map((p) => p.so_id)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    );
-    if (soIdsWithPurchase.length > 0) {
-      query = query.not('id', 'in', `(${soIdsWithPurchase.join(',')})`);
+    if (unifiedPurchasedSoIds.length > 0) {
+      query = query.not('id', 'in', `(${unifiedPurchasedSoIds.join(',')})`);
     }
   }
 
@@ -206,7 +218,8 @@ export default async function SalesOrderListPage({
           inv.status !== 'Cancelled' &&
           inv.status !== 'Canceled',
       ),
-      hasPurchase: (so.purchases || []).length > 0,
+      hasPurchase:
+        (so.purchases || []).length > 0 || unifiedPurchasedSoIdSet.has(so.id),
     }));
     totalCount = count ?? 0;
   }

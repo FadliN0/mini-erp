@@ -19,12 +19,14 @@ export type SoProductOption = {
   unit: string;
   price: number;
   remark: string | null;
+  subcodes?: string[];
 };
 
 type DraftRow = {
   key: string;
   id?: string;
   product_id: string;
+  sub_code: string;
   part_code: string;
   part_name: string;
   unit: string;
@@ -51,7 +53,9 @@ export default function EditSalesOrderItemsModal({
   soNumber,
   initialItems,
   initialGrandTotal,
+  hasDO = false,
   hasInvoice,
+  isDeliveryOnly = false,
   products,
   deliveredQtyByItem,
   invoicedItemIds,
@@ -63,7 +67,9 @@ export default function EditSalesOrderItemsModal({
   soNumber: string;
   initialItems: SalesOrderItemWithProduct[];
   initialGrandTotal: number;
+  hasDO?: boolean;
   hasInvoice: boolean;
+  isDeliveryOnly?: boolean;
   products: SoProductOption[];
   deliveredQtyByItem: Record<string, number>;
   invoicedItemIds: string[];
@@ -78,6 +84,17 @@ export default function EditSalesOrderItemsModal({
   const [productSearch, setProductSearch] = useState('');
 
   const invoicedSet = useMemo(() => new Set(invoicedItemIds), [invoicedItemIds]);
+  const productMap = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products],
+  );
+
+  const isAllLocked = hasInvoice || (isDeliveryOnly && hasDO);
+  const allLockReason = hasInvoice
+    ? 'Seluruh item terkunci karena Invoice aktif sudah diterbitkan.'
+    : isDeliveryOnly && hasDO
+      ? 'Seluruh item SO Delivery-Only terkunci karena Surat Jalan (DO) sudah diterbitkan.'
+      : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -86,6 +103,7 @@ export default function EditSalesOrderItemsModal({
         key: it.id,
         id: it.id,
         product_id: it.product_id,
+        sub_code: it.sub_code ?? '',
         part_code: it.part_code || it.products?.part_code || '',
         part_name: it.part_name || it.products?.part_name || '',
         unit: it.unit || it.products?.unit || 'PCS',
@@ -106,27 +124,32 @@ export default function EditSalesOrderItemsModal({
         (p) =>
           p.part_code.toLowerCase().includes(q) ||
           p.part_name.toLowerCase().includes(q) ||
-          (p.remark ?? '').toLowerCase().includes(q),
+          (p.remark ?? '').toLowerCase().includes(q) ||
+          (p.subcodes ?? []).some((sc) => sc.toLowerCase().includes(q)),
       )
       .slice(0, 30);
   }, [products, productSearch]);
 
   const newGrandTotal = useMemo(
     () =>
-      rows.reduce(
-        (sum, r) => sum + computeLineTotal(r.qty, r.unit_price, r.discount),
-        0,
-      ),
-    [rows],
+      isDeliveryOnly
+        ? 0
+        : rows.reduce(
+            (sum, r) => sum + computeLineTotal(r.qty, r.unit_price, r.discount),
+            0,
+          ),
+    [rows, isDeliveryOnly],
   );
 
   const handleAddRow = () => {
+    if (isAllLocked) return;
     const newKey = `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setRows((prev) => [
       ...prev,
       {
         key: newKey,
         product_id: '',
+        sub_code: '',
         part_code: '',
         part_name: '',
         unit: 'PCS',
@@ -146,6 +169,7 @@ export default function EditSalesOrderItemsModal({
           ? {
               ...r,
               product_id: prod.id,
+              sub_code: '',
               part_code: prod.part_code,
               part_name: prod.part_name,
               unit: prod.unit,
@@ -160,7 +184,7 @@ export default function EditSalesOrderItemsModal({
 
   const handleUpdateField = (
     rowKey: string,
-    field: 'qty' | 'unit_price' | 'discount',
+    field: 'qty' | 'unit_price' | 'discount' | 'sub_code',
     val: string,
   ) => {
     setRows((prev) =>
@@ -169,6 +193,7 @@ export default function EditSalesOrderItemsModal({
   };
 
   const handleRemoveRow = (row: DraftRow) => {
+    if (isAllLocked) return;
     const delivered = row.id ? (deliveredQtyByItem[row.id] ?? 0) : 0;
     const isInvoiced = row.id ? invoicedSet.has(row.id) : false;
     if (delivered > 0 || isInvoiced) return;
@@ -178,6 +203,10 @@ export default function EditSalesOrderItemsModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAllLocked) {
+      toast.error(allLockReason || 'Item terkunci.', 'Tidak Diizinkan');
+      return;
+    }
     if (rows.length === 0) {
       toast.error('Minimal harus ada 1 item pada Sales Order.', 'Validasi');
       return;
@@ -218,6 +247,7 @@ export default function EditSalesOrderItemsModal({
       payload.push({
         id: r.id,
         product_id: r.product_id,
+        sub_code: r.sub_code.trim() || null,
         qty,
         unit_price: price,
         discount: disc,
@@ -272,7 +302,7 @@ export default function EditSalesOrderItemsModal({
             <button
               type="submit"
               form="saEditSoItemsForm"
-              disabled={saving || rows.length === 0}
+              disabled={saving || rows.length === 0 || isAllLocked}
               className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-sm disabled:opacity-50 transition-colors"
             >
               {saving ? 'Menyimpan...' : 'Simpan Perubahan Item'}
@@ -284,15 +314,17 @@ export default function EditSalesOrderItemsModal({
       <form id="saEditSoItemsForm" onSubmit={handleSubmit} className="space-y-4">
         <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs text-purple-900 leading-relaxed space-y-1">
           <p>
-            <strong>Mode Koreksi Superadmin:</strong> Anda dapat mengganti produk,
-            mengubah qty/harga/diskon, menambah item baru, atau menghapus item
-            yang belum masuk Surat Jalan (DO) / Invoice. Grand total &amp; status
-            pengiriman SO akan disesuaikan otomatis.
+            <strong>Mode Koreksi Superadmin:</strong>{' '}
+            {isAllLocked
+              ? allLockReason
+              : hasDO
+                ? 'SO ini sudah memiliki Surat Jalan (DO). Item yang sudah terkirim dikunci produk, subcode, harga, dan diskonnya (qty minimal sesuai qty terkirim). Item yang belum terkirim tetap dapat diubah atau dihapus.'
+                : 'Anda dapat mengganti produk, memilih subcode, mengubah qty/harga/diskon, menambah item baru, atau menghapus item. Grand total & status pengiriman SO akan disesuaikan otomatis.'}
           </p>
-          {hasInvoice && (
-            <p className="text-amber-800 font-semibold">
-              Catatan: SO ini sudah memiliki Invoice aktif. Perubahan item di SO
-              tidak otomatis mengubah rincian item pada Invoice yang sudah terbit.
+          {isDeliveryOnly && !isAllLocked && (
+            <p className="text-slate-700 font-semibold">
+              SO Delivery-Only: subtotal tiap baris dan grand total dipaksa Rp 0
+              oleh sistem; harga satuan tetap tersimpan sebagai referensi.
             </p>
           )}
         </div>
@@ -302,14 +334,26 @@ export default function EditSalesOrderItemsModal({
           {rows.map((row, index) => {
             const delivered = row.id ? (deliveredQtyByItem[row.id] ?? 0) : 0;
             const isInvoiced = row.id ? invoicedSet.has(row.id) : false;
-            const cannotDelete = delivered > 0 || isInvoiced;
-            const lineTotal = computeLineTotal(row.qty, row.unit_price, row.discount);
-            const isPicking = pickingRowKey === row.key;
+            const isRowLocked = isAllLocked || (hasDO && delivered > 0);
+            const cannotDelete = isAllLocked || delivered > 0 || isInvoiced;
+            const lineTotal = isDeliveryOnly
+              ? 0
+              : computeLineTotal(row.qty, row.unit_price, row.discount);
+            const isPicking = !isRowLocked && pickingRowKey === row.key;
+            const prodSubcodes = productMap.get(row.product_id)?.subcodes ?? [];
+            const subcodeOptions =
+              row.sub_code && !prodSubcodes.includes(row.sub_code)
+                ? [row.sub_code, ...prodSubcodes]
+                : prodSubcodes;
 
             return (
               <div
                 key={row.key}
-                className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3 shadow-sm"
+                className={`border rounded-xl p-3.5 space-y-3 shadow-sm ${
+                  isRowLocked
+                    ? 'bg-slate-50/80 border-slate-200'
+                    : 'bg-white border-slate-200'
+                }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-start gap-3">
                   {/* Nomor + Info Produk */}
@@ -333,6 +377,11 @@ export default function EditSalesOrderItemsModal({
                             Terkirim: {delivered}
                           </span>
                         )}
+                        {isRowLocked && !isAllLocked && (
+                          <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded">
+                            Produk &amp; harga terkunci (sudah masuk DO)
+                          </span>
+                        )}
                         {isInvoiced && (
                           <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded">
                             Di Invoice
@@ -343,7 +392,14 @@ export default function EditSalesOrderItemsModal({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          disabled={isRowLocked}
+                          title={
+                            isRowLocked
+                              ? 'Produk terkunci karena sudah masuk DO atau Invoice'
+                              : 'Pilih atau ganti produk'
+                          }
                           onClick={() => {
+                            if (isRowLocked) return;
                             if (isPicking) {
                               setPickingRowKey(null);
                             } else {
@@ -351,7 +407,7 @@ export default function EditSalesOrderItemsModal({
                               setProductSearch('');
                             }
                           }}
-                          className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 transition-colors"
+                          className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 disabled:opacity-45 disabled:hover:bg-slate-100 disabled:hover:text-slate-700 disabled:cursor-not-allowed transition-colors"
                         >
                           {isPicking
                             ? 'Tutup Pilihan'
@@ -379,6 +435,30 @@ export default function EditSalesOrderItemsModal({
                       <div className="text-xs font-semibold text-slate-700">
                         {row.part_name}{' '}
                         <span className="text-slate-400">({row.unit})</span>
+                      </div>
+                    )}
+
+                    {/* Dropdown Subcode (bila produk punya subcode atau item lama punya subcode) */}
+                    {row.product_id && subcodeOptions.length > 0 && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <label className="text-[10px] font-bold uppercase text-slate-400 shrink-0">
+                          Subcode:
+                        </label>
+                        <select
+                          disabled={isRowLocked}
+                          value={row.sub_code}
+                          onChange={(e) =>
+                            handleUpdateField(row.key, 'sub_code', e.target.value)
+                          }
+                          className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed outline-none focus:border-purple-500"
+                        >
+                          <option value="">— Tanpa subcode —</option>
+                          {subcodeOptions.map((sc) => (
+                            <option key={sc} value={sc}>
+                              {sc}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )}
 
@@ -443,11 +523,12 @@ export default function EditSalesOrderItemsModal({
                         min={delivered > 0 ? delivered : 1}
                         step="any"
                         required
+                        disabled={isAllLocked}
                         value={row.qty}
                         onChange={(e) =>
                           handleUpdateField(row.key, 'qty', e.target.value)
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 tabular-nums outline-none"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 tabular-nums outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -458,12 +539,13 @@ export default function EditSalesOrderItemsModal({
                       <CurrencyInput
                         showZero
                         required
+                        disabled={isRowLocked}
                         value={row.unit_price}
                         onValueChange={(_num, digits) =>
                           handleUpdateField(row.key, 'unit_price', digits)
                         }
                         prefixClassName="left-2 text-[10px] font-bold text-slate-400"
-                        className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 text-right outline-none"
+                        className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 text-right outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -476,11 +558,12 @@ export default function EditSalesOrderItemsModal({
                         min={0}
                         max={100}
                         step="any"
+                        disabled={isRowLocked}
                         value={row.discount}
                         onChange={(e) =>
                           handleUpdateField(row.key, 'discount', e.target.value)
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 tabular-nums outline-none"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 tabular-nums outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -499,13 +582,15 @@ export default function EditSalesOrderItemsModal({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={handleAddRow}
-          className="w-full py-2.5 rounded-xl border-2 border-dashed border-purple-200 hover:border-purple-400 hover:bg-purple-50/50 text-purple-700 font-bold text-xs sm:text-sm transition-colors"
-        >
-          + Tambah Baris Item Baru
-        </button>
+        {!isAllLocked && (
+          <button
+            type="button"
+            onClick={handleAddRow}
+            className="w-full py-2.5 rounded-xl border-2 border-dashed border-purple-200 hover:border-purple-400 hover:bg-purple-50/50 text-purple-700 font-bold text-xs sm:text-sm transition-colors"
+          >
+            + Tambah Baris Item Baru
+          </button>
+        )}
       </form>
     </Modal>
   );

@@ -30,6 +30,18 @@ export default async function CreateInvoicePage({
     redirect('/dashboard/invoices');
   }
 
+  // Blok akses langsung via URL ?so_id= apabila SO berstatus Delivery-Only
+  if (sp.so_id) {
+    const { data: preSo } = await supabase
+      .from('sales_orders')
+      .select('id, is_delivery_only')
+      .eq('id', sp.so_id)
+      .maybeSingle();
+    if (preSo?.is_delivery_only) {
+      redirect(`/dashboard/sales-orders/${preSo.id}`);
+    }
+  }
+
   // Ambil seluruh SO aktif & daftar SO yang sudah punya invoice non-Cancelled
   const [sosRes, activeInvsRes] = await Promise.all([
     supabase

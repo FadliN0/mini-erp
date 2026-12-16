@@ -244,15 +244,17 @@ export async function updateSalesOrderDateSuperAdminAction(
 export type SuperAdminSoItemInput = {
   id?: string; // Ada bila item lama, kosong bila item baru
   product_id: string;
+  sub_code?: string | null;
   qty: number;
   unit_price: number;
   discount: number; // Persentase 0-100
 };
 
 /**
- * Khusus Superadmin: Tambah, ubah (ganti produk / qty / harga / diskon),
+ * Khusus Superadmin: Tambah, ubah (ganti produk / qty / harga / diskon / subcode),
  * atau hapus item di level Sales Order.
- * Menjaga integritas DO, Invoice, dan sinkronisasi grand_total + status SO.
+ * Menegakkan batasan berjenjang berdasarkan dokumen turunan (DO & Invoice)
+ * serta aturan khusus SO Delivery-Only.
  */
 export async function updateSalesOrderItemsSuperAdminAction(
   soId: string,
@@ -269,6 +271,7 @@ export async function updateSalesOrderItemsSuperAdminAction(
     // Validasi setiap baris payload
     const normalizedItems = items.map((item, idx) => {
       const productId = item.product_id?.trim();
+      const subCode = item.sub_code?.trim() || null;
       const qty = Number(item.qty);
       const unitPrice = Number(item.unit_price);
       const discount = Number(item.discount || 0);
@@ -292,6 +295,7 @@ export async function updateSalesOrderItemsSuperAdminAction(
       return {
         id: item.id?.trim() || undefined,
         product_id: productId,
+        sub_code: subCode,
         qty,
         unit_price: unitPrice,
         discount,
@@ -299,39 +303,84 @@ export async function updateSalesOrderItemsSuperAdminAction(
       };
     });
 
-    // Ambil data SO, item existing, DO terkait, dan master produk yang dibutuhkan
+    // Ambil data SO, item existing, DO, Invoice aktif, master produk, dan subcode produk
     const uniqueProductIds = Array.from(
       new Set(normalizedItems.map((i) => i.product_id)),
     );
 
-    const [{ data: so, error: soErr }, { data: existingItems, error: exErr }, { data: productsData, error: prodErr }, { data: dos }] =
-      await Promise.all([
-        supabase
-          .from('sales_orders')
-          .select('id, status')
-          .eq('id', soId)
-          .single(),
-        supabase
-          .from('sales_order_items')
-          .select('id, product_id, part_code, part_name, unit, remark')
-          .eq('so_id', soId),
-        supabase
-          .from('products')
-          .select('id, part_code, part_name, unit, remark')
-          .in('id', uniqueProductIds),
-        supabase
-          .from('delivery_orders')
-          .select('id')
-          .eq('so_id', soId),
-      ]);
+    const [
+      { data: so, error: soErr },
+      { data: existingItems, error: exErr },
+      { data: productsData, error: prodErr },
+      { data: subcodesData, error: subErr },
+      { data: dos, error: doErr },
+      { data: invoicesData, error: invErr },
+    ] = await Promise.all([
+      supabase
+        .from('sales_orders')
+        .select('id, status, is_delivery_only')
+        .eq('id', soId)
+        .single(),
+      supabase
+        .from('sales_order_items')
+        .select('id, product_id, sub_code, qty, unit_price, discount, part_code, part_name, unit, remark')
+        .eq('so_id', soId),
+      supabase
+        .from('products')
+        .select('id, part_code, part_name, unit, remark')
+        .in('id', uniqueProductIds),
+      supabase
+        .from('product_subcodes')
+        .select('product_id, sub_code')
+        .in('product_id', uniqueProductIds),
+      supabase
+        .from('delivery_orders')
+        .select('id')
+        .eq('so_id', soId),
+      supabase
+        .from('invoices')
+        .select('id, status, canceled_at')
+        .eq('so_id', soId),
+    ]);
 
     if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
     if (exErr) throw exErr;
     if (prodErr) throw prodErr;
+    if (subErr) throw subErr;
+    if (doErr) throw doErr;
+    if (invErr) throw invErr;
+
+    // ── GUARD TINGKAT 3: Sudah ada Invoice aktif (non-Cancelled) → terkunci total ──
+    const hasActiveInvoice = (invoicesData ?? []).some((inv) => {
+      const st = (inv.status ?? '').toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled' && !inv.canceled_at;
+    });
+    if (hasActiveInvoice) {
+      throw new Error(
+        'Item terkunci karena invoice sudah diterbitkan. Gunakan jalur dokumen koreksi (SO Delivery-Only) untuk pengiriman pengganti.',
+      );
+    }
+
+    const doIds = (dos ?? []).map((d) => d.id);
+    const isDeliveryOnly = Boolean(so.is_delivery_only);
+
+    // ── GUARD TINGKAT 4: SO Delivery-Only setelah DO terbit → terkunci total ──
+    if (isDeliveryOnly && doIds.length > 0) {
+      throw new Error(
+        'Item SO Delivery-Only terkunci karena Surat Jalan (DO) sudah diterbitkan.',
+      );
+    }
 
     const productMap = new Map(
       (productsData ?? []).map((p) => [p.id, p]),
     );
+    const validSubcodesByProduct = new Map<string, Set<string>>();
+    for (const sc of subcodesData ?? []) {
+      const set = validSubcodesByProduct.get(sc.product_id) ?? new Set<string>();
+      set.add(sc.sub_code);
+      validSubcodesByProduct.set(sc.product_id, set);
+    }
+
     for (const item of normalizedItems) {
       if (!productMap.has(item.product_id)) {
         throw new Error('Salah satu produk yang dipilih tidak ditemukan di master produk.');
@@ -340,27 +389,17 @@ export async function updateSalesOrderItemsSuperAdminAction(
 
     const existingList = existingItems ?? [];
     const existingMap = new Map(existingList.map((e) => [e.id, e]));
-    const existingIds = existingList.map((e) => e.id);
-    const doIds = (dos ?? []).map((d) => d.id);
 
-    // Cek relasi ke delivery_order_items & invoice_items
-    const [doItemsRes, invItemsRes] = await Promise.all([
+    // Cek relasi ke delivery_order_items
+    const doItemsRes =
       doIds.length > 0
-        ? supabase
+        ? await supabase
             .from('delivery_order_items')
             .select('so_item_id, qty_delivered')
             .in('do_id', doIds)
-        : Promise.resolve({ data: [] as { so_item_id: string; qty_delivered: number }[], error: null }),
-      existingIds.length > 0
-        ? supabase
-            .from('invoice_items')
-            .select('so_item_id')
-            .in('so_item_id', existingIds)
-        : Promise.resolve({ data: [] as { so_item_id: string }[], error: null }),
-    ]);
+        : { data: [] as { so_item_id: string; qty_delivered: number }[], error: null };
 
     if (doItemsRes.error) throw doItemsRes.error;
-    if (invItemsRes.error) throw invItemsRes.error;
 
     const deliveredByItem = new Map<string, number>();
     for (const di of doItemsRes.data ?? []) {
@@ -369,39 +408,74 @@ export async function updateSalesOrderItemsSuperAdminAction(
         (deliveredByItem.get(di.so_item_id) ?? 0) + Number(di.qty_delivered || 0),
       );
     }
-    const invoicedItemSet = new Set(
-      (invItemsRes.data ?? []).map((ii) => ii.so_item_id),
-    );
 
     const incomingIds = new Set(
       normalizedItems.map((i) => i.id).filter((v): v is string => Boolean(v)),
     );
     const toDelete = existingList.filter((e) => !incomingIds.has(e.id));
 
-    // Validasi item yang dihapus tidak boleh terikat DO / Invoice
+    // Validasi item yang dihapus tidak boleh sudah terkirim di DO
     for (const delItem of toDelete) {
       const delQty = deliveredByItem.get(delItem.id) ?? 0;
       if (delQty > 0) {
         throw new Error(
-          `Item "${delItem.part_name || delItem.part_code || delItem.id}" tidak dapat dihapus karena sudah dikirim (${delQty}) pada Surat Jalan (DO). Hapus DO terkait terlebih dahulu.`,
-        );
-      }
-      if (invoicedItemSet.has(delItem.id)) {
-        throw new Error(
-          `Item "${delItem.part_name || delItem.part_code || delItem.id}" tidak dapat dihapus karena sudah terhubung ke Invoice. Anda masih bisa mengubah qty/produknya.`,
+          `Item "${delItem.part_name || delItem.part_code || delItem.id}" tidak dapat dihapus karena sudah dikirim (${delQty}) pada Surat Jalan (DO).`,
         );
       }
     }
 
-    // Validasi qty item yang dipertahankan tidak boleh < qty yang sudah dikirim
+    // ── GUARD TINGKAT 2: Sudah ada DO, belum ada Invoice ──
+    // Item yang sudah terkirim (deliveredQty > 0): terkunci produk, subcode, harga, dan diskon;
+    // qty tidak boleh kurang dari qty terkirim.
     for (const item of normalizedItems) {
       if (item.id && existingMap.has(item.id)) {
+        const prev = existingMap.get(item.id)!;
         const delQty = deliveredByItem.get(item.id) ?? 0;
-        if (item.qty < delQty) {
-          const prod = productMap.get(item.product_id);
-          throw new Error(
-            `Qty "${prod?.part_name ?? prod?.part_code ?? item.id}" (${item.qty}) tidak boleh lebih kecil dari qty yang sudah terkirim (${delQty}).`,
-          );
+        const itemLabel = prev.part_code || prev.part_name || item.id;
+
+        if (delQty > 0) {
+          if (prev.product_id !== item.product_id) {
+            throw new Error(
+              `Produk pada item "${itemLabel}" terkunci karena sudah terkirim (${delQty}) pada Surat Jalan (DO).`,
+            );
+          }
+          const prevSub = (prev.sub_code ?? '').trim() || null;
+          if (prevSub !== item.sub_code) {
+            throw new Error(
+              `Subcode pada item "${itemLabel}" terkunci karena sudah terkirim (${delQty}) pada Surat Jalan (DO).`,
+            );
+          }
+          if (
+            Math.abs(Number(prev.unit_price ?? 0) - item.unit_price) > 0.001 ||
+            Math.abs(Number(prev.discount ?? 0) - item.discount) > 0.001
+          ) {
+            throw new Error(
+              `Harga/diskon pada item "${itemLabel}" terkunci karena sudah terkirim (${delQty}) pada Surat Jalan (DO).`,
+            );
+          }
+          if (item.qty < delQty) {
+            throw new Error(
+              `Qty "${itemLabel}" (${item.qty}) tidak boleh lebih kecil dari qty yang sudah terkirim (${delQty}).`,
+            );
+          }
+        }
+      }
+
+      // Validasi sub_code bila diisi dan produk baru / berubah / belum terkirim
+      if (item.sub_code) {
+        const prev = item.id ? existingMap.get(item.id) : undefined;
+        const unchangedPrevSub =
+          prev &&
+          prev.product_id === item.product_id &&
+          ((prev.sub_code ?? '').trim() || null) === item.sub_code;
+        if (!unchangedPrevSub) {
+          const allowed = validSubcodesByProduct.get(item.product_id);
+          if (!allowed || !allowed.has(item.sub_code)) {
+            const prod = productMap.get(item.product_id);
+            throw new Error(
+              `Subcode "${item.sub_code}" tidak terdaftar pada master produk ${prod?.part_code ?? ''}.`,
+            );
+          }
         }
       }
     }
@@ -427,6 +501,7 @@ export async function updateSalesOrderItemsSuperAdminAction(
     const toInsert: Array<{
       so_id: string;
       product_id: string;
+      sub_code: string | null;
       qty: number;
       unit_price: number;
       discount: number;
@@ -439,16 +514,19 @@ export async function updateSalesOrderItemsSuperAdminAction(
 
     for (const item of normalizedItems) {
       const prod = productMap.get(item.product_id)!;
+      const effectiveTotalPrice = isDeliveryOnly ? 0 : item.total_price;
+
       if (item.id && existingMap.has(item.id)) {
         const prev = existingMap.get(item.id)!;
         const productChanged = prev.product_id !== item.product_id;
 
         const updatePayload: TablesUpdate<'sales_order_items'> = {
           product_id: item.product_id,
+          sub_code: item.sub_code,
           qty: item.qty,
           unit_price: item.unit_price,
           discount: item.discount,
-          total_price: item.total_price,
+          total_price: effectiveTotalPrice,
         };
 
         if (productChanged || !prev.part_code || !prev.part_name) {
@@ -469,10 +547,11 @@ export async function updateSalesOrderItemsSuperAdminAction(
         toInsert.push({
           so_id: soId,
           product_id: item.product_id,
+          sub_code: item.sub_code,
           qty: item.qty,
           unit_price: item.unit_price,
           discount: item.discount,
-          total_price: item.total_price,
+          total_price: effectiveTotalPrice,
           part_code: prod.part_code,
           part_name: prod.part_name,
           unit: prod.unit,
@@ -488,7 +567,7 @@ export async function updateSalesOrderItemsSuperAdminAction(
       if (insErr) throw insErr;
     }
 
-    // 3. Hitung ulang grand_total & sinkronkan status SO terhadap DO yang ada
+    // 3. Hitung ulang grand_total (dipaksa 0 untuk Delivery-Only) & sinkronkan status SO terhadap DO
     const { data: finalItems, error: finalErr } = await supabase
       .from('sales_order_items')
       .select('id, qty, total_price')
@@ -496,10 +575,12 @@ export async function updateSalesOrderItemsSuperAdminAction(
 
     if (finalErr) throw finalErr;
 
-    const newGrandTotal = (finalItems ?? []).reduce(
-      (sum, row) => sum + Number(row.total_price || 0),
-      0,
-    );
+    const newGrandTotal = isDeliveryOnly
+      ? 0
+      : (finalItems ?? []).reduce(
+          (sum, row) => sum + Number(row.total_price || 0),
+          0,
+        );
 
     let nextStatus = so.status ?? 'Open';
     if (so.status !== 'Cancelled' && doIds.length > 0) {
@@ -703,6 +784,67 @@ export async function unmarkSalesOrderDeliveryOnlyAction(
     revalidatePath('/dashboard');
 
     return { success: true, grand_total: newGrandTotal };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Khusus Superadmin: Ubah SO referensi dan/atau alasan pada SO Delivery-Only.
+ * Perubahan otomatis tercatat di document_audit_log lewat trigger tabel sales_orders.
+ */
+export async function updateSalesOrderDeliveryOnlyMetaAction(
+  soId: string,
+  payload: { referenceSoId: string; reason: string },
+): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanReason = (payload.reason ?? '').trim();
+    if (!cleanReason) {
+      throw new Error('Alasan Delivery-Only wajib diisi.');
+    }
+
+    const { data: so, error: soErr } = await supabase
+      .from('sales_orders')
+      .select('id, customer_id, status, is_delivery_only')
+      .eq('id', soId)
+      .single();
+
+    if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
+    if (!so.is_delivery_only) {
+      throw new Error('Sales Order ini bukan berstatus Delivery-Only.');
+    }
+    if ((so.status ?? '').toLowerCase() === 'cancelled') {
+      throw new Error('Sales Order berstatus Cancelled tidak dapat diubah.');
+    }
+
+    const resolvedRef = await resolveValidReferenceSo(supabase, {
+      referenceSoId: payload.referenceSoId ?? '',
+      expectedCustomerId: so.customer_id,
+      excludeSoId: soId,
+    });
+
+    const { error: updErr } = await supabase
+      .from('sales_orders')
+      .update({
+        reference_so_id: resolvedRef.referenceSoId,
+        reference_invoice_id: resolvedRef.referenceInvoiceId,
+        delivery_only_reason: cleanReason,
+      })
+      .eq('id', soId);
+
+    if (updErr) throw updErr;
+
+    revalidatePath(`/dashboard/sales-orders/${soId}`);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/delivery-orders');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard');
+
+    return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

@@ -7,6 +7,7 @@ import {
   Calendar,
   Eye,
   FileEdit,
+  Lock,
   Plus,
   Printer,
   Receipt,
@@ -25,6 +26,7 @@ import {
   updateSalesOrderDateSuperAdminAction,
   markSalesOrderDeliveryOnlyAction,
   unmarkSalesOrderDeliveryOnlyAction,
+  updateSalesOrderDeliveryOnlyMetaAction,
 } from "./actions";
 import {
   isSoNotBilled,
@@ -282,7 +284,44 @@ export default function SalesOrderDetailClient({
   const [unmarkReason, setUnmarkReason] = useState("");
   const [isUnmarkingDo, setIsUnmarkingDo] = useState(false);
 
+  const [isEditDoMetaModalOpen, setIsEditDoMetaModalOpen] = useState(false);
+  const [editMetaRefSoId, setEditMetaRefSoId] = useState(
+    salesOrder.reference_so_id ?? "",
+  );
+  const [editMetaReason, setEditMetaReason] = useState(
+    salesOrder.delivery_only_reason ?? "",
+  );
+  const [isSavingDoMeta, setIsSavingDoMeta] = useState(false);
+
   const isNotBilled = isSoNotBilled(salesOrder, hasInvoice);
+  const itemsLockReason = hasInvoice
+    ? "Item terkunci (Invoice sudah terbit)"
+    : salesOrder.is_delivery_only && hasDO
+      ? "Item terkunci (DO sudah terbit)"
+      : null;
+
+  const handleSaveDeliveryOnlyMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editMetaRefSoId || !editMetaReason.trim()) {
+      toast.warning("SO Referensi dan alasan wajib diisi.");
+      return;
+    }
+    setIsSavingDoMeta(true);
+    try {
+      const res = await updateSalesOrderDeliveryOnlyMetaAction(salesOrder.id, {
+        referenceSoId: editMetaRefSoId,
+        reason: editMetaReason.trim(),
+      });
+      if (!res.success) throw new Error(res.error);
+      toast.success("Referensi & alasan Delivery-Only berhasil diperbarui.");
+      setIsEditDoMetaModalOpen(false);
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), "Gagal");
+    } finally {
+      setIsSavingDoMeta(false);
+    }
+  };
 
   const handleMarkDeliveryOnly = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -522,14 +561,24 @@ export default function SalesOrderDetailClient({
 
               {isSuperAdmin && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setIsItemsModalOpen(true)}
-                    className="btn-secondary text-xs"
-                  >
-                    <FileEdit className="w-3.5 h-3.5" />
-                    Edit Item
-                  </button>
+                  {itemsLockReason ? (
+                    <span
+                      title={itemsLockReason}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-500 cursor-not-allowed"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-slate-400" />
+                      {itemsLockReason}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsItemsModalOpen(true)}
+                      className="btn-secondary text-xs"
+                    >
+                      <FileEdit className="w-3.5 h-3.5" />
+                      Edit Item
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -642,7 +691,22 @@ export default function SalesOrderDetailClient({
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                           Pengiriman Pengganti (Delivery-Only — Tidak Ditagih)
                         </span>
-                        <StatusBadge tone="neutral">Rp 0 (Non-Omset)</StatusBadge>
+                        <div className="flex items-center gap-2">
+                          <StatusBadge tone="neutral">Rp 0 (Non-Omset)</StatusBadge>
+                          {isSuperAdmin && salesOrder.status !== "Cancelled" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditMetaRefSoId(salesOrder.reference_so_id ?? "");
+                                setEditMetaReason(salesOrder.delivery_only_reason ?? "");
+                                setIsEditDoMetaModalOpen(true);
+                              }}
+                              className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+                            >
+                              Ubah Referensi / Alasan
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                         <div>
@@ -1334,6 +1398,66 @@ export default function SalesOrderDetailClient({
           </form>
         </Modal>
 
+        {/* MODAL UBAH REFERENSI & ALASAN DELIVERY-ONLY (KHUSUS SUPERADMIN) */}
+        <Modal
+          isOpen={isEditDoMetaModalOpen && isSuperAdmin}
+          onClose={() => {
+            if (!isSavingDoMeta) setIsEditDoMetaModalOpen(false);
+          }}
+          title="Ubah Referensi & Alasan Delivery-Only (Superadmin)"
+        >
+          <form onSubmit={handleSaveDeliveryOnlyMeta} className="space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+              Perubahan SO referensi dan alasan pengiriman pengganti tercatat
+              otomatis pada audit trail dokumen.
+            </div>
+            <div>
+              <label className="label-modern">SO Referensi (Sudah Berinvoice) *</label>
+              <select
+                required
+                value={editMetaRefSoId}
+                onChange={(e) => setEditMetaRefSoId(e.target.value)}
+                className="input-modern mt-1 text-xs"
+              >
+                <option value="">-- Pilih SO Referensi --</option>
+                {referenceSoOptions.map((opt) => (
+                  <option key={opt.so_id} value={opt.so_id}>
+                    {opt.so_number} · INV {opt.invoice_number} (PO: {opt.po_number})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Alasan Delivery-Only *</label>
+              <textarea
+                required
+                rows={3}
+                value={editMetaReason}
+                onChange={(e) => setEditMetaReason(e.target.value)}
+                placeholder="Jelaskan alasan pengiriman pengganti..."
+                className="input-modern mt-1 text-xs"
+              />
+            </div>
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isSavingDoMeta}
+                onClick={() => setIsEditDoMetaModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingDoMeta}
+                className="btn-primary"
+              >
+                {isSavingDoMeta ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
         {/* MODAL EDIT / GANTI ITEM SO (KHUSUS SUPERADMIN) */}
         {isSuperAdmin && (
           <EditSalesOrderItemsModal
@@ -1343,7 +1467,9 @@ export default function SalesOrderDetailClient({
             soNumber={salesOrder.so_number}
             initialItems={items}
             initialGrandTotal={Number(salesOrder.grand_total ?? soItemsSubTotal)}
+            hasDO={hasDO}
             hasInvoice={hasInvoice}
+            isDeliveryOnly={Boolean(salesOrder.is_delivery_only)}
             products={allProducts}
             deliveredQtyByItem={deliveredQtyByItem}
             invoicedItemIds={invoicedItemIds}

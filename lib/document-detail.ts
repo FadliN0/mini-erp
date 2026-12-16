@@ -88,16 +88,22 @@ export async function fetchDocumentChain(
   let soId = seed.soId ?? null;
   let quotation: DocumentChainQuotation | null = null;
   let salesOrder: DocumentChainSalesOrder | null = null;
+  let soIsDeliveryOnly = false;
+  let soReferenceSoId: string | null = null;
 
   // Langkah 1: temukan SO & Quotation induk
   if (soId) {
     const { data: so } = await supabase
       .from('sales_orders')
-      .select('id, so_number, po_number, status, created_at, grand_total, quotation_id')
+      .select(
+        'id, so_number, po_number, status, created_at, grand_total, quotation_id, is_delivery_only, reference_so_id',
+      )
       .eq('id', soId)
       .maybeSingle();
 
     if (so) {
+      soIsDeliveryOnly = Boolean(so.is_delivery_only);
+      soReferenceSoId = so.reference_so_id ?? null;
       salesOrder = {
         id: so.id,
         so_number: so.so_number,
@@ -113,12 +119,16 @@ export async function fetchDocumentChain(
   } else if (quotationId) {
     const { data: so } = await supabase
       .from('sales_orders')
-      .select('id, so_number, po_number, status, created_at, grand_total')
+      .select(
+        'id, so_number, po_number, status, created_at, grand_total, is_delivery_only, reference_so_id',
+      )
       .eq('quotation_id', quotationId)
       .maybeSingle();
 
     if (so) {
       soId = so.id;
+      soIsDeliveryOnly = Boolean(so.is_delivery_only);
+      soReferenceSoId = so.reference_so_id ?? null;
       salesOrder = {
         id: so.id,
         so_number: so.so_number,
@@ -128,6 +138,25 @@ export async function fetchDocumentChain(
         grand_total: Number(so.grand_total ?? 0),
       };
     }
+  }
+
+  // Grup SO pembelian: SO Delivery-Only menyatu pembeliannya dengan SO referensi
+  let purchaseGroupSoIds: string[] = [];
+  if (soId) {
+    const groupRootSoId =
+      soIsDeliveryOnly && soReferenceSoId ? soReferenceSoId : soId;
+    const { data: siblingDoSos } = await supabase
+      .from('sales_orders')
+      .select('id')
+      .eq('reference_so_id', groupRootSoId)
+      .eq('is_delivery_only', true);
+    purchaseGroupSoIds = Array.from(
+      new Set([
+        soId,
+        groupRootSoId,
+        ...(siblingDoSos ?? []).map((s) => s.id),
+      ]),
+    );
   }
 
   // Langkah 2: ambil Quotation, DO, SO Items, Invoice, dan Pembelian secara paralel
@@ -160,11 +189,11 @@ export async function fetchDocumentChain(
           .eq('so_id', soId)
           .order('created_at', { ascending: false })
       : Promise.resolve({ data: [] as never[] }),
-    soId
+    purchaseGroupSoIds.length > 0
       ? supabase
           .from('purchases')
           .select('id, purchase_date, vendor_invoice_no, grand_total, vendors(name)')
-          .eq('so_id', soId)
+          .in('so_id', purchaseGroupSoIds)
           .order('purchase_date', { ascending: false })
           .order('created_at', { ascending: false })
       : Promise.resolve({ data: [] as never[] }),
