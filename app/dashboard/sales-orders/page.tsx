@@ -85,6 +85,7 @@ export default async function SalesOrderListPage({
   let query = supabase.from('sales_orders').select(
     `*,
     customers ( company_name ),
+    customer_addresses ( site_code, site_name, complete_address ),
     delivery_orders ( id ),
     invoices ( id, status, canceled_at ),
     purchases ( id )`,

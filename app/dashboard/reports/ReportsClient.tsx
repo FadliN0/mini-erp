@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   BarChart3,
@@ -118,9 +118,18 @@ function downloadCsv(
   URL.revokeObjectURL(url);
 }
 
+export type ReportSiteOption = {
+  id: string;
+  customer_id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+};
+
 export default function ReportsClient({
   initialCustomers,
   initialVendors,
+  initialSites = [],
   todayISO,
 }: {
   initialCustomers: Pick<
@@ -128,6 +137,7 @@ export default function ReportsClient({
     'id' | 'company_name' | 'logo_path'
   >[];
   initialVendors: Pick<Tables<'vendors'>, 'id' | 'name'>[];
+  initialSites?: ReportSiteOption[];
   todayISO: string;
 }) {
   const toast = useToast();
@@ -141,7 +151,35 @@ export default function ReportsClient({
   const [endDate, setEndDate] = useState(todayISO);
   const [asOfDate, setAsOfDate] = useState(todayISO);
   const [customerId, setCustomerId] = useState('');
+  const [siteId, setSiteId] = useState('');
   const [vendorId, setVendorId] = useState('');
+
+  const customerNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of initialCustomers) {
+      map.set(c.id, c.company_name);
+    }
+    return map;
+  }, [initialCustomers]);
+
+  const visibleSites = useMemo(() => {
+    if (!customerId) return initialSites;
+    return initialSites.filter((s) => s.customer_id === customerId);
+  }, [customerId, initialSites]);
+
+  const handleSelectCustomer = (nextCustomerId: string) => {
+    setCustomerId(nextCustomerId);
+    if (
+      siteId &&
+      !initialSites.some(
+        (s) =>
+          s.id === siteId &&
+          (!nextCustomerId || s.customer_id === nextCustomerId),
+      )
+    ) {
+      setSiteId('');
+    }
+  };
 
   // Hasil tiap laporan
   const [salesData, setSalesData] = useState<SalesReportResult | null>(null);
@@ -199,6 +237,7 @@ export default function ReportsClient({
       const res = await fetchReceivablesAsOfReportAction({
         asOfDate,
         customerId: customerId || undefined,
+        siteId: siteId || undefined,
       });
       if (!res.success) throw new Error(res.error);
       setReceivablesData(res.data);
@@ -236,6 +275,7 @@ export default function ReportsClient({
     try {
       const res = await fetchCustomerLedgerAction({
         customerId,
+        siteId: siteId || undefined,
         startDate,
         endDate,
       });
@@ -255,6 +295,7 @@ export default function ReportsClient({
         startDate,
         endDate,
         customerId: customerId || undefined,
+        siteId: siteId || undefined,
       });
       if (!res.success) throw new Error(res.error);
       let rows = res.data || [];
@@ -736,7 +777,7 @@ export default function ReportsClient({
             </span>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
               <label className="label-modern">Tanggal Potong (As-Of)</label>
               <input
@@ -750,13 +791,31 @@ export default function ReportsClient({
               <label className="label-modern">Pelanggan</label>
               <select
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onChange={(e) => handleSelectCustomer(e.target.value)}
                 className="input-modern mt-1"
               >
                 <option value="">-- Semua Pelanggan --</option>
                 {initialCustomers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Site Customer</label>
+              <select
+                value={siteId}
+                onChange={(e) => setSiteId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Site --</option>
+                {visibleSites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                    {!customerId && customerNameById.get(s.customer_id)
+                      ? ` (${customerNameById.get(s.customer_id)})`
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -777,6 +836,128 @@ export default function ReportsClient({
               <AgingStackedBar aging={receivablesData.totals} />
 
               <ReceivablesByCustomerBarChart data={receivablesData.byCustomer} />
+
+              {/* Ringkasan Aging per Site + Export CSV Aging Site */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800">
+                    Ringkasan Aging Piutang per Site per{' '}
+                    {fmtDateID(receivablesData.asOfDate)} (
+                    {receivablesData.bySite.length})
+                  </span>
+                  {receivablesData.bySite.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          [
+                            'Tanggal Potong',
+                            'Kode Site',
+                            'Nama Site',
+                            'Pelanggan',
+                            'Belum Jatuh Tempo',
+                            'Telat 1-30 Hari',
+                            'Telat 31-60 Hari',
+                            'Telat >60 Hari',
+                            'Total Piutang',
+                            'Jumlah Inv Overdue',
+                          ],
+                          receivablesData.bySite.map((s) => [
+                            receivablesData.asOfDate,
+                            s.site_code,
+                            `"${s.site_name}"`,
+                            `"${s.customer_name}"`,
+                            s.not_due,
+                            s.d1_30,
+                            s.d31_60,
+                            s.d60_plus,
+                            s.total,
+                            s.overdue_invoice_count,
+                          ]),
+                          `Aging_Per_Site_AsOf_${receivablesData.asOfDate}.csv`,
+                        )
+                      }
+                      className="btn-secondary text-xs"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export CSV Aging Site
+                    </button>
+                  )}
+                </div>
+
+                {receivablesData.bySite.length === 0 ? (
+                  <div className="p-8">
+                    <EmptyState
+                      icon={<AlertTriangle className="w-5 h-5" />}
+                      title="Tidak ada piutang per site"
+                      description="Tidak ditemukan saldo piutang pada tanggal potong tersebut."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[45vh] custom-scrollbar">
+                    <table className="erp-table min-w-[820px] text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th>Kode Site</th>
+                          <th>Nama Site</th>
+                          <th>Pelanggan</th>
+                          <th className="text-right">Belum JT</th>
+                          <th className="text-right text-amber-700">1–30 Hari</th>
+                          <th className="text-right text-rose-600">31–60 Hari</th>
+                          <th className="text-right text-rose-700">&gt;60 Hari</th>
+                          <th className="text-right">Total Piutang</th>
+                          <th className="text-center">Inv Overdue</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {receivablesData.bySite.map((s) => (
+                          <tr key={s.site_key}>
+                            <td className="whitespace-nowrap">
+                              {s.site_id ? (
+                                <span className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">
+                                  {s.site_code}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="font-medium text-slate-700">
+                              {s.site_name}
+                            </td>
+                            <td className="font-semibold text-slate-800">
+                              {s.customer_name}
+                            </td>
+                            <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
+                              {s.not_due > 0 ? fmtRp(s.not_due) : '—'}
+                            </td>
+                            <td className="text-right font-semibold text-amber-700 tabular-nums whitespace-nowrap">
+                              {s.d1_30 > 0 ? fmtRp(s.d1_30) : '—'}
+                            </td>
+                            <td className="text-right font-semibold text-rose-600 tabular-nums whitespace-nowrap">
+                              {s.d31_60 > 0 ? fmtRp(s.d31_60) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-rose-700 tabular-nums whitespace-nowrap">
+                              {s.d60_plus > 0 ? fmtRp(s.d60_plus) : '—'}
+                            </td>
+                            <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtRp(s.total)}
+                            </td>
+                            <td className="text-center tabular-nums">
+                              {s.overdue_invoice_count > 0 ? (
+                                <StatusBadge tone="danger">
+                                  {s.overdue_invoice_count} inv
+                                </StatusBadge>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
 
               {/* Ringkasan Aging per Customer + Export CSV Aging */}
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -956,6 +1137,7 @@ export default function ReportsClient({
                             'Tanggal Potong',
                             'No. Invoice',
                             'Pelanggan',
+                            'Kode Site',
                             'Tgl Invoice',
                             'Jatuh Tempo',
                             'Hari Telat',
@@ -972,6 +1154,7 @@ export default function ReportsClient({
                             receivablesData.asOfDate,
                             r.invoice_number,
                             `"${r.customer_name}"`,
+                            r.site_code || '-',
                             r.invoice_date,
                             r.due_date,
                             Math.max(0, r.days_past_due),
@@ -1010,6 +1193,7 @@ export default function ReportsClient({
                         <tr>
                           <th>No. Invoice</th>
                           <th>Pelanggan</th>
+                          <th>Site</th>
                           <th>Tgl Terbit</th>
                           <th>Jatuh Tempo</th>
                           <th className="text-center">Umur</th>
@@ -1043,6 +1227,18 @@ export default function ReportsClient({
                                   {inv.customer_name}
                                 </Link>
                               </div>
+                            </td>
+                            <td className="whitespace-nowrap">
+                              {inv.site_code ? (
+                                <span
+                                  title={inv.site_name ?? undefined}
+                                  className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded"
+                                >
+                                  {inv.site_code}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
                             </td>
                             <td className="text-slate-600 whitespace-nowrap tabular-nums">
                               {fmtDateID(inv.invoice_date)}
@@ -1423,6 +1619,7 @@ export default function ReportsClient({
       {activeReport === 'item-movement' && (
         <ProductsTab
           customersList={initialCustomers}
+          sitesList={initialSites}
           defaultStartDate={monthStart}
           defaultEndDate={todayISO}
         />
@@ -1441,18 +1638,34 @@ export default function ReportsClient({
               </span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
               <div>
                 <label className="label-modern">Pilih Pelanggan *</label>
                 <select
                   value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
+                  onChange={(e) => handleSelectCustomer(e.target.value)}
                   className="input-modern mt-1 font-semibold"
                 >
                   <option value="">-- Pilih Pelanggan --</option>
                   {initialCustomers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.company_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label-modern">Site Customer</label>
+                <select
+                  value={siteId}
+                  onChange={(e) => setSiteId(e.target.value)}
+                  disabled={!customerId}
+                  className="input-modern mt-1 disabled:opacity-50"
+                >
+                  <option value="">-- Semua Site --</option>
+                  {visibleSites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
                     </option>
                   ))}
                 </select>
@@ -1503,6 +1716,7 @@ export default function ReportsClient({
                           'Tanggal',
                           'Tipe',
                           'No. Dokumen',
+                          'Kode Site',
                           'Keterangan',
                           'Debit (Tagihan)',
                           'Kredit (Bayar)',
@@ -1513,6 +1727,7 @@ export default function ReportsClient({
                             ledgerData.startDate,
                             'SALDO AWAL',
                             '-',
+                            '-',
                             `Saldo sebelum ${ledgerData.startDate}`,
                             0,
                             0,
@@ -1522,6 +1737,7 @@ export default function ReportsClient({
                             e.date,
                             e.type === 'invoice' ? 'INVOICE' : 'PEMBAYARAN',
                             e.doc_number,
+                            e.site_code || '-',
                             `"${e.description}"`,
                             e.debit,
                             e.credit,
@@ -1564,6 +1780,9 @@ export default function ReportsClient({
                       </strong>
                       {ledgerData.customer.tax_id
                         ? ` · NPWP: ${ledgerData.customer.tax_id}`
+                        : ''}
+                      {ledgerData.siteFilter
+                        ? ` · Site: ${ledgerData.siteFilter.code} — ${ledgerData.siteFilter.name}`
                         : ''}
                     </p>
                   </div>
@@ -1625,6 +1844,7 @@ export default function ReportsClient({
                       <tr>
                         <th>Tanggal</th>
                         <th>No. Invoice</th>
+                        <th>Site</th>
                         <th>Keterangan</th>
                         <th className="text-right">Debit (Tagihan)</th>
                         <th className="text-right">Kredit (Bayar)</th>
@@ -1637,6 +1857,7 @@ export default function ReportsClient({
                           {fmtDateID(ledgerData.startDate)}
                         </td>
                         <td>—</td>
+                        <td>—</td>
                         <td>Saldo Awal sebelum periode</td>
                         <td className="text-right tabular-nums">—</td>
                         <td className="text-right tabular-nums">—</td>
@@ -1647,7 +1868,7 @@ export default function ReportsClient({
                       {ledgerData.entries.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={6}
+                            colSpan={7}
                             className="py-8 text-center text-slate-400"
                           >
                             Tidak ada mutasi invoice maupun pembayaran pada
@@ -1667,6 +1888,9 @@ export default function ReportsClient({
                               >
                                 {entry.doc_number}
                               </Link>
+                            </td>
+                            <td className="font-mono text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+                              {entry.site_code || '—'}
                             </td>
                             <td className="text-slate-700">
                               {entry.description}
@@ -1705,7 +1929,7 @@ export default function ReportsClient({
             </span>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
             <div>
               <label className="label-modern">Filter Kondisi</label>
               <select
@@ -1726,13 +1950,31 @@ export default function ReportsClient({
               <label className="label-modern">Pelanggan</label>
               <select
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onChange={(e) => handleSelectCustomer(e.target.value)}
                 className="input-modern mt-1"
               >
                 <option value="">-- Semua Pelanggan --</option>
                 {initialCustomers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-modern">Site Customer</label>
+              <select
+                value={siteId}
+                onChange={(e) => setSiteId(e.target.value)}
+                className="input-modern mt-1"
+              >
+                <option value="">-- Semua Site --</option>
+                {visibleSites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                    {!customerId && customerNameById.get(s.customer_id)
+                      ? ` (${customerNameById.get(s.customer_id)})`
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -1780,6 +2022,7 @@ export default function ReportsClient({
                         [
                           'Tanggal SO',
                           'Klien',
+                          'Kode Site',
                           'No. PO',
                           'No. SO',
                           'No. DO',
@@ -1811,6 +2054,7 @@ export default function ReportsClient({
                           return [
                             fmtDateID(item.so_date),
                             `"${item.company_name || ''}"`,
+                            item.site_code || '-',
                             item.po_number || '-',
                             item.so_number ?? '',
                             `"${item.do_numbers || ''}"`,
@@ -1854,6 +2098,7 @@ export default function ReportsClient({
                       <tr>
                         <th>Tanggal SO</th>
                         <th>Pelanggan</th>
+                        <th>Site</th>
                         <th>SO / PO</th>
                         <th>Pengiriman (DO)</th>
                         <th>Penagihan (INV)</th>
@@ -1902,6 +2147,18 @@ export default function ReportsClient({
                                   {item.company_name || '-'}
                                 </span>
                               </div>
+                            </td>
+                            <td className="whitespace-nowrap">
+                              {item.site_code ? (
+                                <span
+                                  title={item.site_name ?? undefined}
+                                  className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded"
+                                >
+                                  {item.site_code}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
                             </td>
                             <td className="whitespace-nowrap">
                               <Link

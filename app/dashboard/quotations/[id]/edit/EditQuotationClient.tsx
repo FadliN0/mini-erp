@@ -128,18 +128,37 @@ export default function EditQuotationClient({
     }
   };
 
+  const hasCodedSites = addressesList.some((a) =>
+    Boolean(a.site_code?.trim()),
+  );
+
   const handleCustomerChange = async (custId: string) => {
     setSelectedCustomerId(custId);
     setSelectedAddressId("");
+    if (!custId) {
+      setAddressesList([]);
+      return;
+    }
     const { data: addrs } = await supabase
       .from("customer_addresses")
       .select("*")
-      .eq("customer_id", custId);
-    if (addrs) {
+      .eq("customer_id", custId)
+      .eq("is_active", true)
+      .order("site_code", { ascending: true, nullsFirst: false })
+      .order("is_default", { ascending: false });
+    if (addrs && addrs.length > 0) {
       setAddressesList(addrs);
-      const def = addrs.find((a) => a.is_default);
-      if (def) setSelectedAddressId(def.id);
-      else if (addrs.length > 0) setSelectedAddressId(addrs[0].id);
+      const codedAddrs = addrs.filter((a) => Boolean(a.site_code?.trim()));
+      if (codedAddrs.length === 1) {
+        setSelectedAddressId(codedAddrs[0].id);
+      } else if (codedAddrs.length > 1) {
+        setSelectedAddressId("");
+      } else {
+        const def = addrs.find((a) => a.is_default);
+        setSelectedAddressId(def ? def.id : addrs[0].id);
+      }
+    } else {
+      setAddressesList([]);
     }
   };
 
@@ -378,7 +397,10 @@ export default function EditQuotationClient({
                 </select>
               </div>
               <div>
-                <label className="label-modern">Alamat Pengiriman / Site</label>
+                <label className="label-modern">
+                  Alamat Pengiriman / Kode Site{' '}
+                  {hasCodedSites && <span className="text-rose-500">*</span>}
+                </label>
                 <select
                   required
                   value={selectedAddressId}
@@ -386,13 +408,36 @@ export default function EditQuotationClient({
                   disabled={!selectedCustomerId}
                   className="input-modern disabled:opacity-50"
                 >
-                  <option value="">-- Pilih Alamat Tersedia --</option>
-                  {addressesList.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      [{a.address_type}] {a.pic_name} - {a.complete_address}
-                    </option>
-                  ))}
+                  <option value="">
+                    {!selectedCustomerId
+                      ? '-- Pilih Perusahaan Terlebih Dahulu --'
+                      : hasCodedSites
+                        ? '-- Pilih Kode Site / Alamat Pengiriman --'
+                        : '-- Pilih Alamat Tersedia --'}
+                  </option>
+                  {addressesList.map((a) => {
+                    const code = a.site_code?.trim();
+                    const sName = a.site_name?.trim();
+                    const inactiveSuffix = !a.is_active ? ' (Nonaktif)' : '';
+                    const label = code
+                      ? `${code}${sName ? ` — ${sName}` : ''} · [${a.address_type}] ${a.pic_name} - ${a.complete_address}${inactiveSuffix}`
+                      : `[${a.address_type}] ${a.pic_name} - ${a.complete_address}${hasCodedSites ? ' (Tanpa Kode Site)' : ''}${inactiveSuffix}`;
+                    return (
+                      <option
+                        key={a.id}
+                        value={a.id}
+                        disabled={hasCodedSites && !code && a.id !== initialAddressId}
+                      >
+                        {label}
+                      </option>
+                    );
+                  })}
                 </select>
+                {hasCodedSites && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Pelanggan ini memiliki Kode Site; alamat baru tanpa kode site dinonaktifkan.
+                  </p>
+                )}
               </div>
             </div>
           </div>

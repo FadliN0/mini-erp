@@ -66,7 +66,9 @@ export default async function DeliveryOrderCreatePage({
       .in('id', soItemIds),
   ]);
 
-  const availableAddresses = addressesRes.data || [];
+  const availableAddresses = (addressesRes.data || []).filter(
+    (a) => a.is_active || a.id === salesOrder?.address_id,
+  );
   const itemDetails = itemDetailsRes.data;
 
   // === Sisanya SAMA seperti kodemu ===

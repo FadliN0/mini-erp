@@ -21,6 +21,9 @@ export interface CustomerAddressRow {
   pic_phone: string | null;
   complete_address: string;
   is_default: boolean | null;
+  site_code?: string | null;
+  site_name?: string | null;
+  is_active?: boolean;
 }
 
 export interface CustomerEditable {
@@ -50,6 +53,9 @@ type AddressDraft = {
   pic_phone: string;
   complete_address: string;
   is_default: boolean;
+  site_code: string;
+  site_name: string;
+  is_active: boolean;
 };
 
 type FormState = {
@@ -70,6 +76,9 @@ const EMPTY_ADDRESS: AddressDraft = {
   pic_phone: '',
   complete_address: '',
   is_default: true,
+  site_code: '',
+  site_name: '',
+  is_active: true,
 };
 
 function buildInitialState(
@@ -94,6 +103,9 @@ function buildInitialState(
               pic_phone: addr.pic_phone || '',
               complete_address: addr.complete_address,
               is_default: addr.is_default ?? false,
+              site_code: addr.site_code || '',
+              site_name: addr.site_name || '',
+              is_active: addr.is_active ?? true,
             }))
           : [{ ...EMPTY_ADDRESS }],
     };
@@ -219,6 +231,9 @@ export default function CustomerFormModal({
           pic_phone: '',
           complete_address: '',
           is_default: false,
+          site_code: '',
+          site_name: '',
+          is_active: true,
         },
       ],
     }));
@@ -231,14 +246,74 @@ export default function CustomerFormModal({
     }));
   };
 
+  const existingSiteOptions = (() => {
+    const byCode = new Map<string, string>();
+    for (const a of formData.addresses) {
+      const code = a.site_code.trim().toUpperCase();
+      if (!code) continue;
+      const name = a.site_name.trim();
+      const prev = byCode.get(code) ?? '';
+      if (!prev && name) byCode.set(code, name);
+      else if (!byCode.has(code)) byCode.set(code, name);
+    }
+    return Array.from(byCode.entries())
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  })();
+
   const updateAddressField = (
     index: number,
-    field: 'address_type' | 'pic_name' | 'pic_phone' | 'complete_address',
+    field:
+      | 'address_type'
+      | 'pic_name'
+      | 'pic_phone'
+      | 'complete_address'
+      | 'site_code'
+      | 'site_name',
     value: string,
   ) => {
     setFormData((prev) => {
       const updated = [...prev.addresses];
-      updated[index] = { ...updated[index], [field]: value };
+      const current = updated[index];
+      const next = { ...current, [field]: value };
+      if (field === 'site_code' && !current.site_name.trim()) {
+        const matched = existingSiteOptions.find(
+          (o) => o.code === value.trim().toUpperCase(),
+        );
+        if (matched?.name) {
+          next.site_name = matched.name;
+        }
+      }
+      updated[index] = next;
+      return { ...prev, addresses: updated };
+    });
+  };
+
+  const duplicateAddressForNewPic = (index: number) => {
+    setFormData((prev) => {
+      const src = prev.addresses[index];
+      if (!src) return prev;
+      const copy: AddressDraft = {
+        id: '',
+        address_type: src.address_type,
+        pic_name: '',
+        pic_phone: '',
+        complete_address: src.complete_address,
+        is_default: false,
+        site_code: src.site_code,
+        site_name: src.site_name,
+        is_active: true,
+      };
+      const next = [...prev.addresses];
+      next.splice(index + 1, 0, copy);
+      return { ...prev, addresses: next };
+    });
+  };
+
+  const toggleAddressActive = (index: number, checked: boolean) => {
+    setFormData((prev) => {
+      const updated = [...prev.addresses];
+      updated[index] = { ...updated[index], is_active: checked };
       return { ...prev, addresses: updated };
     });
   };
@@ -467,7 +542,7 @@ export default function CustomerFormModal({
         <div>
           <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-3.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              2. Daftar Alamat &amp; PIC Klien
+              2. Daftar Alamat, Site &amp; PIC Klien
             </h3>
             <button
               type="button"
@@ -478,6 +553,15 @@ export default function CustomerFormModal({
             </button>
           </div>
           <div className="space-y-3.5">
+            {existingSiteOptions.length > 0 && (
+              <datalist id="customer-site-codes-datalist">
+                {existingSiteOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.name ? `${opt.code} — ${opt.name}` : opt.code}
+                  </option>
+                ))}
+              </datalist>
+            )}
             {formData.addresses.map((addr, index) => (
               <div
                 key={index}
@@ -538,6 +622,50 @@ export default function CustomerFormModal({
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                  <div>
+                    <label className="label-modern">Kode Site (Opsional)</label>
+                    <input
+                      type="text"
+                      list="customer-site-codes-datalist"
+                      value={addr.site_code}
+                      onChange={(e) =>
+                        updateAddressField(
+                          index,
+                          'site_code',
+                          e.target.value.toUpperCase(),
+                        )
+                      }
+                      className="input-modern mt-1 font-mono font-bold uppercase"
+                      placeholder="Mis. TBG (kosongkan utk HO)"
+                    />
+                  </div>
+                  <div>
+                    <label className="label-modern">Nama Site (Opsional)</label>
+                    <input
+                      type="text"
+                      value={addr.site_name}
+                      onChange={(e) =>
+                        updateAddressField(index, 'site_name', e.target.value)
+                      }
+                      className="input-modern mt-1"
+                      placeholder="Mis. Site Tabang"
+                    />
+                  </div>
+                  <div className="flex items-end pb-1.5">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={addr.is_active}
+                        onChange={(e) =>
+                          toggleAddressActive(index, e.target.checked)
+                        }
+                        className="w-4 h-4 accent-blue-600"
+                      />
+                      Alamat / Site Aktif
+                    </label>
+                  </div>
+                </div>
                 <div>
                   <label className="label-modern">
                     Alamat Lengkap Site / Kantor
@@ -556,6 +684,15 @@ export default function CustomerFormModal({
                     className="input-modern mt-1 resize-none"
                     placeholder="Jln. Raya Proyek Site A..."
                   />
+                </div>
+                <div className="mt-2.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => duplicateAddressForNewPic(index)}
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 bg-blue-50/70 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors"
+                  >
+                    + Tambah PIC di Alamat/Site Ini
+                  </button>
                 </div>
               </div>
             ))}

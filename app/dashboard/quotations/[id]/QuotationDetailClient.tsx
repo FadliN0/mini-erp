@@ -85,6 +85,7 @@ type QuotationDetailClientProps = {
   initialQuotation: Tables<"quotations">;
   customer: Tables<"customers"> | null;
   address: Tables<"customer_addresses"> | null;
+  site?: { id: string; code: string; name: string } | null;
   items: QuotationItemWithProduct[];
   initialExistingSO: ExistingSO | null;
   signatureUrl?: string | null;
@@ -99,6 +100,7 @@ export default function QuotationDetailClient({
   initialQuotation,
   customer,
   address,
+  site = null,
   items,
   initialExistingSO,
   signatureUrl,
@@ -404,6 +406,15 @@ export default function QuotationDetailClient({
           statusBadge={
             <div className="flex flex-wrap items-center gap-1.5">
               <QuotationStatusBadge status={quotation.status} />
+              {site?.code && (
+                <StatusBadge
+                  tone="info"
+                  className="font-mono"
+                  title={site.name}
+                >
+                  Site: {site.code} — {site.name}
+                </StatusBadge>
+              )}
               {isLost && <QuotationLostBadge ageDays={lostInfo.ageDays} />}
               {isLocked && (
                 <StatusBadge tone="neutral">

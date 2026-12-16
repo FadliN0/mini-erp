@@ -79,6 +79,13 @@ export default async function QuotationDetailPage({
   const existingSO = soRes.data;
   const customer = customerRes.data;
   const address = addressRes.data;
+  const site = address?.site_code?.trim()
+    ? {
+        id: address.id,
+        code: address.site_code.trim(),
+        name: address.site_name?.trim() || address.complete_address,
+      }
+    : null;
   const items = itemsRes.data || [];
 
   // Snapshot ttd dulu; jika belum terisi (Draft, QO lama, atau ttd baru di-upload belakangan),
@@ -143,6 +150,7 @@ export default async function QuotationDetailPage({
       initialQuotation={quotation}
       customer={customer}
       address={address}
+      site={site}
       items={items}
       initialExistingSO={existingSO}
       signatureUrl={signatureUrl}

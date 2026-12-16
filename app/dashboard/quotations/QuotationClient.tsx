@@ -26,6 +26,10 @@ import {
 
 type QuotationListRow = Tables<'quotations'> & {
   customers: Pick<Tables<'customers'>, 'company_name'> | null;
+  customer_addresses: Pick<
+    Tables<'customer_addresses'>,
+    'site_code' | 'site_name' | 'complete_address'
+  > | null;
 };
 
 type QuotationClientProps = {
@@ -152,6 +156,27 @@ export default function QuotationClient({
             )}
           </span>
         ),
+      },
+      {
+        id: 'site',
+        header: 'Site',
+        enableSorting: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => {
+          const addr = row.original.customer_addresses;
+          const code = addr?.site_code?.trim();
+          if (!code) {
+            return <span className="text-xs text-slate-400">—</span>;
+          }
+          return (
+            <span
+              title={addr?.site_name?.trim() || addr?.complete_address || code}
+              className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded whitespace-nowrap"
+            >
+              {code}
+            </span>
+          );
+        },
       },
       {
         accessorKey: 'grand_total',

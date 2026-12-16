@@ -23,7 +23,14 @@ import {
 
 type InvoiceListRow = Tables<"invoices"> & {
   customers: Pick<Tables<"customers">, "company_name"> | null;
-  sales_orders: Pick<Tables<"sales_orders">, "so_number"> | null;
+  sales_orders:
+    | (Pick<Tables<"sales_orders">, "so_number"> & {
+        customer_addresses?: Pick<
+          Tables<"customer_addresses">,
+          "site_code" | "site_name" | "complete_address"
+        > | null;
+      })
+    | null;
   payments?: Pick<Tables<"payments">, "amount_paid">[] | null;
 };
 
@@ -374,6 +381,27 @@ export default function InvoiceClient({
             )}
           </span>
         ),
+      },
+      {
+        id: "site",
+        header: "Site",
+        enableSorting: false,
+        meta: { align: "center" },
+        cell: ({ row }) => {
+          const addr = row.original.sales_orders?.customer_addresses;
+          const code = addr?.site_code?.trim();
+          if (!code) {
+            return <span className="text-xs text-slate-400">—</span>;
+          }
+          return (
+            <span
+              title={addr?.site_name?.trim() || addr?.complete_address || code}
+              className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded whitespace-nowrap"
+            >
+              {code}
+            </span>
+          );
+        },
       },
       {
         accessorKey: "created_at",

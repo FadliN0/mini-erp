@@ -83,6 +83,7 @@ type InvoiceDetailClientProps = {
   salesOrder: Tables<"sales_orders"> | null;
   customer: Tables<"customers"> | null;
   billingAddress: Tables<"customer_addresses"> | null;
+  site?: { id: string; code: string; name: string } | null;
   items: InvoiceDetailItem[];
   paymentsHistory: Tables<"payments">[];
   allAddresses: Pick<
@@ -128,6 +129,7 @@ export default function InvoiceDetailClient({
   salesOrder,
   customer,
   billingAddress,
+  site = null,
   items,
   paymentsHistory,
   allAddresses,
@@ -652,8 +654,13 @@ export default function InvoiceDetailClient({
           title={invoice.invoice_number}
           subtitle={`${customer?.company_name || "-"} · PO: ${salesOrder?.po_number || "-"}`}
           statusBadge={
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <InvoiceStatusBadge status={invoice.status || "Unpaid"} />
+              {site?.code && (
+                <StatusBadge tone="info" className="font-mono" title={site.name}>
+                  Site: {site.code} — {site.name}
+                </StatusBadge>
+              )}
               {isOverdue && (
                 <StatusBadge tone="danger" className="font-bold">
                   OVERDUE

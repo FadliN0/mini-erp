@@ -76,7 +76,7 @@ export default async function SalesOrderDetailPage({
     salesOrder.customer_id
       ? supabase
           .from('customer_addresses')
-          .select('id, address_type, complete_address, pic_name, pic_phone')
+          .select('id, address_type, complete_address, pic_name, pic_phone, is_active')
           .eq('customer_id', salesOrder.customer_id)
       : Promise.resolve({ data: [] }),
     supabase.auth.getUser(),
@@ -175,16 +175,28 @@ export default async function SalesOrderDetailPage({
       inv.status?.toLowerCase() !== 'canceled',
   );
 
+  const site = addressRes.data?.site_code?.trim()
+    ? {
+        id: addressRes.data.id,
+        code: addressRes.data.site_code.trim(),
+        name: addressRes.data.site_name?.trim() || addressRes.data.complete_address,
+      }
+    : null;
+  const activeCustomerAddresses = (allAddressesRes.data || []).filter(
+    (a) => a.is_active || a.id === salesOrder.address_id,
+  );
+
   return (
     <SalesOrderDetailClient
       salesOrder={salesOrder}
       customer={customerRes.data}
       address={addressRes.data}
+      site={site}
       items={items}
       hasDO={hasDO}
       hasInvoice={hasInvoice}
       initialFranco={quotationRes.data?.franco ?? ''}
-      customerAddresses={allAddressesRes.data || []}
+      customerAddresses={activeCustomerAddresses}
       relatedPurchases={documentChain.purchases}
       userRole={userRole}
       allProducts={allProducts}

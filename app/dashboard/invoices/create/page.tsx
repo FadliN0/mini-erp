@@ -81,8 +81,11 @@ export default async function CreateInvoicePage({
   if (customerIds.length > 0) {
     const { data: addrs } = await supabase
       .from('customer_addresses')
-      .select('id, customer_id, address_type, complete_address, pic_name, pic_phone')
+      .select(
+        'id, customer_id, address_type, complete_address, pic_name, pic_phone, is_active',
+      )
       .in('customer_id', customerIds)
+      .eq('is_active', true)
       .order('is_default', { ascending: false });
 
     for (const a of addrs ?? []) {
@@ -126,6 +129,13 @@ export default async function CreateInvoicePage({
 
       const subTotal = items.reduce((s, it) => s + it.total_price, 0);
 
+      const custAddrs = addressesByCustomer.get(so.customer_id) ?? [];
+      const defaultBillingAddrId =
+        custAddrs.find((a) => a.address_type?.toLowerCase() === 'billing')
+          ?.id ||
+        custAddrs[0]?.id ||
+        so.address_id;
+
       return {
         id: so.id,
         so_number: so.so_number,
@@ -133,12 +143,12 @@ export default async function CreateInvoicePage({
         created_at: so.created_at,
         customer_id: so.customer_id,
         customer_name: custRel?.company_name ?? '-',
-        default_address_id: so.address_id,
+        default_address_id: defaultBillingAddrId,
         initial_franco: qoRel?.franco ?? '',
         grand_total: Number(so.grand_total ?? subTotal),
         sub_total: subTotal,
         items,
-        addresses: addressesByCustomer.get(so.customer_id) ?? [],
+        addresses: custAddrs,
       };
     },
   );

@@ -34,6 +34,13 @@ export function toMonthKey(year: number, month1To12: number): string {
   return `${year}-${String(month1To12).padStart(2, '0')}`;
 }
 
+export type ReportingSiteAddressLike = {
+  id?: string;
+  site_code?: string | null;
+  site_name?: string | null;
+  complete_address?: string | null;
+};
+
 export type ReportingInvoiceLike = {
   id: string;
   invoice_number?: string | null;
@@ -46,6 +53,22 @@ export type ReportingInvoiceLike = {
   customers?:
     | { id?: string; company_name?: string | null; logo_path?: string | null }
     | Array<{ id?: string; company_name?: string | null; logo_path?: string | null }>
+    | null;
+  sales_orders?:
+    | {
+        address_id?: string | null;
+        customer_addresses?:
+          | ReportingSiteAddressLike
+          | ReportingSiteAddressLike[]
+          | null;
+      }
+    | Array<{
+        address_id?: string | null;
+        customer_addresses?:
+          | ReportingSiteAddressLike
+          | ReportingSiteAddressLike[]
+          | null;
+      }>
     | null;
 };
 
@@ -131,6 +154,9 @@ export type AsOfReceivableInvoice = {
   customer_id: string;
   customer_name: string;
   customer_logo_path: string | null;
+  site_id: string | null;
+  site_code: string | null;
+  site_name: string | null;
   invoice_date: string;
   due_date: string;
   grand_total: number;
@@ -153,12 +179,28 @@ export type AsOfAgingCustomer = {
   overdue_invoice_count: number;
 };
 
+export type AsOfAgingSite = {
+  site_key: string;
+  site_id: string | null;
+  site_code: string;
+  site_name: string;
+  customer_id: string;
+  customer_name: string;
+  not_due: number;
+  d1_30: number;
+  d31_60: number;
+  d60_plus: number;
+  total: number;
+  overdue_invoice_count: number;
+};
+
 export type AsOfReceivablesResult = {
   asOfDate: string;
   totals: AgingBucketTotals;
   totalOverdue: number;
   overdueInvoiceCount: number;
   byCustomer: AsOfAgingCustomer[];
+  bySite: AsOfAgingSite[];
   invoices: AsOfReceivableInvoice[];
 };
 
@@ -172,6 +214,7 @@ export function computeReceivablesAsOf(
   payments: ReportingPaymentLike[],
   asOfDate: string,
   customerFilterId?: string,
+  siteFilterId?: string,
 ): AsOfReceivablesResult {
   const paidAsOfByInvoice = new Map<string, number>();
   for (const p of payments) {
@@ -194,11 +237,30 @@ export function computeReceivablesAsOf(
   let overdueInvoiceCount = 0;
 
   const customerMap = new Map<string, AsOfAgingCustomer>();
+  const siteMap = new Map<string, AsOfAgingSite>();
+  const siteHasExplicitName = new Set<string>();
   const openInvoices: AsOfReceivableInvoice[] = [];
 
   for (const inv of invoices) {
     if (!isActiveInvoiceStatus(inv.status)) continue;
     if (customerFilterId && inv.customer_id !== customerFilterId) continue;
+
+    const cust = unwrapOne(inv.customers);
+    const customerId = inv.customer_id ?? cust?.id ?? 'unknown';
+    const customerName = cust?.company_name?.trim() || '-';
+    const customerLogoPath = cust?.logo_path ?? null;
+
+    const soRel = unwrapOne(inv.sales_orders);
+    const soAddr = soRel ? unwrapOne(soRel.customer_addresses) : null;
+    const rawSiteCode = soAddr?.site_code?.trim().toUpperCase() || null;
+    const siteId = rawSiteCode ? `${customerId}::${rawSiteCode}` : null;
+    const siteCode = rawSiteCode;
+    const explicitSiteName = soAddr?.site_name?.trim() || null;
+    const siteName = rawSiteCode
+      ? explicitSiteName || soAddr?.complete_address?.trim() || null
+      : null;
+
+    if (siteFilterId && siteId !== siteFilterId) continue;
 
     const invDate = toJakartaDateKey(inv.created_at, asOfDate);
     if (!invDate || invDate > asOfDate) continue;
@@ -207,11 +269,6 @@ export function computeReceivablesAsOf(
     const paidAsOf = paidAsOfByInvoice.get(inv.id) ?? 0;
     const balance = Math.max(0, grandTotal - paidAsOf);
     if (balance <= 0) continue;
-
-    const cust = unwrapOne(inv.customers);
-    const customerId = inv.customer_id ?? cust?.id ?? 'unknown';
-    const customerName = cust?.company_name?.trim() || '-';
-    const customerLogoPath = cust?.logo_path ?? null;
 
     const dueDate = toJakartaDateKey(inv.due_date, asOfDate) || asOfDate;
     const daysPastDue = diffCalendarDays(asOfDate, dueDate);
@@ -254,12 +311,39 @@ export function computeReceivablesAsOf(
     if (daysPastDue > 0) agg.overdue_invoice_count += 1;
     customerMap.set(customerId, agg);
 
+    const siteKey = siteId ?? `${customerId}::no_site`;
+    const siteAgg = siteMap.get(siteKey) ?? {
+      site_key: siteKey,
+      site_id: siteId,
+      site_code: siteCode ?? '—',
+      site_name: siteName ?? 'Tanpa Site',
+      customer_id: customerId,
+      customer_name: customerName,
+      not_due: 0,
+      d1_30: 0,
+      d31_60: 0,
+      d60_plus: 0,
+      total: 0,
+      overdue_invoice_count: 0,
+    };
+    if (explicitSiteName && !siteHasExplicitName.has(siteKey)) {
+      siteAgg.site_name = explicitSiteName;
+      siteHasExplicitName.add(siteKey);
+    }
+    siteAgg[bucket] += balance;
+    siteAgg.total += balance;
+    if (daysPastDue > 0) siteAgg.overdue_invoice_count += 1;
+    siteMap.set(siteKey, siteAgg);
+
     openInvoices.push({
       invoice_id: inv.id,
       invoice_number: inv.invoice_number ?? '-',
       customer_id: customerId,
       customer_name: customerName,
       customer_logo_path: customerLogoPath,
+      site_id: siteId,
+      site_code: siteCode,
+      site_name: siteName,
       invoice_date: invDate,
       due_date: dueDate,
       grand_total: grandTotal,
@@ -274,6 +358,9 @@ export function computeReceivablesAsOf(
   const byCustomer = Array.from(customerMap.values()).sort(
     (a, b) => b.total - a.total,
   );
+  const bySite = Array.from(siteMap.values()).sort(
+    (a, b) => b.total - a.total,
+  );
   openInvoices.sort((a, b) => b.days_past_due - a.days_past_due);
 
   return {
@@ -282,6 +369,7 @@ export function computeReceivablesAsOf(
     totalOverdue,
     overdueInvoiceCount,
     byCustomer,
+    bySite,
     invoices: openInvoices,
   };
 }

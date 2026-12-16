@@ -171,14 +171,31 @@ export default function CustomersClient({
         cell: ({ row }) => {
           const addrs = row.original.customer_addresses || [];
           const primary = addrs.find((a) => a.is_default) || addrs[0];
+          const siteCodes = Array.from(
+            new Set(
+              addrs
+                .filter((a) => a.is_active !== false && a.site_code?.trim())
+                .map((a) => a.site_code!.trim()),
+            ),
+          );
           return (
-            <div className="max-w-xs">
+            <div className="max-w-xs space-y-1">
               <p className="text-xs text-slate-600 truncate">
                 {primary?.complete_address || 'Belum ada alamat'}
               </p>
-              <span className="text-[11px] text-slate-400">
-                {addrs.length} alamat terdaftar
-              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] text-slate-400">
+                  {addrs.length} alamat terdaftar
+                </span>
+                {siteCodes.map((code) => (
+                  <span
+                    key={code}
+                    className="inline-block font-mono text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded"
+                  >
+                    {code}
+                  </span>
+                ))}
+              </div>
             </div>
           );
         },

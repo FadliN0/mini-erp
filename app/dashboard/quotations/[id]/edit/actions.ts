@@ -33,7 +33,7 @@ export async function updateQuotationAction(
 
     const { data: existing, error: fetchErr } = await supabase
       .from('quotations')
-      .select('status, customer_id, created_at, lost_reset_at')
+      .select('status, customer_id, address_id, created_at, lost_reset_at')
       .eq('id', id)
       .single();
     if (fetchErr || !existing) throw new Error('Quotation tidak ditemukan.');
@@ -58,6 +58,31 @@ export async function updateQuotationAction(
           'Pelanggan yang dipilih sedang nonaktif dan tidak dapat dipakai.',
         );
       }
+    }
+
+    // Validasi alamat / kode site pelanggan
+    const { data: custAddresses, error: addrErr } = await supabase
+      .from('customer_addresses')
+      .select('id, site_code, is_active')
+      .eq('customer_id', payload.customerId);
+    if (addrErr) throw addrErr;
+    const pickedAddr = (custAddresses ?? []).find(
+      (a) =>
+        a.id === payload.addressId &&
+        (a.is_active || a.id === existing.address_id),
+    );
+    if (!pickedAddr) {
+      throw new Error(
+        'Alamat / Site yang dipilih tidak valid, tidak aktif, atau bukan milik pelanggan ini.',
+      );
+    }
+    const hasCodedSites = (custAddresses ?? []).some(
+      (a) => a.is_active && Boolean(a.site_code?.trim()),
+    );
+    if (hasCodedSites && !pickedAddr.site_code?.trim()) {
+      throw new Error(
+        'Pelanggan ini memiliki Kode Site aktif. Pilih alamat pengiriman yang memiliki Kode Site.',
+      );
     }
 
     // Jika ada produk baru ditambahkan (bukan bagian dari item lama), pastikan produk aktif

@@ -31,10 +31,18 @@ function downloadBlob(
 
 export default function ProductsTab({
   customersList,
+  sitesList = [],
   defaultStartDate,
   defaultEndDate,
 }: {
   customersList: Pick<Tables<'customers'>, 'id' | 'company_name' | 'logo_path'>[];
+  sitesList?: Array<{
+    id: string;
+    customer_id: string;
+    code: string;
+    name: string;
+    is_active: boolean;
+  }>;
   defaultStartDate: string;
   defaultEndDate: string;
 }) {
@@ -46,21 +54,41 @@ export default function ProductsTab({
     return map;
   }, [customersList]);
 
+  const customerNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of customersList) {
+      map.set(c.id, c.company_name);
+    }
+    return map;
+  }, [customersList]);
+
   const toast = useToast();
   const [productSearch, setProductSearch] = useState('');
   const [selectedProductCustomerId, setSelectedProductCustomerId] =
     useState('');
+  const [selectedSiteId, setSelectedSiteId] = useState('');
   const [startDate, setStartDate] = useState(defaultStartDate);
   const [endDate, setEndDate] = useState(defaultEndDate);
   const [productHistory, setProductHistory] = useState<ProductHistoryRow[]>([]);
   const [productLoading, setProductLoading] = useState(false);
   const [hasSearchedProduct, setHasSearchedProduct] = useState(false);
 
+  const visibleSites = useMemo(() => {
+    if (!selectedProductCustomerId) return sitesList;
+    return sitesList.filter((s) => s.customer_id === selectedProductCustomerId);
+  }, [selectedProductCustomerId, sitesList]);
+
   const fetchProductHistory = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!productSearch.trim() && !selectedProductCustomerId && !startDate && !endDate) {
+    if (
+      !productSearch.trim() &&
+      !selectedProductCustomerId &&
+      !selectedSiteId &&
+      !startDate &&
+      !endDate
+    ) {
       return toast.warning(
-        'Silakan isi rentang tanggal, pilih klien, atau ketik Part Code / Nama barang.',
+        'Silakan isi rentang tanggal, pilih klien/site, atau ketik Part Code / Nama barang.',
       );
     }
 
@@ -70,6 +98,7 @@ export default function ProductsTab({
       const res = await fetchProductHistoryAction({
         search: productSearch,
         customerId: selectedProductCustomerId,
+        siteId: selectedSiteId || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       });
@@ -92,6 +121,7 @@ export default function ProductsTab({
     const headers = [
       'Tanggal SO',
       'Klien',
+      'Kode Site',
       'No. SO',
       'Part Number',
       'Nama Barang',
@@ -123,6 +153,7 @@ export default function ProductsTab({
           ? fmtDateID(item.sales_orders.created_at)
           : '-',
         `"${item.sales_orders?.customers?.company_name || '-'}"`,
+        item.sales_orders?.customer_addresses?.site_code?.trim() || '-',
         item.sales_orders?.so_number ?? '',
         `"${item.products.part_code}"`,
         `"${item.products.part_name}"`,
@@ -155,7 +186,7 @@ export default function ProductsTab({
       {/* Filter Form */}
       <form
         onSubmit={fetchProductHistory}
-        className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+        className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
       >
         <div>
           <label className="label-modern">Part Code / Nama Part</label>
@@ -171,13 +202,40 @@ export default function ProductsTab({
           <label className="label-modern">Pelanggan</label>
           <select
             value={selectedProductCustomerId}
-            onChange={(e) => setSelectedProductCustomerId(e.target.value)}
+            onChange={(e) => {
+              const cid = e.target.value;
+              setSelectedProductCustomerId(cid);
+              if (
+                selectedSiteId &&
+                !sitesList.some((s) => s.id === selectedSiteId && (!cid || s.customer_id === cid))
+              ) {
+                setSelectedSiteId('');
+              }
+            }}
             className="input-modern mt-1"
           >
             <option value="">-- Semua Pelanggan --</option>
             {customersList.map((cust) => (
               <option key={cust.id} value={cust.id}>
                 {cust.company_name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label-modern">Site Customer</label>
+          <select
+            value={selectedSiteId}
+            onChange={(e) => setSelectedSiteId(e.target.value)}
+            className="input-modern mt-1"
+          >
+            <option value="">-- Semua Site --</option>
+            {visibleSites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name}
+                {!selectedProductCustomerId && customerNameById.get(s.customer_id)
+                  ? ` (${customerNameById.get(s.customer_id)})`
+                  : ''}
               </option>
             ))}
           </select>
@@ -243,6 +301,7 @@ export default function ProductsTab({
                   <tr>
                     <th>Tanggal SO</th>
                     <th>Pelanggan</th>
+                    <th>Site</th>
                     <th>No. SO</th>
                     <th>Barang</th>
                     <th className="text-right">Qty</th>
@@ -279,6 +338,21 @@ export default function ProductsTab({
                             {item.sales_orders?.customers?.company_name || '-'}
                           </span>
                         </div>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {item.sales_orders?.customer_addresses?.site_code?.trim() ? (
+                          <span
+                            title={
+                              item.sales_orders.customer_addresses.site_name?.trim() ||
+                              item.sales_orders.customer_addresses.complete_address
+                            }
+                            className="inline-block font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded"
+                          >
+                            {item.sales_orders.customer_addresses.site_code.trim()}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
                         <Link

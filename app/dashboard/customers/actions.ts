@@ -14,6 +14,9 @@ export type CustomerAddressInput = {
   pic_phone: string;
   complete_address: string;
   is_default: boolean;
+  site_code?: string | null;
+  site_name?: string | null;
+  is_active?: boolean;
 };
 
 export type CustomerFormPayload = {
@@ -29,6 +32,11 @@ export type CustomerFormPayload = {
 
 function cleanNullable(val?: string | null): string | null {
   const trimmed = (val ?? '').trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+function cleanSiteCode(val?: string | null): string | null {
+  const trimmed = (val ?? '').trim().toUpperCase();
   return trimmed === '' ? null : trimmed;
 }
 
@@ -94,9 +102,14 @@ export async function addCustomer(formData: CustomerFormPayload) {
         pic_phone: cleanNullable(addr.pic_phone),
         complete_address: addr.complete_address,
         is_default: Boolean(addr.is_default),
+        site_code: cleanSiteCode(addr.site_code),
+        site_name: cleanNullable(addr.site_name),
+        is_active: addr.is_active ?? true,
       })),
     );
-    if (addrError) throw new Error(addrError.message);
+    if (addrError) {
+      throw new Error(addrError.message);
+    }
   }
 
   revalidateCustomerPaths(newCustomer.id);
@@ -169,7 +182,14 @@ export async function updateCustomer(
       .from('customer_addresses')
       .delete()
       .in('id', toDelete);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if ((error as { code?: string }).code === '23503') {
+        throw new Error(
+          'Alamat sudah dipakai pada dokumen transaksi dan tidak dapat dihapus. Silakan batalkan penghapusan lalu nonaktifkan alamat tersebut.',
+        );
+      }
+      throw new Error(error.message);
+    }
   }
 
   const toUpdate = formData.addresses.filter((a) => a.id);
@@ -185,9 +205,14 @@ export async function updateCustomer(
         pic_phone: cleanNullable(addr.pic_phone),
         complete_address: addr.complete_address,
         is_default: Boolean(addr.is_default),
+        site_code: cleanSiteCode(addr.site_code),
+        site_name: cleanNullable(addr.site_name),
+        is_active: addr.is_active ?? true,
       })),
     );
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 
   if (toInsert.length > 0) {
@@ -199,9 +224,14 @@ export async function updateCustomer(
         pic_phone: cleanNullable(addr.pic_phone),
         complete_address: addr.complete_address,
         is_default: Boolean(addr.is_default),
+        site_code: cleanSiteCode(addr.site_code),
+        site_name: cleanNullable(addr.site_name),
+        is_active: addr.is_active ?? true,
       })),
     );
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 
   revalidateCustomerPaths(formData.id);
@@ -336,6 +366,44 @@ export async function deleteCustomerActivityAction(
     if (error) throw error;
 
     revalidatePath(`/dashboard/customers/${customerId}`);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+// ─── EDIT KODE SITE LANGSUNG PADA ALAMAT CUSTOMER (MODUL 4) ───────────────────
+export async function updateCustomerAddressSiteAction(payload: {
+  id: string;
+  customer_id: string;
+  site_code?: string | null;
+  site_name?: string | null;
+  is_active?: boolean;
+}): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+
+    const cleanCode = cleanSiteCode(payload.site_code);
+    const cleanName = cleanNullable(payload.site_name);
+
+    const { error } = await supabase
+      .from('customer_addresses')
+      .update({
+        site_code: cleanCode,
+        site_name: cleanName,
+        ...(payload.is_active !== undefined
+          ? { is_active: payload.is_active }
+          : {}),
+      })
+      .eq('id', payload.id)
+      .eq('customer_id', payload.customer_id);
+
+    if (error) {
+      throw error;
+    }
+
+    revalidateCustomerPaths(payload.customer_id);
     return { success: true };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };

@@ -13,7 +13,10 @@ import { fmtDateID } from '@/lib/format';
 import { useToast } from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
 import DetailLayout from '@/components/ui/DetailLayout';
-import { DeliveryStatusBadge } from '@/components/ui/status-badges';
+import {
+  DeliveryStatusBadge,
+  StatusBadge,
+} from '@/components/ui/status-badges';
 import DocumentRelatedTab from '@/components/document/DocumentRelatedTab';
 import DocumentAuditTab from '@/components/document/DocumentAuditTab';
 import PrintPreviewToolbar from '@/components/document/PrintPreviewToolbar';
@@ -75,6 +78,7 @@ export default function DeliveryOrderDetailClient({
   customer,
   billingAddress,
   shippingAddress,
+  site = null,
   items,
   isPartialDelivery,
   invoiceNumber,
@@ -90,6 +94,7 @@ export default function DeliveryOrderDetailClient({
   customer: Tables<'customers'> | null;
   billingAddress: Tables<'customer_addresses'> | null;
   shippingAddress: Tables<'customer_addresses'> | null;
+  site?: { id: string; code: string; name: string } | null;
   items: DeliveryOrderItemRow[];
   isPartialDelivery: boolean;
   invoiceNumber: string | null;
@@ -235,9 +240,16 @@ export default function DeliveryOrderDetailClient({
           title={deliveryOrder.do_number}
           subtitle={customer?.company_name || 'Pelanggan tidak diketahui'}
           statusBadge={
-            <DeliveryStatusBadge
-              status={isPartialDelivery ? 'Partial' : 'Completed'}
-            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <DeliveryStatusBadge
+                status={isPartialDelivery ? 'Partial' : 'Completed'}
+              />
+              {site?.code && (
+                <StatusBadge tone="info" className="font-mono" title={site.name}>
+                  Site: {site.code} — {site.name}
+                </StatusBadge>
+              )}
+            </div>
           }
           actions={
             <>

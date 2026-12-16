@@ -85,7 +85,10 @@ export default async function QuotationsPage({
   let impossibleEmpty = false;
   let query = supabase
     .from('quotations')
-    .select(`*, customers ( company_name )`, { count: 'exact' });
+    .select(
+      `*, customers ( company_name ), customer_addresses ( site_code, site_name, complete_address )`,
+      { count: 'exact' },
+    );
 
   if (customerId) {
     query = query.eq('customer_id', customerId);

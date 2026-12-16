@@ -69,6 +69,7 @@ export default function SalesOrderDetailClient({
   salesOrder: initialSalesOrder,
   customer,
   address,
+  site = null,
   items,
   hasDO,
   hasInvoice,
@@ -87,6 +88,7 @@ export default function SalesOrderDetailClient({
   salesOrder: Tables<"sales_orders">;
   customer: Tables<"customers"> | null;
   address: Tables<"customer_addresses"> | null;
+  site?: { id: string; code: string; name: string } | null;
   items: SalesOrderItemWithProduct[];
   hasDO: boolean;
   hasInvoice: boolean;
@@ -207,6 +209,7 @@ export default function SalesOrderDetailClient({
         : [];
 
   const defaultBillingAddressId =
+    addressOptions.find((a) => a.address_type?.toLowerCase() === "billing")?.id ||
     addressOptions.find((a) => a.id === salesOrder.address_id)?.id ||
     addressOptions[0]?.id ||
     salesOrder.address_id;
@@ -367,11 +370,20 @@ export default function SalesOrderDetailClient({
           title={salesOrder.so_number}
           subtitle={`${customer?.company_name || "-"} · PO: ${salesOrder.po_number || "-"}`}
           statusBadge={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <SalesOrderStatusBadge
                 status={salesOrder.status}
                 hasInvoice={hasInvoice}
               />
+              {site?.code && (
+                <StatusBadge
+                  tone="info"
+                  className="font-mono"
+                  title={site.name}
+                >
+                  Site: {site.code} — {site.name}
+                </StatusBadge>
+              )}
               {canOperateAdmin && !isStatusLocked && (
                 <select
                   aria-label="Ubah status Sales Order"

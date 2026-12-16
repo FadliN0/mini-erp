@@ -32,6 +32,8 @@ export default async function DeliveryOrderDetailPage({
       sales_orders (
         po_number,
         customer_id,
+        address_id,
+        customer_addresses ( id, site_code, site_name, complete_address ),
         invoices ( invoice_number, status )
       ),
       delivery_order_items ( *, sales_order_items ( *, products ( * ) ) )
@@ -112,7 +114,7 @@ export default async function DeliveryOrderDetailPage({
 
   const salesOrder = soRes.data;
   const soItemsOriginal = soItemsRes.data || [];
-  const shippingAddress = shippingRes.data;
+  const shippingAddress: Tables<'customer_addresses'> | null = shippingRes.data;
   const rawItems = itemsRes.data || [];
   const allDeliveredForSO = allDeliveredRes.data || [];
 
@@ -187,6 +189,25 @@ export default async function DeliveryOrderDetailPage({
     soItemQtyById[si.id] = Number(si.qty ?? 0);
   }
 
+  const soAddr = Array.isArray(soEmbedded?.customer_addresses)
+    ? soEmbedded.customer_addresses[0]
+    : soEmbedded?.customer_addresses;
+  const effectiveSiteAddr = shippingAddress?.site_code?.trim()
+    ? shippingAddress
+    : soAddr?.site_code?.trim()
+      ? soAddr
+      : null;
+  const site =
+    effectiveSiteAddr && effectiveSiteAddr.site_code?.trim()
+      ? {
+          id: effectiveSiteAddr.id,
+          code: effectiveSiteAddr.site_code.trim(),
+          name:
+            effectiveSiteAddr.site_name?.trim() ||
+            effectiveSiteAddr.complete_address,
+        }
+      : null;
+
   return (
     <DeliveryOrderDetailClient
       deliveryOrder={deliveryOrder}
@@ -194,6 +215,7 @@ export default async function DeliveryOrderDetailPage({
       customer={customer}
       billingAddress={billingAddress}
       shippingAddress={shippingAddress}
+      site={site}
       items={items}
       isPartialDelivery={isPartialDelivery}
       invoiceNumber={invoiceNumber}

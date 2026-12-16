@@ -18,6 +18,7 @@ const TABLE_OPTIONS = [
   { value: 'payments', label: 'payments (Pembayaran)' },
   { value: 'products', label: 'products (Master Produk)' },
   { value: 'customers', label: 'customers (Master Pelanggan)' },
+  { value: 'customer_addresses', label: 'customer_addresses (Alamat & Site)' },
   { value: 'customer_activities', label: 'customer_activities (Aktivitas)' },
   { value: 'vendors', label: 'vendors (Master Vendor)' },
   { value: 'purchases', label: 'purchases (Pembelian)' },

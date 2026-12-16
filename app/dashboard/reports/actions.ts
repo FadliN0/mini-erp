@@ -257,6 +257,7 @@ export async function fetchReceiptsReportAction(filter: {
 export async function fetchReceivablesAsOfReportAction(filter: {
   asOfDate: string;
   customerId?: string;
+  siteId?: string;
 }): Promise<ActionResult<AsOfReceivablesResult>> {
   const supabase = await createClient();
   try {
@@ -267,7 +268,7 @@ export async function fetchReceivablesAsOfReportAction(filter: {
       supabase
         .from('invoices')
         .select(
-          'id, invoice_number, customer_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path)',
+          'id, invoice_number, customer_id, so_id, grand_total, due_date, status, created_at, payment_category, customers(id, company_name, logo_path), sales_orders(address_id, customer_addresses(id, site_code, site_name, complete_address))',
         )
         .neq('status', 'Cancelled')
         .limit(5000),
@@ -286,6 +287,7 @@ export async function fetchReceivablesAsOfReportAction(filter: {
       payRes.data ?? [],
       asOfDate,
       filter.customerId || undefined,
+      filter.siteId || undefined,
     );
 
     return { success: true, data: result };
@@ -524,28 +526,66 @@ export type ProductHistoryRow = Pick<
   products: Pick<Tables<'products'>, 'part_code' | 'part_name' | 'unit'>;
   sales_orders: Pick<
     Tables<'sales_orders'>,
-    'id' | 'so_number' | 'created_at' | 'customer_id'
+    'id' | 'so_number' | 'created_at' | 'customer_id' | 'address_id'
   > & {
     customers: Pick<Tables<'customers'>, 'company_name'> | null;
+    customer_addresses: Pick<
+      Tables<'customer_addresses'>,
+      'site_code' | 'site_name' | 'complete_address'
+    > | null;
   };
   purchases: ProductPurchaseInfo[];
 };
 
+function parseCompositeSiteKey(
+  raw?: string,
+): { customerId: string; siteCode: string } | null {
+  const val = (raw ?? '').trim();
+  const sepIdx = val.indexOf('::');
+  if (sepIdx <= 0) return null;
+  const customerId = val.slice(0, sepIdx).trim();
+  const siteCode = val.slice(sepIdx + 2).trim().toUpperCase();
+  if (!customerId || !siteCode) return null;
+  return { customerId, siteCode };
+}
+
 export async function fetchProductHistoryAction(filter: {
   search: string;
   customerId: string;
+  siteId?: string;
   startDate?: string;
   endDate?: string;
 }): Promise<{ success: boolean; data?: ProductHistoryRow[]; error?: string }> {
   const supabase = await createClient();
   try {
     await requireUser();
+
+    const parsedSite = parseCompositeSiteKey(filter.siteId);
+    let matchingSiteAddressIds: string[] | null = null;
+    if (parsedSite) {
+      if (filter.customerId && filter.customerId !== parsedSite.customerId) {
+        return { success: true, data: [] };
+      }
+      const { data: siteAddrs, error: siteAddrErr } = await supabase
+        .from('customer_addresses')
+        .select('id, site_code')
+        .eq('customer_id', parsedSite.customerId)
+        .not('site_code', 'is', null);
+      if (siteAddrErr) throw siteAddrErr;
+      matchingSiteAddressIds = (siteAddrs ?? [])
+        .filter((a) => a.site_code?.trim().toUpperCase() === parsedSite.siteCode)
+        .map((a) => a.id);
+      if (matchingSiteAddressIds.length === 0) {
+        return { success: true, data: [] };
+      }
+    }
+
     let query = supabase
       .from('sales_order_items')
       .select(`
       id, qty, unit_price, total_price,
       products!inner(part_code, part_name, unit),
-      sales_orders!inner(id, so_number, created_at, customer_id, status, customers(company_name))
+      sales_orders!inner(id, so_number, created_at, customer_id, address_id, status, customers(company_name), customer_addresses(site_code, site_name, complete_address))
     `)
       .neq('sales_orders.status', 'Cancelled');
 
@@ -557,6 +597,11 @@ export async function fetchProductHistoryAction(filter: {
     }
     if (filter.customerId) {
       query = query.eq('sales_orders.customer_id', filter.customerId);
+    }
+    if (parsedSite && matchingSiteAddressIds) {
+      query = query
+        .eq('sales_orders.customer_id', parsedSite.customerId)
+        .in('sales_orders.address_id', matchingSiteAddressIds);
     }
 
     const { data, error } = await query;
@@ -617,6 +662,9 @@ export async function fetchProductHistoryAction(filter: {
 
 // ─── 7. REKAP TRANSAKSI LENGKAP (SO - DO - INVOICE - PEMBAYARAN - AGING) ────
 export type TransactionReportRow = Tables<'view_finance_reports'> & {
+  site_id: string | null;
+  site_code: string | null;
+  site_name: string | null;
   due_date: string | null;
   days_past_due: number;
   aging_bucket: string;
@@ -626,6 +674,7 @@ export async function fetchTransactionsReportAction(filter: {
   startDate: string;
   endDate: string;
   customerId?: string;
+  siteId?: string;
 }): Promise<ActionResult<TransactionReportRow[]>> {
   const supabase = await createClient();
   try {
@@ -654,15 +703,41 @@ export async function fetchTransactionsReportAction(filter: {
     );
 
     const dueDateBySo = new Map<string, string>();
+    const siteBySo = new Map<
+      string,
+      { site_id: string | null; site_code: string | null; site_name: string | null }
+    >();
     const chunkSize = 200;
     for (let i = 0; i < soIds.length; i += chunkSize) {
       const chunk = soIds.slice(i, i + chunkSize);
-      const { data: invRows, error: invErr } = await supabase
-        .from('invoices')
-        .select('so_id, due_date, status')
-        .in('so_id', chunk)
-        .neq('status', 'Cancelled');
+      const [{ data: invRows, error: invErr }, { data: soSiteRows, error: soSiteErr }] =
+        await Promise.all([
+          supabase
+            .from('invoices')
+            .select('so_id, due_date, status')
+            .in('so_id', chunk)
+            .neq('status', 'Cancelled'),
+          supabase
+            .from('sales_orders')
+            .select(
+              'id, customer_id, address_id, customer_addresses(site_code, site_name, complete_address)',
+            )
+            .in('id', chunk),
+        ]);
       if (invErr) throw invErr;
+      if (soSiteErr) throw soSiteErr;
+
+      for (const so of soSiteRows ?? []) {
+        const sRel = unwrapOne(so.customer_addresses);
+        const code = sRel?.site_code?.trim().toUpperCase() || null;
+        siteBySo.set(so.id, {
+          site_id: code && so.customer_id ? `${so.customer_id}::${code}` : null,
+          site_code: code,
+          site_name: code
+            ? sRel?.site_name?.trim() || sRel?.complete_address || null
+            : null,
+        });
+      }
 
       for (const inv of invRows ?? []) {
         if (!inv.so_id || !inv.due_date || !isActiveInvoiceStatus(inv.status)) {
@@ -677,8 +752,15 @@ export async function fetchTransactionsReportAction(filter: {
       }
     }
 
+    const filteredRows = filter.siteId
+      ? rawRows.filter((r) => {
+          const sInfo = r.so_id ? siteBySo.get(r.so_id) : undefined;
+          return sInfo?.site_id === filter.siteId;
+        })
+      : rawRows;
+
     const todayISO = todayJakartaISO();
-    const enriched: TransactionReportRow[] = rawRows.map((item) => {
+    const enriched: TransactionReportRow[] = filteredRows.map((item) => {
       const payLower = (item.payment_status ?? '').toLowerCase();
       const isCancelled = payLower.includes('cancel');
       const isPaid = payLower === 'paid';
@@ -691,6 +773,7 @@ export async function fetchTransactionsReportAction(filter: {
                 Number(item.total_paid_amount ?? 0),
             );
       const dueDate = item.so_id ? (dueDateBySo.get(item.so_id) ?? null) : null;
+      const siteInfo = item.so_id ? siteBySo.get(item.so_id) : undefined;
 
       let daysPastDue = 0;
       let agingBucket = 'Belum Terbit';
@@ -711,6 +794,9 @@ export async function fetchTransactionsReportAction(filter: {
 
       return {
         ...item,
+        site_id: siteInfo?.site_id ?? null,
+        site_code: siteInfo?.site_code ?? null,
+        site_name: siteInfo?.site_name ?? null,
         due_date: dueDate,
         days_past_due: daysPastDue,
         aging_bucket: agingBucket,
@@ -728,6 +814,7 @@ export type CustomerLedgerEntry = {
   type: 'invoice' | 'payment';
   doc_number: string;
   doc_id: string;
+  site_code: string | null;
   description: string;
   debit: number;
   credit: number;
@@ -742,6 +829,7 @@ export type CustomerLedgerResult = {
     email: string | null;
     phone: string | null;
   };
+  siteFilter?: { code: string; name: string } | null;
   startDate: string;
   endDate: string;
   openingBalance: number;
@@ -753,6 +841,7 @@ export type CustomerLedgerResult = {
 
 export async function fetchCustomerLedgerAction(filter: {
   customerId: string;
+  siteId?: string;
   startDate: string;
   endDate: string;
 }): Promise<ActionResult<CustomerLedgerResult>> {
@@ -764,25 +853,79 @@ export async function fetchCustomerLedgerAction(filter: {
       return { success: false, error: 'Silakan pilih pelanggan terlebih dahulu.' };
     }
 
+    const start = filter.startDate || '1900-01-01';
+    const end = filter.endDate || todayJakartaISO();
+
+    const parsedSite = parseCompositeSiteKey(filter.siteId);
+    let matchingAddrIds: string[] | null = null;
+    let resolvedSiteFilter: { code: string; name: string } | null = null;
+
+    if (parsedSite) {
+      if (parsedSite.customerId !== filter.customerId) {
+        matchingAddrIds = [];
+        resolvedSiteFilter = {
+          code: parsedSite.siteCode,
+          name: parsedSite.siteCode,
+        };
+      } else {
+        const { data: siteAddrs, error: siteAddrErr } = await supabase
+          .from('customer_addresses')
+          .select('id, site_code, site_name, complete_address')
+          .eq('customer_id', filter.customerId)
+          .not('site_code', 'is', null);
+        if (siteAddrErr) throw siteAddrErr;
+
+        const matched = (siteAddrs ?? []).filter(
+          (a) => a.site_code?.trim().toUpperCase() === parsedSite.siteCode,
+        );
+        matchingAddrIds = matched.map((a) => a.id);
+        resolvedSiteFilter =
+          matched.length > 0
+            ? {
+                code: parsedSite.siteCode,
+                name:
+                  matched.find((a) => a.site_name?.trim())?.site_name!.trim() ||
+                  matched[0].complete_address,
+              }
+            : { code: parsedSite.siteCode, name: parsedSite.siteCode };
+      }
+    }
+
+    const emptyBySiteFilter =
+      matchingAddrIds !== null && matchingAddrIds.length === 0;
+
+    let invQuery = supabase
+      .from('invoices')
+      .select(
+        matchingAddrIds && matchingAddrIds.length > 0
+          ? 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders!inner(so_number, address_id, customer_addresses(site_code, site_name, complete_address))'
+          : 'id, invoice_number, so_id, grand_total, status, created_at, due_date, sales_orders(so_number, address_id, customer_addresses(site_code, site_name, complete_address))',
+      )
+      .eq('customer_id', filter.customerId)
+      .neq('status', 'Cancelled')
+      .limit(5000);
+    if (matchingAddrIds && matchingAddrIds.length > 0) {
+      invQuery = invQuery.in('sales_orders.address_id', matchingAddrIds);
+    }
+
     const [custRes, invRes, payRes] = await Promise.all([
       supabase
         .from('customers')
         .select('id, company_name, tax_id, email, phone')
         .eq('id', filter.customerId)
         .single(),
-      supabase
-        .from('invoices')
-        .select('id, invoice_number, grand_total, status, created_at, due_date, sales_orders(so_number)')
-        .eq('customer_id', filter.customerId)
-        .neq('status', 'Cancelled')
-        .limit(5000),
-      supabase
-        .from('payments')
-        .select(
-          'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, status)',
-        )
-        .eq('invoices.customer_id', filter.customerId)
-        .limit(10000),
+      emptyBySiteFilter
+        ? Promise.resolve({ data: [], error: null })
+        : invQuery,
+      emptyBySiteFilter
+        ? Promise.resolve({ data: [], error: null })
+        : supabase
+            .from('payments')
+            .select(
+              'id, invoice_id, payment_date, amount_paid, payment_method, reference_number, invoices!inner(id, invoice_number, customer_id, so_id, status, sales_orders(address_id, customer_addresses(site_code, site_name, complete_address)))',
+            )
+            .eq('invoices.customer_id', filter.customerId)
+            .limit(10000),
     ]);
 
     if (custRes.error || !custRes.data) {
@@ -791,8 +934,7 @@ export async function fetchCustomerLedgerAction(filter: {
     if (invRes.error) throw invRes.error;
     if (payRes.error) throw payRes.error;
 
-    const start = filter.startDate || '1900-01-01';
-    const end = filter.endDate || todayJakartaISO();
+    const matchingAddrIdSet = matchingAddrIds ? new Set(matchingAddrIds) : null;
 
     let openingDebit = 0;
     let openingCredit = 0;
@@ -805,17 +947,19 @@ export async function fetchCustomerLedgerAction(filter: {
       const invDate = toJakartaDateKey(inv.created_at);
       if (!invDate) continue;
       const amt = Number(inv.grand_total ?? 0);
+      const so = unwrapOne(inv.sales_orders);
+      const siteAddr = so ? unwrapOne(so.customer_addresses) : null;
 
       if (invDate < start) {
         openingDebit += amt;
       } else if (invDate <= end) {
-        const so = unwrapOne(inv.sales_orders);
         periodEvents.push({
           id: `inv-${inv.id}`,
           date: invDate,
           type: 'invoice',
           doc_number: inv.invoice_number,
           doc_id: inv.id,
+          site_code: siteAddr?.site_code?.trim().toUpperCase() || null,
           description: `Tagihan Invoice${so?.so_number ? ` (${so.so_number})` : ''} · JT ${toJakartaDateKey(inv.due_date, '-')}`,
           debit: amt,
           credit: 0,
@@ -827,9 +971,17 @@ export async function fetchCustomerLedgerAction(filter: {
     for (const p of payRes.data ?? []) {
       const inv = unwrapOne(p.invoices);
       if (!inv || !isActiveInvoiceStatus(inv.status)) continue;
+      const invSo = unwrapOne(inv.sales_orders);
+      if (
+        matchingAddrIdSet &&
+        (!invSo?.address_id || !matchingAddrIdSet.has(invSo.address_id))
+      ) {
+        continue;
+      }
       const payDate = toJakartaDateKey(p.payment_date);
       if (!payDate) continue;
       const amt = Number(p.amount_paid ?? 0);
+      const siteAddr = invSo ? unwrapOne(invSo.customer_addresses) : null;
 
       if (payDate < start) {
         openingCredit += amt;
@@ -840,6 +992,7 @@ export async function fetchCustomerLedgerAction(filter: {
           type: 'payment',
           doc_number: inv.invoice_number,
           doc_id: inv.id,
+          site_code: siteAddr?.site_code?.trim().toUpperCase() || null,
           description: `Pembayaran ${p.payment_method || '-'}${p.reference_number ? ` · Ref: ${p.reference_number}` : ''}`,
           debit: 0,
           credit: amt,
@@ -869,6 +1022,7 @@ export async function fetchCustomerLedgerAction(filter: {
         type: ev.type,
         doc_number: ev.doc_number,
         doc_id: ev.doc_id,
+        site_code: ev.site_code,
         description: ev.description,
         debit: ev.debit,
         credit: ev.credit,
@@ -880,6 +1034,7 @@ export async function fetchCustomerLedgerAction(filter: {
       success: true,
       data: {
         customer: custRes.data,
+        siteFilter: resolvedSiteFilter,
         startDate: start,
         endDate: end,
         openingBalance,

@@ -72,12 +72,18 @@ export default async function EditQuotationPage({
     supabase
       .from("customer_addresses")
       .select("*")
-      .eq("customer_id", quote.customer_id),
+      .eq("customer_id", quote.customer_id)
+      .order("site_code", { ascending: true, nullsFirst: false })
+      .order("is_default", { ascending: false }),
     supabase
       .from("quotation_items")
       .select(`*, products(part_code, part_name, unit, price, remark)`)
       .eq("quotation_id", id),
   ]);
+
+  const addresses = (addressesRes.data ?? []).filter(
+    (a) => a.is_active || a.id === quote.address_id,
+  );
 
   // Pertahankan pelanggan/produk lama yang sudah terikat di dokumen ini meski sekarang nonaktif
   if (quote.customer_id && !customers.some((c) => c.id === quote.customer_id)) {
@@ -106,7 +112,6 @@ export default async function EditQuotationPage({
     }
   }
 
-  const addresses = addressesRes.data;
   const itemsData = itemsRes.data;
 
   const initialItems = (itemsData || []).map((i) => ({
@@ -129,7 +134,7 @@ export default async function EditQuotationPage({
       products={products || []}
       subcodesByProduct={subcodesByProduct}
       customers={customers || []}
-      initialAddresses={addresses || []}
+      initialAddresses={addresses}
       initialQuotationNumber={quote.quotation_number}
       initialValidUntil={quote.valid_until || ""}
       initialCustomerId={quote.customer_id}

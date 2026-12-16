@@ -23,6 +23,7 @@ import DetailLayout, {
   type DetailSummaryCard,
   type DetailTabItem,
 } from '@/components/ui/DetailLayout';
+import Modal from '@/components/ui/Modal';
 import CustomerAvatar from '@/components/ui/CustomerAvatar';
 import EmptyState from '@/components/ui/EmptyState';
 import {
@@ -38,8 +39,10 @@ import {
   addCustomerActivityAction,
   deleteCustomerActivityAction,
   toggleCustomerActiveAction,
+  updateCustomerAddressSiteAction,
 } from '../actions';
 import CustomerFormModal, {
+  type CustomerAddressRow,
   type CustomerEditable,
 } from '../CustomerFormModal';
 
@@ -138,6 +141,59 @@ export default function CustomerDetailClient({
   const [picContacted, setPicContacted] = useState('');
   const [notes, setNotes] = useState('');
   const [followUp, setFollowUp] = useState('');
+
+  // Modal cepat edit Kode Site pada alamat yang sudah ada (Modul 4)
+  const [editingSiteAddr, setEditingSiteAddr] =
+    useState<CustomerAddressRow | null>(null);
+  const [siteCode, setSiteCode] = useState('');
+  const [siteName, setSiteName] = useState('');
+  const [siteIsActive, setSiteIsActive] = useState(true);
+  const [isSavingSite, setIsSavingSite] = useState(false);
+
+  const existingSiteOptions = (() => {
+    const byCode = new Map<string, string>();
+    for (const a of customer.customer_addresses) {
+      const code = a.site_code?.trim().toUpperCase() || '';
+      if (!code) continue;
+      const name = a.site_name?.trim() || '';
+      const prev = byCode.get(code) ?? '';
+      if (!prev && name) byCode.set(code, name);
+      else if (!byCode.has(code)) byCode.set(code, name);
+    }
+    return Array.from(byCode.entries())
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  })();
+
+  const openEditAddrSiteModal = (addr: CustomerAddressRow) => {
+    setEditingSiteAddr(addr);
+    setSiteCode(addr.site_code || '');
+    setSiteName(addr.site_name || '');
+    setSiteIsActive(addr.is_active ?? true);
+  };
+
+  const handleSaveAddrSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSiteAddr) return;
+    setIsSavingSite(true);
+    try {
+      const res = await updateCustomerAddressSiteAction({
+        id: editingSiteAddr.id,
+        customer_id: customer.id,
+        site_code: siteCode,
+        site_name: siteName,
+        is_active: siteIsActive,
+      });
+      if (!res.success) throw new Error(res.error);
+      toast.success('Kode site alamat berhasil diperbarui.');
+      setEditingSiteAddr(null);
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal Menyimpan Kode Site');
+    } finally {
+      setIsSavingSite(false);
+    }
+  };
 
   const picSuggestions = Array.from(
     new Set(
@@ -334,51 +390,93 @@ export default function CustomerDetailClient({
         </div>
       </div>
 
-      {/* Daftar Alamat & PIC */}
+      {/* Daftar Alamat, Site & Kontak PIC */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <div className="flex items-center justify-between gap-2 mb-3.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Alamat &amp; Kontak PIC ({customer.customer_addresses.length})
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Alamat, Site &amp; Kontak PIC ({customer.customer_addresses.length})
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Kode site unik per customer pada alamat pengiriman. Tagihan Invoice tetap ditujukan ke alamat Billing (HO).
+            </p>
+          </div>
         </div>
 
         {customer.customer_addresses.length === 0 ? (
           <EmptyState
             icon={<MapPin className="w-5 h-5" />}
             title="Belum ada alamat terdaftar"
-            description="Tambahkan alamat billing atau shipping lewat tombol Edit Pelanggan."
+            description="Tambahkan alamat billing atau shipping/site lewat tombol Edit."
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {customer.customer_addresses.map((addr) => (
-              <div
-                key={addr.id}
-                className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <StatusBadge
-                      tone={addr.address_type === 'Billing' ? 'info' : 'neutral'}
-                    >
-                      {addr.address_type}
-                    </StatusBadge>
-                    {addr.is_default && (
-                      <StatusBadge tone="success">Utama</StatusBadge>
-                    )}
+            {customer.customer_addresses.map((addr) => {
+              const isInactive = addr.is_active === false;
+              return (
+                <div
+                  key={addr.id}
+                  className={`p-4 rounded-xl border space-y-2 ${
+                    isInactive
+                      ? 'bg-slate-50/50 border-slate-200/50 opacity-75'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge
+                        tone={addr.address_type === 'Billing' ? 'info' : 'neutral'}
+                      >
+                        {addr.address_type}
+                      </StatusBadge>
+                      {addr.is_default && (
+                        <StatusBadge tone="success">Utama</StatusBadge>
+                      )}
+                      {addr.site_code && (
+                        <span
+                          title={addr.site_name || undefined}
+                          className="font-mono text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded"
+                        >
+                          {addr.site_code}
+                          {addr.site_name ? ` — ${addr.site_name}` : ''}
+                        </span>
+                      )}
+                      {isInactive && (
+                        <StatusBadge tone="neutral" dot>
+                          Nonaktif
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <span className="text-xs font-mono text-slate-500">
+                      {addr.pic_phone || '—'}
+                    </span>
                   </div>
-                  <span className="text-xs font-mono text-slate-500">
-                    {addr.pic_phone || '—'}
-                  </span>
+                  <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    PIC: {addr.pic_name}
+                  </p>
+                  <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+                    {addr.complete_address}
+                  </p>
+                  {canMutate && (
+                    <div className="pt-1 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openEditAddrSiteModal(addr)}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                      >
+                        {addr.site_code ? (
+                          <Pencil className="w-3 h-3" />
+                        ) : (
+                          <Plus className="w-3 h-3" />
+                        )}
+                        {addr.site_code ? 'Edit Kode Site' : 'Beri Kode Site'}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  PIC: {addr.pic_name}
-                </p>
-                <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
-                  {addr.complete_address}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -868,6 +966,102 @@ export default function CustomerDetailClient({
         onClose={() => setIsEditOpen(false)}
         onSaved={() => router.refresh()}
       />
+
+      <Modal
+        isOpen={canMutate && Boolean(editingSiteAddr)}
+        onClose={() => {
+          if (!isSavingSite) setEditingSiteAddr(null);
+        }}
+        title={
+          editingSiteAddr
+            ? `Atur Kode Site — [${editingSiteAddr.address_type}] ${editingSiteAddr.pic_name}`
+            : 'Atur Kode Site'
+        }
+      >
+        <form onSubmit={handleSaveAddrSite} className="space-y-4">
+          {editingSiteAddr && (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
+              {editingSiteAddr.complete_address}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="site-code-input" className="label-modern">
+                Kode Site
+              </label>
+              {existingSiteOptions.length > 0 && (
+                <datalist id="detail-site-codes-datalist">
+                  {existingSiteOptions.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.name ? `${opt.code} — ${opt.name}` : opt.code}
+                    </option>
+                  ))}
+                </datalist>
+              )}
+              <input
+                id="site-code-input"
+                type="text"
+                list="detail-site-codes-datalist"
+                value={siteCode}
+                onChange={(e) => {
+                  const nextCode = e.target.value.toUpperCase();
+                  setSiteCode(nextCode);
+                  if (!siteName.trim()) {
+                    const matched = existingSiteOptions.find(
+                      (o) => o.code === nextCode.trim(),
+                    );
+                    if (matched?.name) setSiteName(matched.name);
+                  }
+                }}
+                placeholder="mis. TBG"
+                className="input-modern mt-1 font-mono font-bold uppercase"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="site-name-input" className="label-modern">
+                Nama Site (opsional)
+              </label>
+              <input
+                id="site-name-input"
+                type="text"
+                value={siteName}
+                onChange={(e) => setSiteName(e.target.value)}
+                placeholder="mis. Site Tabang"
+                className="input-modern mt-1"
+              />
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={siteIsActive}
+              onChange={(e) => setSiteIsActive(e.target.checked)}
+              className="w-4 h-4 accent-blue-600"
+            />
+            Alamat / Site Aktif (muncul di pilihan dokumen baru)
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={isSavingSite}
+              onClick={() => setEditingSiteAddr(null)}
+              className="btn-secondary text-xs"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingSite}
+              className="btn-primary text-xs"
+            >
+              {isSavingSite ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

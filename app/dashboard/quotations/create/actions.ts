@@ -26,7 +26,10 @@ export async function getCustomerAddressesAction(customerId: string) {
   const { data, error } = await supabase
     .from('customer_addresses')
     .select('*')
-    .eq('customer_id', customerId);
+    .eq('customer_id', customerId)
+    .eq('is_active', true)
+    .order('site_code', { ascending: true, nullsFirst: false })
+    .order('is_default', { ascending: false });
 
   if (error) {
     console.error('Gagal mengambil alamat:', error.message);
@@ -55,6 +58,34 @@ export async function createQuotationAction(
       return {
         success: false,
         error: `Pelanggan "${customerRow.company_name}" sedang nonaktif dan tidak dapat dipakai untuk Quotation baru.`,
+      };
+    }
+
+    // Penegakan server: alamat harus aktif milik customer ini, dan wajib punya site_code bila customer memiliki site aktif berkode
+    const { data: activeAddresses, error: addrErr } = await supabase
+      .from('customer_addresses')
+      .select('id, site_code, is_active')
+      .eq('customer_id', payload.customerId)
+      .eq('is_active', true);
+    if (addrErr) throw addrErr;
+    const pickedAddress = (activeAddresses ?? []).find(
+      (a) => a.id === payload.addressId,
+    );
+    if (!pickedAddress) {
+      return {
+        success: false,
+        error:
+          'Alamat / Site yang dipilih tidak valid, tidak aktif, atau bukan milik pelanggan ini.',
+      };
+    }
+    const hasCodedSites = (activeAddresses ?? []).some((a) =>
+      Boolean(a.site_code?.trim()),
+    );
+    if (hasCodedSites && !pickedAddress.site_code?.trim()) {
+      return {
+        success: false,
+        error:
+          'Pelanggan ini memiliki Kode Site aktif. Pilih alamat pengiriman yang memiliki Kode Site.',
       };
     }
 
@@ -148,11 +179,11 @@ export async function createQuotationAction(
       }
 
       if (cleanFranco !== null) {
-        const { error: francoErr } = await supabase
+        const { error: hdrErr } = await supabase
           .from('quotations')
           .update({ franco: cleanFranco })
           .eq('id', quotationId);
-        if (francoErr) throw francoErr;
+        if (hdrErr) throw hdrErr;
       }
 
       // Simpan snapshot sub_code per item (signature RPC create_quotation_transaction tetap utuh)

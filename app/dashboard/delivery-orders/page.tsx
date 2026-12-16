@@ -88,9 +88,11 @@ export default async function DeliveryOrderListPage({
   let query = supabase.from('delivery_orders').select(
     `
       *,
+      customer_addresses ( site_code, site_name, complete_address ),
       sales_orders (
         so_number,
         customer_id,
+        customer_addresses ( site_code, site_name, complete_address ),
         customers ( company_name ),
         sales_order_items ( id, qty )
       ),

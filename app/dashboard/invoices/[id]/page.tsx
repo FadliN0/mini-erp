@@ -19,12 +19,15 @@ export default async function InvoiceDetailPage({
   const initialPrintPreview = sp.print === '1';
   const supabase = await createClient();
 
-  // 1. Ambil Invoice sekaligus relasi SO, Customer, dan Address dalam 1 langkah
+  // 1. Ambil Invoice sekaligus relasi SO (beserta alamat site SO), Customer, dan Billing Address HO
   const { data: invoice } = await supabase
     .from('invoices')
     .select(`
       *,
-      sales_orders (*),
+      sales_orders (
+        *,
+        customer_addresses ( id, site_code, site_name, complete_address )
+      ),
       customers (*),
       customer_addresses (*)
     `)
@@ -73,7 +76,7 @@ export default async function InvoiceDetailPage({
       .eq('invoice_id', id),
     supabase
       .from('customer_addresses')
-      .select('id, address_type, complete_address, pic_name, pic_phone')
+      .select('id, address_type, complete_address, pic_name, pic_phone, is_active')
       .eq('customer_id', invoice.customer_id)
       .order('created_at', { ascending: false }),
     supabase.auth.getUser(),
@@ -114,11 +117,38 @@ export default async function InvoiceDetailPage({
   });
 
   const {
-    sales_orders: salesOrder,
+    sales_orders: salesOrderRaw,
     customers: customer,
     customer_addresses: billingAddress,
     ...cleanInvoice
   } = invoice;
+
+  const salesOrderObj = Array.isArray(salesOrderRaw)
+    ? salesOrderRaw[0] ?? null
+    : salesOrderRaw;
+  const soAddrRel = salesOrderObj?.customer_addresses
+    ? Array.isArray(salesOrderObj.customer_addresses)
+      ? salesOrderObj.customer_addresses[0] ?? null
+      : salesOrderObj.customer_addresses
+    : null;
+  const salesOrder = salesOrderObj
+    ? (() => {
+        const { customer_addresses: _drop, ...restSo } = salesOrderObj;
+        void _drop;
+        return restSo;
+      })()
+    : null;
+  const site = soAddrRel?.site_code?.trim()
+    ? {
+        id: soAddrRel.id,
+        code: soAddrRel.site_code.trim(),
+        name: soAddrRel.site_name?.trim() || soAddrRel.complete_address,
+      }
+    : null;
+
+  const activeAddresses = (allAddresses || []).filter(
+    (a) => a.is_active || a.id === invoice.address_id,
+  );
 
   return (
     <InvoiceDetailClient
@@ -126,9 +156,10 @@ export default async function InvoiceDetailPage({
       salesOrder={salesOrder}
       customer={customer}
       billingAddress={billingAddress}
+      site={site}
       items={items}
       paymentsHistory={paymentsHistory || []}
-      allAddresses={allAddresses || []}
+      allAddresses={activeAddresses}
       initialUserRole={userRole}
       documentChain={documentChain}
       auditLogs={auditLogs}

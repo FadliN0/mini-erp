@@ -32,7 +32,7 @@ export default async function CustomersPage({
       ? supabase
           .from('customer_addresses')
           .select('customer_id')
-          .ilike('pic_name', `%${q}%`)
+          .or(`pic_name.ilike.%${q}%,site_code.ilike.%${q}%,site_name.ilike.%${q}%`)
       : Promise.resolve({ data: [] as { customer_id: string }[] }),
     supabase
       .from('customers')

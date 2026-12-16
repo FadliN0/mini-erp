@@ -97,6 +97,9 @@ export type Database = {
           pic_name: string
           pic_phone: string | null
           is_default: boolean | null
+          site_code: string | null
+          site_name: string | null
+          is_active: boolean
           created_at: string | null
         }
         Insert: {
@@ -107,6 +110,9 @@ export type Database = {
           pic_name: string
           pic_phone?: string | null
           is_default?: boolean | null
+          site_code?: string | null
+          site_name?: string | null
+          is_active?: boolean
           created_at?: string | null
         }
         Update: {
@@ -117,6 +123,9 @@ export type Database = {
           pic_name?: string
           pic_phone?: string | null
           is_default?: boolean | null
+          site_code?: string | null
+          site_name?: string | null
+          is_active?: boolean
           created_at?: string | null
         }
         Relationships: [

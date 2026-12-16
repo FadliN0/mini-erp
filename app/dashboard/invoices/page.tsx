@@ -68,7 +68,7 @@ export default async function InvoiceListPage({
   }
 
   let query = supabase.from('invoices').select(
-    '*, customers ( company_name ), sales_orders ( so_number ), payments ( amount_paid )',
+    '*, customers ( company_name ), sales_orders ( so_number, customer_addresses ( site_code, site_name, complete_address ) ), payments ( amount_paid )',
     { count: 'exact' },
   );
 
