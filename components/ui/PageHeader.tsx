@@ -69,18 +69,18 @@ export default function PageHeader({
         </nav>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="min-w-0 flex items-center gap-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-[min(100%,280px)] flex-1 flex items-center gap-3.5">
           {leadingVisual && <div className="shrink-0">{leadingVisual}</div>}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
                 {title}
               </h1>
               {badge}
             </div>
             {subtitle && (
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
                 {subtitle}
               </p>
             )}
@@ -88,7 +88,7 @@ export default function PageHeader({
         </div>
 
         {(meta || actions) && (
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="max-w-full flex flex-wrap items-center gap-2.5">
             {meta && (
               <div className="text-xs text-slate-500 font-medium tabular-nums">
                 {meta}
