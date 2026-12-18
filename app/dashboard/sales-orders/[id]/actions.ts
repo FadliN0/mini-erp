@@ -160,6 +160,13 @@ export async function createInvoiceFromSoAction(
     invoiceId = latestInv.id;
   }
 
+  // Bersihkan baris invoice_items ber-qty 0 (bila ada item 0-terkirim dari SO short-close yang tertahan FK invoice batal lama)
+  await supabase
+    .from('invoice_items')
+    .delete()
+    .eq('invoice_id', invoiceId)
+    .lte('qty_billed', 0);
+
   const updateFields: TablesUpdate<'invoices'> = {
     delivery_term: payload.deliveryTerm?.trim() || null,
     payment_category: payload.paymentCategory,
@@ -592,12 +599,19 @@ export async function updateSalesOrderItemsSuperAdminAction(
       nextStatus = allFulfilled ? 'Completed' : 'Processing';
     }
 
+    const soUpdatePayload: TablesUpdate<'sales_orders'> = {
+      grand_total: newGrandTotal,
+      status: nextStatus,
+    };
+    if (nextStatus !== 'Completed') {
+      soUpdatePayload.short_closed_at = null;
+      soUpdatePayload.short_closed_qty = null;
+      soUpdatePayload.short_close_reason = null;
+    }
+
     const { error: soUpdErr } = await supabase
       .from('sales_orders')
-      .update({
-        grand_total: newGrandTotal,
-        status: nextStatus,
-      })
+      .update(soUpdatePayload)
       .eq('id', soId);
 
     if (soUpdErr) throw soUpdErr;
@@ -703,8 +717,9 @@ export async function markSalesOrderDeliveryOnlyAction(
 }
 
 /**
- * Khusus Superadmin: Lepas tanda Delivery-Only pada SO yang belum punya DO.
- * Menghitung ulang total_price & grand_total dari harga satuan existing.
+ * Khusus Superadmin: Lepas tanda Delivery-Only pada SO (tetap diizinkan meskipun
+ * sudah ada Surat Jalan / DO, selama SO tidak berstatus Cancelled dan belum punya Invoice aktif).
+ * Menghitung ulang total_price & grand_total dari harga satuan existing; DO & pembelian existing tetap utuh.
  */
 export async function unmarkSalesOrderDeliveryOnlyAction(
   soId: string,
@@ -719,16 +734,16 @@ export async function unmarkSalesOrderDeliveryOnlyAction(
       throw new Error('Alasan pelepasan tanda Delivery-Only wajib diisi.');
     }
 
-    const [{ data: so, error: soErr }, { count: doCount, error: doErr }, { data: soItems, error: itemsErr }] =
+    const [{ data: so, error: soErr }, { data: invRows, error: invErr }, { data: soItems, error: itemsErr }] =
       await Promise.all([
         supabase
           .from('sales_orders')
-          .select('id, is_delivery_only')
+          .select('id, status, is_delivery_only')
           .eq('id', soId)
           .single(),
         supabase
-          .from('delivery_orders')
-          .select('id', { count: 'exact', head: true })
+          .from('invoices')
+          .select('id, status, canceled_at')
           .eq('so_id', soId),
         supabase
           .from('sales_order_items')
@@ -740,11 +755,17 @@ export async function unmarkSalesOrderDeliveryOnlyAction(
     if (!so.is_delivery_only) {
       throw new Error('Sales Order ini bukan berstatus Delivery-Only.');
     }
-    if (doErr) throw doErr;
-    if ((doCount ?? 0) > 0) {
-      throw new Error(
-        'Tanda Delivery-Only tidak dapat dilepas karena Surat Jalan (DO) sudah diterbitkan.',
-      );
+    const statusLower = (so.status ?? '').toLowerCase();
+    if (statusLower === 'cancelled' || statusLower === 'canceled') {
+      throw new Error('Sales Order berstatus Cancelled tidak dapat diubah.');
+    }
+    if (invErr) throw invErr;
+    const hasActiveInvoice = (invRows ?? []).some((inv) => {
+      const st = (inv.status ?? '').toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled' && !inv.canceled_at;
+    });
+    if (hasActiveInvoice) {
+      throw new Error('Sales Order ini sudah memiliki Invoice aktif.');
     }
     if (itemsErr) throw itemsErr;
 
@@ -753,7 +774,7 @@ export async function unmarkSalesOrderDeliveryOnlyAction(
       const qty = Number(item.qty ?? 0);
       const unitPrice = Number(item.unit_price ?? 0);
       const discount = Number(item.discount ?? 0);
-      const lineTotal = Math.round(qty * unitPrice * (1 - discount / 100));
+      const lineTotal = Math.max(0, Math.round(qty * unitPrice * (1 - discount / 100)));
       newGrandTotal += lineTotal;
 
       const { error: lineUpdErr } = await supabase
@@ -778,12 +799,253 @@ export async function unmarkSalesOrderDeliveryOnlyAction(
 
     revalidatePath(`/dashboard/sales-orders/${soId}`);
     revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/delivery-orders');
     revalidatePath('/dashboard/invoices/create');
     revalidatePath('/dashboard/monitoring');
     revalidatePath('/dashboard/reports');
     revalidatePath('/dashboard');
 
     return { success: true, grand_total: newGrandTotal };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * Admin & Superadmin: Short-Close sisa qty SO yang belum terkirim SEBELUM Invoice diterbitkan.
+ * - Wajib sudah memiliki minimal 1 DO (total terkirim > 0) dan masih punya sisa kirim > 0.
+ * - Ditolak bila SO sudah memiliki Invoice aktif (non-Cancelled) atau berstatus Cancelled.
+ * - Menurunkan qty item SO menjadi qty yang sudah terkirim di DO (dan menghapus item 0-terkirim)
+ *   agar penerbitan Invoice berikutnya hanya menagih barang yang benar-benar terkirim,
+ *   mengubah status SO menjadi Completed, serta mencatat short_closed_at, short_closed_qty, dan alasan.
+ */
+export async function shortCloseSalesOrderAction(
+  soId: string,
+  payload: { reason: string },
+): Promise<
+  | {
+      success: true;
+      grand_total: number;
+      short_closed_qty: number;
+      short_closed_at: string;
+    }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireAdmin();
+
+    const cleanReason = (payload.reason ?? '').trim();
+    if (!cleanReason) {
+      throw new Error('Alasan short-close wajib diisi.');
+    }
+
+    const [
+      { data: so, error: soErr },
+      { data: soItems, error: itemsErr },
+      { data: doRows, error: doErr },
+      { data: invRows, error: invErr },
+    ] = await Promise.all([
+      supabase
+        .from('sales_orders')
+        .select('id, status, is_delivery_only, short_closed_at')
+        .eq('id', soId)
+        .single(),
+      supabase
+        .from('sales_order_items')
+        .select('id, qty, unit_price, discount, total_price, part_code, part_name')
+        .eq('so_id', soId),
+      supabase.from('delivery_orders').select('id').eq('so_id', soId),
+      supabase
+        .from('invoices')
+        .select('id, status, canceled_at')
+        .eq('so_id', soId),
+    ]);
+
+    if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
+    const statusLower = (so.status ?? '').toLowerCase();
+    if (statusLower === 'cancelled' || statusLower === 'canceled') {
+      throw new Error('Sales Order berstatus Cancelled tidak dapat di-short-close.');
+    }
+    if (so.short_closed_at) {
+      throw new Error('Sales Order ini sudah di-short-close sebelumnya.');
+    }
+    if (itemsErr) throw itemsErr;
+    if (doErr) throw doErr;
+    if (invErr) throw invErr;
+
+    const hasActiveInvoice = (invRows ?? []).some((inv) => {
+      const st = (inv.status ?? '').toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled' && !inv.canceled_at;
+    });
+    if (hasActiveInvoice) {
+      throw new Error(
+        'Short-close tidak dapat dilakukan karena Invoice sudah diterbitkan.',
+      );
+    }
+
+    const doIds = (doRows ?? []).map((d) => d.id);
+    if (doIds.length === 0) {
+      throw new Error(
+        'Short-close hanya dapat dilakukan pada SO yang sudah memiliki pengiriman parsial (Surat Jalan / DO).',
+      );
+    }
+
+    const { data: doItems, error: doItemsErr } = await supabase
+      .from('delivery_order_items')
+      .select('id, so_item_id, qty_delivered')
+      .in('do_id', doIds);
+    if (doItemsErr) throw doItemsErr;
+
+    const deliveredByItem = new Map<string, number>();
+    for (const di of doItems ?? []) {
+      if (!di.so_item_id) continue;
+      deliveredByItem.set(
+        di.so_item_id,
+        (deliveredByItem.get(di.so_item_id) ?? 0) + Number(di.qty_delivered ?? 0),
+      );
+    }
+
+    const itemsList = soItems ?? [];
+    if (itemsList.length === 0) {
+      throw new Error('Sales Order tidak memiliki item.');
+    }
+
+    let totalDelivered = 0;
+    let totalClosedQty = 0;
+    const itemsToKeep: typeof itemsList = [];
+    const itemsToRemove: typeof itemsList = [];
+
+    for (const item of itemsList) {
+      const orderedQty = Number(item.qty ?? 0);
+      const deliveredQty = deliveredByItem.get(item.id) ?? 0;
+      totalDelivered += deliveredQty;
+      const closedForItem = Math.max(0, orderedQty - deliveredQty);
+      totalClosedQty += closedForItem;
+
+      if (deliveredQty > 0) {
+        itemsToKeep.push(item);
+      } else {
+        itemsToRemove.push(item);
+      }
+    }
+
+    if (totalDelivered <= 0 || itemsToKeep.length === 0) {
+      throw new Error(
+        'Belum ada barang yang terkirim pada Surat Jalan (DO). Gunakan pembatalan bila seluruh pesanan dibatalkan.',
+      );
+    }
+    if (totalClosedQty <= 0) {
+      throw new Error(
+        'Seluruh qty item pada Sales Order ini sudah terkirim penuh, tidak ada sisa kirim untuk di-short-close.',
+      );
+    }
+
+    const isDeliveryOnly = Boolean(so.is_delivery_only);
+
+    // 1. Bersihkan item yang belum pernah terkirim sama sekali (deliveredQty === 0)
+    if (itemsToRemove.length > 0) {
+      const removeIds = itemsToRemove.map((it) => it.id);
+
+      // Lepas relasi purchase_items.so_item_id (nullable)
+      await supabase
+        .from('purchase_items')
+        .update({ so_item_id: null })
+        .in('so_item_id', removeIds);
+
+      // Bersihkan baris delivery_order_items ber-qty 0 bila ada
+      await supabase
+        .from('delivery_order_items')
+        .delete()
+        .in('so_item_id', removeIds)
+        .lte('qty_delivered', 0);
+
+      // Cek apakah ada invoice_items dari Invoice lama yang sudah Cancelled
+      const { data: legacyInvItems } = await supabase
+        .from('invoice_items')
+        .select('so_item_id')
+        .in('so_item_id', removeIds);
+      const referencedByCancelledInv = new Set(
+        (legacyInvItems ?? []).map((row) => row.so_item_id),
+      );
+
+      const safeDeleteIds = removeIds.filter((id) => !referencedByCancelledInv.has(id));
+      const fallbackZeroIds = removeIds.filter((id) => referencedByCancelledInv.has(id));
+
+      if (safeDeleteIds.length > 0) {
+        const { error: delErr } = await supabase
+          .from('sales_order_items')
+          .delete()
+          .in('id', safeDeleteIds)
+          .eq('so_id', soId);
+        if (delErr) throw delErr;
+      }
+
+      if (fallbackZeroIds.length > 0) {
+        const { error: zeroErr } = await supabase
+          .from('sales_order_items')
+          .update({ qty: 0, total_price: 0 })
+          .in('id', fallbackZeroIds)
+          .eq('so_id', soId);
+        if (zeroErr) throw zeroErr;
+      }
+    }
+
+    // 2. Sesuaikan qty & total_price pada item yang sudah terkirim sebagian/penuh
+    let newGrandTotal = 0;
+    for (const item of itemsToKeep) {
+      const orderedQty = Number(item.qty ?? 0);
+      const deliveredQty = deliveredByItem.get(item.id) ?? 0;
+      const finalQty = Math.min(orderedQty, deliveredQty);
+      const unitPrice = Number(item.unit_price ?? 0);
+      const discount = Number(item.discount ?? 0);
+      const lineTotal = isDeliveryOnly
+        ? 0
+        : Math.max(0, Math.round(finalQty * unitPrice * (1 - discount / 100)));
+
+      newGrandTotal += lineTotal;
+
+      if (finalQty !== orderedQty || Number(item.total_price ?? 0) !== lineTotal) {
+        const { error: updItemErr } = await supabase
+          .from('sales_order_items')
+          .update({
+            qty: finalQty,
+            total_price: lineTotal,
+          })
+          .eq('id', item.id)
+          .eq('so_id', soId);
+        if (updItemErr) throw updItemErr;
+      }
+    }
+
+    const shortClosedAt = new Date().toISOString();
+    const { error: soUpdErr } = await supabase
+      .from('sales_orders')
+      .update({
+        grand_total: newGrandTotal,
+        status: 'Completed',
+        short_closed_at: shortClosedAt,
+        short_closed_qty: totalClosedQty,
+        short_close_reason: cleanReason,
+      })
+      .eq('id', soId);
+    if (soUpdErr) throw soUpdErr;
+
+    revalidatePath(`/dashboard/sales-orders/${soId}`);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/delivery-orders');
+    revalidatePath('/dashboard/delivery-orders/create');
+    revalidatePath('/dashboard/invoices/create');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      grand_total: newGrandTotal,
+      short_closed_qty: totalClosedQty,
+      short_closed_at: shortClosedAt,
+    };
   } catch (error) {
     return { success: false, error: getErrorMessage(error) };
   }

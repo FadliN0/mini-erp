@@ -786,6 +786,9 @@ export type Database = {
           reference_so_id: string | null
           reference_invoice_id: string | null
           delivery_only_reason: string | null
+          short_closed_at: string | null
+          short_closed_qty: number | null
+          short_close_reason: string | null
         }
         Insert: {
           id?: string
@@ -801,6 +804,9 @@ export type Database = {
           reference_so_id?: string | null
           reference_invoice_id?: string | null
           delivery_only_reason?: string | null
+          short_closed_at?: string | null
+          short_closed_qty?: number | null
+          short_close_reason?: string | null
         }
         Update: {
           id?: string
@@ -816,6 +822,9 @@ export type Database = {
           reference_so_id?: string | null
           reference_invoice_id?: string | null
           delivery_only_reason?: string | null
+          short_closed_at?: string | null
+          short_closed_qty?: number | null
+          short_close_reason?: string | null
         }
         Relationships: [
           {

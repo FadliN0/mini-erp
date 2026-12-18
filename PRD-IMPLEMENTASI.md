@@ -535,9 +535,9 @@ Empat modul permintaan klien untuk persiapan go-live Januari, dikerjakan berurut
 
 ---
 
-## 12. Koreksi Dokumen: SO Delivery-Only & Batasan Edit Item SO (Branch `v2/uiux-erp`)
+## 12. Koreksi Dokumen: SO Delivery-Only, Batasan Edit Item SO & Short-Close Pra-Invoice (Branch `v2/uiux-erp`)
 
-Dua modul koreksi dokumen yang dikerjakan berurutan (1 modul = 1 commit) **sebelum V2 Fase 7**, tanpa mengubah signature RPC maupun fungsi audit existing. Di luar cakupan section ini (tidak dibangun): *credit note*, tutup sisa qty SO (*short-close*), dan catatan selisih DO.
+Modul koreksi dokumen Sales Order pada branch `v2/uiux-erp`, tanpa mengubah signature RPC maupun fungsi audit existing (`log_document_change` berbasis `to_jsonb`). Di luar cakupan (tidak dibangun): *credit note* (koreksi pasca-invoice) dan catatan selisih DO.
 
 ### 12.1 Modul 1 — SO Delivery-Only (Pengiriman Pengganti, Tidak Ditagih)
 
@@ -562,7 +562,7 @@ Dua modul koreksi dokumen yang dikerjakan berurutan (1 modul = 1 commit) **sebel
   - Laporan (Rekap SO, Pergerakan Barang, ekspor CSV): tampil dengan penanda **"Tidak Ditagih"** dan nilai `0`, sedangkan pergerakan barang tetap tercatat.
 - **Tandai / Lepas Delivery-Only SO Lama (Khusus `superadmin`):**
   - **Tandai Delivery-Only:** di detail SO untuk SO yang **belum punya invoice** (DO yang sudah terbit tidak menghalangi); wajib SO referensi + alasan; server menolkan `total_price` seluruh item dan `grand_total` (harga satuan tetap), menyimpan referensi & alasan, serta tercatat di `document_audit_log`.
-  - **Lepas Delivery-Only:** khusus `superadmin`, wajib alasan, dan hanya diizinkan bila SO **belum punya DO**.
+  - **Lepas Delivery-Only:** khusus `superadmin`, wajib mengisi alasan, dan **tetap diizinkan meskipun Surat Jalan (DO) sudah terbit** (selama SO tidak berstatus `Cancelled` dan belum punya Invoice aktif). Saat dilepas, server menghitung ulang `total_price` tiap item dan `grand_total` SO dari harga satuan referensi, mengosongkan `reference_so_id` & `reference_invoice_id`, menyimpan alasan pelepasan, serta membiarkan DO dan pembelian existing tetap sah & tercatat di `document_audit_log`.
 
 ### 12.2 Modul 2 — Batasan Edit Item SO
 
@@ -577,6 +577,22 @@ Audit wajib implementasi modal & server action edit item SO existing terlebih da
   - Seluruh aturan ditegakkan di **server action** dengan pesan error eksplisit (mis. *"Item terkunci karena invoice sudah diterbitkan"*).
   - Modal UI menandai baris terkunci dengan penjelasan singkat (atau menonaktifkan tombol edit dengan keterangan bila seluruh item terkunci).
   - Setiap perubahan tetap tercatat di `document_audit_log`; `grand_total` dihitung ulang di server (tetap dipaksa `0` untuk SO delivery-only) dan status pengiriman SO disinkronkan ulang terhadap DO existing.
+
+### 12.3 Modul 3 — Short-Close Sisa Qty SO Sebelum Invoice
+
+- **SQL (gerbang):** `supabase/migrations-manual/17_so_short_close.sql` — menambah pada `public.sales_orders`:
+  - `short_closed_at timestamptz` nullable (+ partial index `idx_sales_orders_short_closed_at`)
+  - `short_closed_qty numeric` nullable
+  - `short_close_reason text` nullable
+- **Kasus Bisnis & Syarat (Ditegakkan di UI & Server Action `shortCloseSalesOrderAction`):**
+  - Digunakan saat pesanan hanya terpenuhi sebagian (mis. pesan 10 pcs, dibeli & dikirim 8 pcs lewat DO, sisa 2 pcs disepakati tidak dilanjutkan) dan **Invoice belum diterbitkan**.
+  - Role guard: `admin` dan `superadmin` (`requireAdmin()`).
+  - Syarat wajib: SO tidak `Cancelled`, belum pernah di-short-close, **belum memiliki Invoice aktif** (non-Cancelled; bila sudah ada invoice maka short-close ditolak karena membutuhkan jalur credit note yang berada di luar cakupan), sudah memiliki minimal 1 DO (`totalDelivered > 0`), masih memiliki sisa kirim (`totalRemaining > 0`), dan wajib mengisi **Alasan Short-Close**.
+- **Perilaku Mutasi & Penagihan Hilir:**
+  - Item dengan `qty terkirim > 0`: `qty` SO diturunkan mengikuti `qty terkirim` dan `total_price` dihitung ulang (`0` bila `is_delivery_only`).
+  - Item dengan `qty terkirim = 0`: relasi `purchase_items.so_item_id` dilepas (`NULL`) lalu baris item dihapus dari `sales_order_items` (dengan fallback aman `qty = 0` bila pernah direferensikan item invoice batal lama).
+  - `sales_orders` diperbarui: `grand_total` baru, `status = 'Completed'`, `short_closed_at = now()`, `short_closed_qty`, dan `short_close_reason`. Seluruh perubahan item dan header SO tercatat otomatis di `document_audit_log`.
+  - Setelah short-close: SO keluar dari antrean backorder & pemilih *Buat DO*, tampil badge **Short-Closed** di Daftar & Detail SO beserta banner alasan, dan aksi **Buat Invoice** langsung menagih hanya item/qty yang benar-benar terkirim tanpa mengubah signature RPC `generate_full_invoice_from_so`.
 
 ---
 
@@ -614,13 +630,14 @@ Rilis **v2.0.0** di branch `v2/uiux-erp` menyatukan seluruh pembaruan UI/UX stan
 - **Req Januari Modul 2 — Subcode Produk (`8611469`):** `product_subcodes` dikelola dari Master Produk, dipilih via dropdown di QO, dan diwariskan sebagai snapshot `sub_code` ke SO, DO, Invoice, serta cetakannya (Smart Paste tidak menghapus subcode master).
 - **Req Januari Modul 3 — PO dari Pembelian (`466532b`):** kolom `purchases.po_number` (`PO-HJP-YYYYMM-NNN`) terisi otomatis (atau sekali saat pertama cetak untuk data lama) dan printsheet **Print PO** langsung dari detail pembelian.
 - **Req Januari Modul 4 — Kode Site per Customer (`1091902`):** kolom `site_code`, `site_name`, `is_active` pada `customer_addresses` (mendukung multi-PIC pada site yang sama + autocomplete `<datalist>`), mengalir dari QO → SO → DO (alamat kirim site) → Invoice (tetap ditagihkan ke HO), badge site di daftar/detail, serta filter & kolom **Kode Site** pada laporan & ekspor CSV.
-- **Koreksi Dokumen Modul 1 — SO Delivery-Only (`05be84d`, `9a839df`, `1b5237f`):** SO pengiriman pengganti berlabel **"Tidak Ditagih"** (`grand_total = 0`, harga satuan referensi tersimpan), pemblokiran total pembuatan invoice (UI, `/dashboard/invoices/create?so_id=`, dan server action), penyatuan pembelian grup SO Delivery-Only + SO referensi di Detail SO, Daftar SO, Monitoring, dan Margin, serta aksi superadmin Tandai/Lepas/Ubah Referensi Delivery-Only.
+- **Koreksi Dokumen Modul 1 — SO Delivery-Only (`05be84d`, `9a839df`, `1b5237f`):** SO pengiriman pengganti berlabel **"Tidak Ditagih"** (`grand_total = 0`, harga satuan referensi tersimpan), pemblokiran total pembuatan invoice (UI, `/dashboard/invoices/create?so_id=`, dan server action), penyatuan pembelian grup SO Delivery-Only + SO referensi di Detail SO, Daftar SO, Monitoring, dan Margin, serta aksi superadmin Tandai/Lepas (termasuk pasca-DO dengan alasan wajib)/Ubah Referensi Delivery-Only.
 - **Koreksi Dokumen Modul 2 — Batasan Edit Item SO (`1b5237f`):** penegakan 4 tingkat di server action & UI (bebas sebelum DO/Invoice; kunci produk/subcode/harga/diskon + `qty >= delivered` untuk item yang sudah masuk DO; kunci total pasca-Invoice non-Cancelled; kunci total pasca-DO untuk SO Delivery-Only).
+- **Koreksi Dokumen Modul 3 — Short-Close Sisa Qty SO Pra-Invoice:** penutupan sisa kirim SO parsial sebelum invoice (`short_closed_at`, `short_closed_qty`, `short_close_reason`) untuk `admin` & `superadmin` sehingga SO berstatus `Completed`, keluar dari backorder, dan siap ditagihkan sesuai qty terkirim aktual.
 
 ### 13.3 Sisa yang Sengaja Tidak Masuk Cakupan V2.0.0
 
 - Hutang & pencatatan pembayaran ke vendor.
 - Validasi duplikat nomor invoice vendor.
 - Penagihan parsial per item (invoice parsial).
-- *Credit note*, tutup sisa qty SO (*short-close*), dan catatan selisih DO.
+- *Credit note* (koreksi/short-close pasca-invoice) dan catatan selisih DO.
 - Ganti password mandiri oleh user dan pencabutan sesi aktif instan saat akun dinonaktifkan.

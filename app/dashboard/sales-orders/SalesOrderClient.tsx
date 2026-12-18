@@ -170,10 +170,25 @@ export default function SalesOrderClient({
             >
               {row.original.so_number}
             </Link>
-            {row.original.is_delivery_only && (
-              <span className="inline-block text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded">
-                Delivery-Only
-              </span>
+            {(row.original.is_delivery_only || row.original.short_closed_at) && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {row.original.is_delivery_only && (
+                  <span className="inline-block text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded">
+                    Delivery-Only
+                  </span>
+                )}
+                {row.original.short_closed_at && (
+                  <span
+                    title={
+                      row.original.short_close_reason ||
+                      `Short-Closed (${Number(row.original.short_closed_qty ?? 0)} ditutup)`
+                    }
+                    className="inline-block text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded"
+                  >
+                    Short-Closed
+                  </span>
+                )}
+              </div>
             )}
           </div>
         ),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -8,6 +8,7 @@ import {
   Eye,
   FileEdit,
   Lock,
+  PackageCheck,
   Plus,
   Printer,
   Receipt,
@@ -27,6 +28,7 @@ import {
   markSalesOrderDeliveryOnlyAction,
   unmarkSalesOrderDeliveryOnlyAction,
   updateSalesOrderDeliveryOnlyMetaAction,
+  shortCloseSalesOrderAction,
 } from "./actions";
 import {
   isSoNotBilled,
@@ -126,6 +128,9 @@ export default function SalesOrderDetailClient({
   const router = useRouter();
   const [salesOrder, setSalesOrder] =
     useState<Tables<"sales_orders">>(initialSalesOrder);
+  useEffect(() => {
+    setSalesOrder(initialSalesOrder);
+  }, [initialSalesOrder]);
   const [isPrintPreview, setIsPrintPreview] = useState(initialPrintPreview);
   const toast = useToast();
   const [isCreatingInvoice, startInvoiceTransition] = useTransition();
@@ -284,6 +289,10 @@ export default function SalesOrderDetailClient({
   const [unmarkReason, setUnmarkReason] = useState("");
   const [isUnmarkingDo, setIsUnmarkingDo] = useState(false);
 
+  const [isShortCloseModalOpen, setIsShortCloseModalOpen] = useState(false);
+  const [shortCloseReason, setShortCloseReason] = useState("");
+  const [isShortClosing, setIsShortClosing] = useState(false);
+
   const [isEditDoMetaModalOpen, setIsEditDoMetaModalOpen] = useState(false);
   const [editMetaRefSoId, setEditMetaRefSoId] = useState(
     salesOrder.reference_so_id ?? "",
@@ -360,6 +369,14 @@ export default function SalesOrderDetailClient({
         reason: unmarkReason.trim(),
       });
       if (!res.success) throw new Error(res.error);
+      setSalesOrder((prev) => ({
+        ...prev,
+        is_delivery_only: false,
+        reference_so_id: null,
+        reference_invoice_id: null,
+        delivery_only_reason: `Dilepas: ${unmarkReason.trim()}`,
+        grand_total: res.grand_total,
+      }));
       toast.success("Tanda Delivery-Only berhasil dilepas dan nilai SO dihitung ulang.");
       setIsUnmarkDoModalOpen(false);
       setUnmarkReason("");
@@ -368,6 +385,81 @@ export default function SalesOrderDetailClient({
       toast.error(getErrorMessage(err), "Gagal");
     } finally {
       setIsUnmarkingDo(false);
+    }
+  };
+
+  const canShortClose =
+    canOperateAdmin &&
+    hasDO &&
+    totalDeliveredQty > 0 &&
+    totalRemainingQty > 0 &&
+    !hasInvoice &&
+    !salesOrder.short_closed_at &&
+    salesOrder.status !== "Cancelled";
+
+  const shortClosePreviewItems = items
+    .map((it) => {
+      const ordered = Number(it.qty || 0);
+      const delivered = Math.min(ordered, Number(deliveredQtyByItem[it.id] ?? 0));
+      const remaining = Math.max(0, ordered - delivered);
+      const unitPrice = Number(it.unit_price || 0);
+      const discount = Number(it.discount || 0);
+      const nextTotal = salesOrder.is_delivery_only
+        ? 0
+        : Math.max(0, Math.round(delivered * unitPrice * (1 - discount / 100)));
+      return {
+        id: it.id,
+        part_code: it.part_code || it.products?.part_code || "-",
+        part_name: it.part_name || it.products?.part_name || "-",
+        unit: it.unit || it.products?.unit || "PCS",
+        ordered,
+        delivered,
+        remaining,
+        nextTotal,
+      };
+    })
+    .filter((row) => row.remaining > 0);
+
+  const shortClosePreviewGrandTotal = items.reduce((sum, it) => {
+    if (salesOrder.is_delivery_only) return 0;
+    const ordered = Number(it.qty || 0);
+    const delivered = Math.min(ordered, Number(deliveredQtyByItem[it.id] ?? 0));
+    if (delivered <= 0) return sum;
+    const unitPrice = Number(it.unit_price || 0);
+    const discount = Number(it.discount || 0);
+    return sum + Math.max(0, Math.round(delivered * unitPrice * (1 - discount / 100)));
+  }, 0);
+
+  const handleShortCloseSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shortCloseReason.trim()) {
+      toast.warning("Alasan short-close wajib diisi.");
+      return;
+    }
+    setIsShortClosing(true);
+    try {
+      const res = await shortCloseSalesOrderAction(salesOrder.id, {
+        reason: shortCloseReason.trim(),
+      });
+      if (!res.success) throw new Error(res.error);
+      setSalesOrder((prev) => ({
+        ...prev,
+        status: "Completed",
+        grand_total: res.grand_total,
+        short_closed_at: res.short_closed_at,
+        short_closed_qty: res.short_closed_qty,
+        short_close_reason: shortCloseReason.trim(),
+      }));
+      toast.success(
+        `Short-close berhasil (${res.short_closed_qty} unit sisa ditutup). SO siap ditagihkan sesuai qty terkirim.`,
+      );
+      setIsShortCloseModalOpen(false);
+      setShortCloseReason("");
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), "Gagal Short-Close");
+    } finally {
+      setIsShortClosing(false);
     }
   };
 
@@ -497,6 +589,15 @@ export default function SalesOrderDetailClient({
                   Tidak Ditagih
                 </StatusBadge>
               ) : null}
+              {salesOrder.short_closed_at && (
+                <StatusBadge
+                  tone="warning"
+                  dot
+                  title={salesOrder.short_close_reason || "Sisa pesanan ditutup (Short-Closed)"}
+                >
+                  Short-Closed ({Number(salesOrder.short_closed_qty ?? 0)} ditutup)
+                </StatusBadge>
+              )}
               {site?.code && (
                 <StatusBadge
                   tone="info"
@@ -531,6 +632,17 @@ export default function SalesOrderDetailClient({
                 >
                   <Truck className="w-3.5 h-3.5" />
                   Buat DO
+                </button>
+              )}
+
+              {canShortClose && (
+                <button
+                  type="button"
+                  onClick={() => setIsShortCloseModalOpen(true)}
+                  className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  Short-Close Sisa ({totalRemainingQty})
                 </button>
               )}
 
@@ -606,15 +718,16 @@ export default function SalesOrderDetailClient({
                         Tandai Delivery-Only
                       </button>
                     )}
-                  {salesOrder.is_delivery_only && !hasDO && (
-                    <button
-                      type="button"
-                      onClick={() => setIsUnmarkDoModalOpen(true)}
-                      className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
-                    >
-                      Lepas Delivery-Only
-                    </button>
-                  )}
+                  {salesOrder.is_delivery_only &&
+                    salesOrder.status !== "Cancelled" && (
+                      <button
+                        type="button"
+                        onClick={() => setIsUnmarkDoModalOpen(true)}
+                        className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
+                      >
+                        Lepas Delivery-Only
+                      </button>
+                    )}
                 </>
               )}
 
@@ -684,6 +797,25 @@ export default function SalesOrderDetailClient({
               count: items.length,
               content: (
                 <div className="space-y-4">
+                  {/* Banner Info Short-Closed */}
+                  {salesOrder.short_closed_at && (
+                    <div className="bg-amber-50/70 rounded-xl border border-amber-200 shadow-sm p-4 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                          Pesanan Ditutup Sebagian (Short-Closed Sebelum Invoice)
+                        </span>
+                        <StatusBadge tone="warning">
+                          {Number(salesOrder.short_closed_qty ?? 0)} unit sisa ditutup ·{" "}
+                          {fmtDateGB(salesOrder.short_closed_at)}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-xs text-amber-900/90 leading-relaxed">
+                        <span className="font-semibold">Alasan:</span>{" "}
+                        {salesOrder.short_close_reason || "—"}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Banner Referensi Delivery-Only */}
                   {salesOrder.is_delivery_only && (
                     <div className="bg-slate-50 rounded-xl border border-slate-300 shadow-sm p-4 space-y-2">
@@ -992,6 +1124,7 @@ export default function SalesOrderDetailClient({
                   invoiceActionSlot={
                     canOperateAdmin &&
                     !hasInvoice &&
+                    !salesOrder.is_delivery_only &&
                     salesOrder.status !== "Cancelled" ? (
                       <button
                         type="button"
@@ -1351,7 +1484,122 @@ export default function SalesOrderDetailClient({
           </form>
         </Modal>
 
-        {/* MODAL LEPAS TANDA DELIVERY-ONLY (KHUSUS SUPERADMIN, SEBELUM ADA DO) */}
+        {/* MODAL SHORT-CLOSE SISA QTY SO SEBELUM INVOICE */}
+        <Modal
+          isOpen={isShortCloseModalOpen && canShortClose}
+          onClose={() => {
+            if (!isShortClosing) setIsShortCloseModalOpen(false);
+          }}
+          title={`Short-Close Sisa Pesanan — ${salesOrder.so_number}`}
+          maxWidthClass="md:max-w-2xl"
+        >
+          <form onSubmit={handleShortCloseSubmit} className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 leading-relaxed space-y-1">
+              <p>
+                Sisa kirim sebanyak <strong>{totalRemainingQty} unit</strong> akan
+                ditutup, qty SO disesuaikan ke qty yang sudah terkirim (
+                <strong>{totalDeliveredQty} unit</strong>), dan status SO menjadi{" "}
+                <strong>Completed</strong>.
+              </p>
+              {!salesOrder.is_delivery_only && (
+                <p>
+                  Nilai SO akan disesuaikan dari{" "}
+                  <strong>
+                    {fmtRp(Number(salesOrder.grand_total ?? soItemsSubTotal))}
+                  </strong>{" "}
+                  menjadi{" "}
+                  <strong>{fmtRp(shortClosePreviewGrandTotal)}</strong> agar
+                  Invoice yang diterbitkan berikutnya hanya menagih barang yang
+                  sudah terkirim.
+                </p>
+              )}
+            </div>
+
+            {shortClosePreviewItems.length > 0 && (
+              <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Rincian Item yang Disesuaikan ({shortClosePreviewItems.length})
+                </div>
+                <div className="overflow-x-auto max-h-48">
+                  <table className="erp-table text-xs">
+                    <thead>
+                      <tr>
+                        <th>Part</th>
+                        <th className="text-right">Qty Awal</th>
+                        <th className="text-right">Terkirim (Final)</th>
+                        <th className="text-right">Ditutup</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {shortClosePreviewItems.map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="font-mono font-semibold text-slate-800">
+                              {row.part_code}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {row.part_name}
+                            </div>
+                          </td>
+                          <td className="text-right text-slate-600">
+                            {row.ordered} {row.unit}
+                          </td>
+                          <td className="text-right font-semibold text-emerald-700">
+                            {row.delivered > 0 ? (
+                              `${row.delivered} ${row.unit}`
+                            ) : (
+                              <span className="text-rose-600">
+                                0 (Dihapus dari SO)
+                              </span>
+                            )}
+                          </td>
+                          <td className="text-right font-semibold text-amber-700">
+                            −{row.remaining} {row.unit}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="short-close-reason" className="label-modern">
+                Alasan Short-Close *
+              </label>
+              <textarea
+                id="short-close-reason"
+                required
+                rows={3}
+                value={shortCloseReason}
+                onChange={(e) => setShortCloseReason(e.target.value)}
+                placeholder="Misal: Sisa 2 pcs tidak jadi dipenuhi vendor / disepakati tutup pesanan dengan customer pada qty terkirim..."
+                className="input-modern mt-1 text-xs"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isShortClosing}
+                onClick={() => setIsShortCloseModalOpen(false)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isShortClosing}
+                className="btn-primary"
+              >
+                {isShortClosing ? "Memproses..." : "Konfirmasi Short-Close"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* MODAL LEPAS TANDA DELIVERY-ONLY (KHUSUS SUPERADMIN) */}
         <Modal
           isOpen={isUnmarkDoModalOpen && isSuperAdmin}
           onClose={() => {
@@ -1364,17 +1612,21 @@ export default function SalesOrderDetailClient({
               Status Delivery-Only akan dilepas dan{" "}
               <code className="font-mono">grand_total</code> SO{" "}
               <strong>{salesOrder.so_number}</strong> akan dihitung ulang dari
-              qty × harga satuan item. Aksi ini hanya tersedia selama belum ada
-              Surat Jalan (DO).
+              qty × harga satuan item sehingga SO kembali dapat diterbitkan
+              Invoice. Surat Jalan (DO) maupun catatan pembelian yang sudah ada
+              tetap sah dan tercatat di audit trail.
             </div>
             <div>
-              <label className="label-modern">Alasan Pelepasan *</label>
+              <label htmlFor="unmark-do-reason" className="label-modern">
+                Alasan Pelepasan *
+              </label>
               <textarea
+                id="unmark-do-reason"
                 required
                 rows={3}
                 value={unmarkReason}
                 onChange={(e) => setUnmarkReason(e.target.value)}
-                placeholder="Jelaskan alasan koreksi..."
+                placeholder="Jelaskan alasan pelepasan status Delivery-Only..."
                 className="input-modern mt-1 text-xs"
               />
             </div>
