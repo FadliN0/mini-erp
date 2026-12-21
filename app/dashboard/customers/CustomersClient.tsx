@@ -129,7 +129,7 @@ export default function CustomersClient({
                 >
                   {c.company_name}
                 </Link>
-                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                <div className="text-[11px] text-slate-600 mt-0.5 truncate">
                   {c.tax_id ? (
                     <span className="font-mono text-slate-500">
                       NPWP: {c.tax_id}
@@ -151,13 +151,13 @@ export default function CustomersClient({
         cell: ({ row }) => {
           const addrs = row.original.customer_addresses || [];
           const primary = addrs.find((a) => a.is_default) || addrs[0];
-          if (!primary) return <span className="text-xs text-slate-400">—</span>;
+          if (!primary) return <span className="text-xs text-slate-600">-</span>;
           return (
             <div className="text-xs">
               <div className="font-semibold text-slate-800">
                 {primary.pic_name}
               </div>
-              <div className="text-[11px] text-slate-400 font-mono">
+              <div className="text-[11px] text-slate-600 font-mono">
                 {primary.pic_phone || '-'}
               </div>
             </div>
@@ -184,7 +184,7 @@ export default function CustomersClient({
                 {primary?.complete_address || 'Belum ada alamat'}
               </p>
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-600">
                   {addrs.length} alamat terdaftar
                 </span>
                 {siteCodes.map((code) => (
@@ -208,7 +208,7 @@ export default function CustomersClient({
           row.original.requires_invoice_on_do ? (
             <StatusBadge tone="info">Aktif</StatusBadge>
           ) : (
-            <span className="text-xs text-slate-400">—</span>
+            <span className="text-xs text-slate-600">-</span>
           ),
       },
       {

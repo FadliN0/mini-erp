@@ -529,7 +529,7 @@ export default function CreatePurchaseClient({
                 <span className="font-mono font-black text-slate-900">
                   {lockedSO.so_number}
                 </span>
-                <span className="text-slate-400">·</span>
+                <span className="text-slate-600">·</span>
                 <span className="font-bold text-slate-700">
                   {lockedSO.customer_name}
                 </span>
@@ -551,20 +551,20 @@ export default function CreatePurchaseClient({
                 onChange={(e) => setSoSearch(e.target.value)}
                 className="input-modern bg-white py-2 text-xs"
               />
-              <div className="sm:col-span-2 flex items-center gap-2">
+              <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
                 <select
                   id="purchase-so"
                   aria-label="Referensi Sales Order"
                   value={selectedSoId}
                   onChange={(e) => handleSelectSO(e.target.value)}
-                  className="input-modern bg-white py-2 text-xs sm:text-sm flex-1"
+                  className="input-modern bg-white py-2 text-xs sm:text-sm flex-1 min-w-[200px]"
                 >
                   <option value="">
-                    — Tanpa Sales Order (Pembelian Umum) —
+                    - Tanpa Sales Order (Pembelian Umum) -
                   </option>
                   {dropdownSOs.map((so) => (
                     <option key={so.id} value={so.id}>
-                      {so.so_number} — {so.customer_name} (PO: {so.po_number})
+                      {so.so_number} - {so.customer_name} (PO: {so.po_number})
                     </option>
                   ))}
                 </select>
@@ -572,7 +572,7 @@ export default function CreatePurchaseClient({
                   <button
                     type="button"
                     onClick={handlePrefillFromActiveSO}
-                    className="btn-secondary py-2 px-3 text-xs shrink-0 whitespace-nowrap"
+                    className="btn-secondary min-h-[44px] sm:min-h-[38px] py-2 px-3 text-xs shrink-0 whitespace-nowrap"
                   >
                     Muat Item SO
                   </button>
@@ -690,7 +690,7 @@ export default function CreatePurchaseClient({
                   placeholder="Cari item di daftar..."
                   value={itemFilter}
                   onChange={(e) => setItemFilter(e.target.value)}
-                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 w-44"
+                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 w-44"
                 />
               )}
 
@@ -747,8 +747,171 @@ export default function CreatePurchaseClient({
             </div>
           )}
 
-          {/* Tabel Kompak Scrollable */}
-          <div className="overflow-auto custom-scrollbar max-h-[58vh]">
+          {/* Tampilan Kartu Mobile / Tablet (< lg) */}
+          <div className="lg:hidden divide-y divide-slate-200 max-h-[65dvh] overflow-y-auto">
+            {visibleItems.map((row, idx) => {
+              const selectedProduct = productById.get(row.product_id);
+              const isPrefilledSO = Boolean(row.so_item_id && row.product_id);
+              const displayCode =
+                row.so_part_code ?? selectedProduct?.part_code ?? '';
+              const displayName =
+                row.so_part_name ?? selectedProduct?.part_name ?? '';
+              const displayUnit =
+                row.so_unit ?? selectedProduct?.unit ?? '';
+              const searchLower = row.productSearch.trim().toLowerCase();
+              const filteredProducts =
+                !isPrefilledSO && searchLower
+                  ? products.filter(
+                      (p) =>
+                        p.part_code.toLowerCase().includes(searchLower) ||
+                        p.part_name.toLowerCase().includes(searchLower) ||
+                        (p.remark ?? '').toLowerCase().includes(searchLower),
+                    )
+                  : products;
+              const dropdownProducts =
+                selectedProduct &&
+                !filteredProducts.some((p) => p.id === selectedProduct.id)
+                  ? [selectedProduct, ...filteredProducts]
+                  : filteredProducts;
+              const subtotal = computeSubtotal(row);
+
+              return (
+                <div
+                  key={row.tempId}
+                  className={`p-3.5 space-y-3 ${
+                    row.selected ? 'bg-white' : 'bg-slate-50 opacity-60'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <label className="inline-flex items-center gap-2.5 min-h-[44px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih baris ${idx + 1}`}
+                        checked={row.selected}
+                        onChange={() => handleToggleRow(row.tempId)}
+                        className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-xs font-bold text-slate-700">
+                        Item #{idx + 1}
+                      </span>
+                    </label>
+                    {items.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(row.tempId)}
+                        aria-label={`Hapus baris ${idx + 1}`}
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                      >
+                        <span className="text-xs font-semibold">Hapus</span>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {isPrefilledSO ? (
+                    <div>
+                      <div className="font-mono text-xs font-bold text-blue-700">
+                        {displayCode}{' '}
+                        {displayUnit ? `(${displayUnit})` : ''}
+                      </div>
+                      <div className="text-sm font-semibold text-slate-900">
+                        {displayName}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        disabled={!row.selected}
+                        placeholder="Cari kode/nama..."
+                        value={row.productSearch}
+                        onChange={(e) =>
+                          handleRowChange(
+                            row.tempId,
+                            'productSearch',
+                            e.target.value,
+                          )
+                        }
+                        className="input-modern min-h-[44px] text-sm"
+                      />
+                      <select
+                        disabled={!row.selected}
+                        required={row.selected}
+                        aria-label={`Pilih produk baris ${idx + 1}`}
+                        value={row.product_id}
+                        onChange={(e) =>
+                          handleRowChange(
+                            row.tempId,
+                            'product_id',
+                            e.target.value,
+                          )
+                        }
+                        className="input-modern min-h-[44px] text-sm"
+                      >
+                        <option value="">-- Pilih Produk --</option>
+                        {dropdownProducts.slice(0, 300).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.part_code} - {p.part_name} ({p.unit})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Qty
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.001"
+                        disabled={!row.selected}
+                        required={row.selected}
+                        value={row.qty}
+                        onChange={(e) =>
+                          handleRowChange(row.tempId, 'qty', e.target.value)
+                        }
+                        className="input-modern min-h-[44px] text-right font-semibold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Harga Beli (Rp)
+                      </label>
+                      <CurrencyInput
+                        showZero
+                        disabled={!row.selected}
+                        required={row.selected}
+                        placeholder="0"
+                        value={row.unit_price}
+                        onValueChange={(_num, digits) =>
+                          handleRowChange(row.tempId, 'unit_price', digits)
+                        }
+                        prefixClassName="left-2.5 text-xs font-bold text-slate-600"
+                        className="input-modern min-h-[44px] pl-8 text-right font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1 text-xs border-t border-slate-100">
+                    <span className="text-slate-600">Subtotal</span>
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {row.selected ? fmtRp(subtotal) : '-'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Tabel Kompak Scrollable (Desktop >= lg) */}
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Daftar item pembelian"
+            className="hidden lg:block overflow-auto custom-scrollbar max-h-[58vh] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+          >
             <table className="w-full text-left border-collapse min-w-[780px]">
               <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-sm border-b border-slate-200">
                 <tr>
@@ -761,7 +924,7 @@ export default function CreatePurchaseClient({
                       className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
                   </th>
-                  <th className="px-2 py-2.5 text-[11px] font-bold text-slate-400 uppercase w-9 text-center">
+                  <th className="px-2 py-2.5 text-[11px] font-bold text-slate-600 uppercase w-9 text-center">
                     #
                   </th>
                   <th className="px-3 py-2.5 text-[11px] font-bold text-slate-500 uppercase">
@@ -837,7 +1000,7 @@ export default function CreatePurchaseClient({
                           className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                         />
                       </td>
-                      <td className="px-2 py-2 text-center text-xs font-mono tabular-nums text-slate-400 align-middle">
+                      <td className="px-2 py-2 text-center text-xs font-mono tabular-nums text-slate-600 align-middle">
                         {idx + 1}
                       </td>
                       <td className="px-3 py-2 align-middle">
@@ -851,13 +1014,13 @@ export default function CreatePurchaseClient({
                                 {displayName}
                               </span>
                               {displayUnit && (
-                                <span className="text-[11px] font-mono text-slate-400">
+                                <span className="text-[11px] font-mono text-slate-600">
                                   ({displayUnit})
                                 </span>
                               )}
                             </div>
                             {displayRemark && (
-                              <div className="text-[11px] text-slate-400 truncate">
+                              <div className="text-[11px] text-slate-600 truncate">
                                 {displayRemark}
                               </div>
                             )}
@@ -920,7 +1083,7 @@ export default function CreatePurchaseClient({
                               <option value="">-- Pilih Produk --</option>
                               {dropdownProducts.slice(0, 300).map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {p.part_code} — {p.part_name} ({p.unit})
+                                  {p.part_code} - {p.part_name} ({p.unit})
                                 </option>
                               ))}
                             </select>
@@ -959,13 +1122,13 @@ export default function CreatePurchaseClient({
                             handleRowChange(row.tempId, 'unit_price', digits)
                           }
                           onKeyDown={(e) => handlePriceKeyDown(e, row.tempId)}
-                          prefixClassName="left-2.5 text-[11px] font-bold text-slate-400"
+                          prefixClassName="left-2.5 text-[11px] font-bold text-slate-600"
                           className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-2.5 py-1.5 text-right text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500 disabled:bg-slate-100"
                         />
                       </td>
 
                       <td className="px-3 py-2 align-middle text-right text-sm font-black tabular-nums text-slate-800 whitespace-nowrap">
-                        {row.selected ? fmtRp(subtotal) : '—'}
+                        {row.selected ? fmtRp(subtotal) : '-'}
                       </td>
 
                       <td className="px-2 py-2 align-middle text-center">
@@ -1039,7 +1202,7 @@ export default function CreatePurchaseClient({
                     onChange={(e) => setPpnRateInput(e.target.value)}
                     className="w-12 text-right text-xs font-bold text-slate-800 tabular-nums outline-none"
                   />
-                  <span className="text-xs font-bold text-slate-400">%</span>
+                  <span className="text-xs font-bold text-slate-600">%</span>
                 </div>
               </div>
               <p className="text-xs text-slate-500">
@@ -1051,7 +1214,7 @@ export default function CreatePurchaseClient({
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 min-w-[260px] space-y-1.5 shrink-0">
+            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 w-full sm:w-auto sm:min-w-[260px] space-y-1.5 shrink-0">
               <div className="flex items-center justify-between gap-6 text-xs text-slate-500">
                 <span>Subtotal ({selectedItems.length} Item)</span>
                 <span className="font-bold text-slate-800 tabular-nums">
@@ -1062,7 +1225,7 @@ export default function CreatePurchaseClient({
                 <span>PPN ({parsedPpnRate}%)</span>
                 <span
                   className={`font-bold tabular-nums ${
-                    ppnAmount > 0 ? 'text-amber-700' : 'text-slate-400'
+                    ppnAmount > 0 ? 'text-amber-700' : 'text-slate-600'
                   }`}
                 >
                   {ppnAmount > 0 ? fmtRp(ppnAmount) : 'Rp 0'}

@@ -188,7 +188,7 @@ export default function ProductsTab({
       {/* Filter Form */}
       <form
         onSubmit={fetchProductHistory}
-        className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+        className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end"
       >
         <div>
           <label className="label-modern">Part Code / Nama Part</label>
@@ -234,7 +234,7 @@ export default function ProductsTab({
             <option value="">-- Semua Site --</option>
             {visibleSites.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.code} — {s.name}
+                {s.code} - {s.name}
                 {!selectedProductCustomerId && customerNameById.get(s.customer_id)
                   ? ` (${customerNameById.get(s.customer_id)})`
                   : ''}
@@ -297,7 +297,12 @@ export default function ProductsTab({
               />
             </div>
           ) : (
-            <div className="overflow-auto max-h-[65vh] custom-scrollbar">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Tabel pergerakan barang"
+              className="overflow-auto max-h-[65vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            >
               <table className="erp-table min-w-[980px] text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr>
@@ -319,7 +324,7 @@ export default function ProductsTab({
                       <td className="text-slate-600 whitespace-nowrap tabular-nums">
                         {item.sales_orders?.created_at
                           ? fmtDateID(item.sales_orders.created_at)
-                          : '—'}
+                          : '-'}
                       </td>
                       <td>
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -353,7 +358,7 @@ export default function ProductsTab({
                             {item.sales_orders.customer_addresses.site_code.trim()}
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-600">-</span>
                         )}
                       </td>
                       <td className="font-mono font-semibold text-blue-700 whitespace-nowrap">
@@ -390,7 +395,7 @@ export default function ProductsTab({
                       </td>
                       <td>
                         {item.purchases.length === 0 ? (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-600">-</span>
                         ) : (
                           <div className="space-y-0.5">
                             {item.purchases.map((p, pIdx) => (
@@ -408,7 +413,7 @@ export default function ProductsTab({
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums">
                         {item.purchases.length === 0 ? (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-600">-</span>
                         ) : (
                           <div className="space-y-0.5">
                             {item.purchases.map((p, pIdx) => (
@@ -419,7 +424,7 @@ export default function ProductsTab({
                                 {fmtRp(p.unit_price)}
                                 {item.purchases.length > 1 ||
                                 p.qty !== item.qty ? (
-                                  <span className="text-slate-400 font-normal ml-1">
+                                  <span className="text-slate-600 font-normal ml-1">
                                     ({p.qty} {item.products?.unit})
                                   </span>
                                 ) : null}

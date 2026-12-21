@@ -277,7 +277,7 @@ export default function EditSalesOrderItemsModal({
       onClose={() => {
         if (!saving) onClose();
       }}
-      title={`Edit Item Sales Order — ${soNumber} (Superadmin)`}
+      title={`Edit Item Sales Order - ${soNumber} (Superadmin)`}
       maxWidthClass="md:max-w-5xl"
       footer={
         <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -360,7 +360,7 @@ export default function EditSalesOrderItemsModal({
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] font-black text-slate-400">
+                        <span className="text-[11px] font-black text-slate-600">
                           #{index + 1}
                         </span>
                         {row.product_id ? (
@@ -434,14 +434,14 @@ export default function EditSalesOrderItemsModal({
                     {row.part_name && (
                       <div className="text-xs font-semibold text-slate-700">
                         {row.part_name}{' '}
-                        <span className="text-slate-400">({row.unit})</span>
+                        <span className="text-slate-600">({row.unit})</span>
                       </div>
                     )}
 
                     {/* Dropdown Subcode (bila produk punya subcode atau item lama punya subcode) */}
                     {row.product_id && subcodeOptions.length > 0 && (
                       <div className="flex items-center gap-2 pt-0.5">
-                        <label className="text-[10px] font-bold uppercase text-slate-400 shrink-0">
+                        <label className="text-[10px] font-bold uppercase text-slate-600 shrink-0">
                           Subcode:
                         </label>
                         <select
@@ -452,7 +452,7 @@ export default function EditSalesOrderItemsModal({
                           }
                           className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed outline-none focus:border-purple-500"
                         >
-                          <option value="">— Tanpa subcode —</option>
+                          <option value="">- Tanpa subcode -</option>
                           {subcodeOptions.map((sc) => (
                             <option key={sc} value={sc}>
                               {sc}
@@ -475,7 +475,7 @@ export default function EditSalesOrderItemsModal({
                         />
                         <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
                           {filteredProducts.length === 0 ? (
-                            <div className="p-3 text-center text-xs text-slate-400">
+                            <div className="p-3 text-center text-xs text-slate-600">
                               Produk tidak ditemukan.
                             </div>
                           ) : (
@@ -496,7 +496,7 @@ export default function EditSalesOrderItemsModal({
                                     {p.part_name}
                                   </span>
                                   {p.remark && (
-                                    <span className="text-slate-400 ml-1">
+                                    <span className="text-slate-600 ml-1">
                                       ({p.remark})
                                     </span>
                                   )}
@@ -515,7 +515,7 @@ export default function EditSalesOrderItemsModal({
                   {/* Input Qty, Harga Satuan, Diskon %, Subtotal */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 lg:w-[440px] shrink-0">
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                      <label className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                         Qty {delivered > 0 ? `(min ${delivered})` : ''}
                       </label>
                       <input
@@ -533,7 +533,7 @@ export default function EditSalesOrderItemsModal({
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                      <label className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                         Harga (Rp)
                       </label>
                       <CurrencyInput
@@ -544,13 +544,13 @@ export default function EditSalesOrderItemsModal({
                         onValueChange={(_num, digits) =>
                           handleUpdateField(row.key, 'unit_price', digits)
                         }
-                        prefixClassName="left-2 text-[10px] font-bold text-slate-400"
+                        prefixClassName="left-2 text-[10px] font-bold text-slate-600"
                         className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-purple-500 text-xs font-bold text-slate-800 text-right outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                      <label className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                         Diskon (%)
                       </label>
                       <input
@@ -568,7 +568,7 @@ export default function EditSalesOrderItemsModal({
                     </div>
 
                     <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                         Subtotal
                       </span>
                       <div className="px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-xs font-black text-slate-800 text-right tabular-nums truncate">

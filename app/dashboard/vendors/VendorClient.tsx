@@ -106,7 +106,7 @@ export default function VendorClient({
                 {v.name}
               </Link>
               {v.email && (
-                <div className="text-[11px] text-slate-400 mt-0.5">{v.email}</div>
+                <div className="text-[11px] text-slate-600 mt-0.5">{v.email}</div>
               )}
             </div>
           );
@@ -117,7 +117,7 @@ export default function VendorClient({
         header: 'Kontak Person',
         cell: ({ row }) => (
           <span className="text-xs text-slate-700">
-            {row.original.contact_person || '—'}
+            {row.original.contact_person || '-'}
           </span>
         ),
       },
@@ -126,7 +126,7 @@ export default function VendorClient({
         header: 'Telepon',
         cell: ({ row }) => (
           <span className="font-mono text-xs text-slate-600 whitespace-nowrap">
-            {row.original.phone || '—'}
+            {row.original.phone || '-'}
           </span>
         ),
       },
@@ -135,7 +135,7 @@ export default function VendorClient({
         header: 'Term Pembayaran',
         cell: ({ row }) => (
           <span className="text-xs text-slate-600">
-            {row.original.payment_terms || '—'}
+            {row.original.payment_terms || '-'}
           </span>
         ),
       },

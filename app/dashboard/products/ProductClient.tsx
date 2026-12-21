@@ -217,7 +217,7 @@ export default function ProductClient({
                     </span>
                   ))}
                   {subs.length > 2 && (
-                    <span className="text-[10px] text-slate-400 font-medium">
+                    <span className="text-[10px] text-slate-600 font-medium">
                       +{subs.length - 2}
                     </span>
                   )}
@@ -269,7 +269,7 @@ export default function ProductClient({
               {fmtRp(lp)}
             </span>
           ) : (
-            <span className="text-slate-400">—</span>
+            <span className="text-slate-600">-</span>
           );
         },
       },
@@ -278,7 +278,7 @@ export default function ProductClient({
         header: 'Remark',
         cell: ({ row }) => (
           <span className="text-xs text-slate-500">
-            {row.original.remark || '—'}
+            {row.original.remark || '-'}
           </span>
         ),
       },
@@ -474,7 +474,7 @@ export default function ProductClient({
               placeholder="Contoh: Expansion Valve"
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label-modern">Unit (Satuan)</label>
               <select
@@ -499,7 +499,7 @@ export default function ProductClient({
                 onValueChange={(num) =>
                   setFormData({ ...formData, price: num })
                 }
-                prefixClassName="left-3 text-sm font-bold text-slate-400"
+                prefixClassName="left-3 text-sm font-bold text-slate-600"
                 className="input-modern pl-10 mt-1 text-right font-bold"
               />
             </div>

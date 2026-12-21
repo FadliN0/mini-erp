@@ -607,7 +607,7 @@ export default function InvoiceDetailClient({
     return (
       <div className="space-y-5 pb-10 print:m-0 print:p-0 print:space-y-0 text-black">
         <PrintPreviewToolbar
-          title={`Pratinjau Cetak — ${invoice.invoice_number}`}
+          title={`Pratinjau Cetak - ${invoice.invoice_number}`}
           subtitle={customer?.company_name || undefined}
           onExitPreview={exitPrintPreview}
           onPrint={handlePrint}
@@ -658,7 +658,7 @@ export default function InvoiceDetailClient({
               <InvoiceStatusBadge status={invoice.status || "Unpaid"} />
               {site?.code && (
                 <StatusBadge tone="info" className="font-mono" title={site.name}>
-                  Site: {site.code} — {site.name}
+                  Site: {site.code} - {site.name}
                 </StatusBadge>
               )}
               {isOverdue && (
@@ -729,10 +729,11 @@ export default function InvoiceDetailClient({
                   <button
                     type="button"
                     aria-label="Aksi lainnya"
+                    aria-expanded={isActionMenuOpen}
                     onClick={() => setIsActionMenuOpen((v) => !v)}
-                    className="btn-secondary px-2.5 py-2"
+                    className="btn-secondary min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] px-2.5 py-2"
                   >
-                    <MoreVertical className="w-4 h-4" />
+                    <MoreVertical className="w-4 h-4" aria-hidden="true" />
                   </button>
                   {isActionMenuOpen && (
                     <>
@@ -740,7 +741,7 @@ export default function InvoiceDetailClient({
                         className="fixed inset-0 z-40"
                         onClick={() => setIsActionMenuOpen(false)}
                       />
-                      <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 text-xs">
+                      <div className="absolute left-0 sm:left-auto sm:right-0 top-[calc(100%+6px)] z-50 w-56 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 text-xs">
                         {!isCancelled && (
                           <button
                             type="button"
@@ -750,7 +751,7 @@ export default function InvoiceDetailClient({
                             }}
                             className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            <MapPin className="w-3.5 h-3.5 text-slate-600" />
                             Ubah Alamat Tagihan
                           </button>
                         )}
@@ -764,7 +765,7 @@ export default function InvoiceDetailClient({
                               }}
                               className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
                             >
-                              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600" />
                               Ubah Term &amp; Franco
                             </button>
                             <button
@@ -776,7 +777,7 @@ export default function InvoiceDetailClient({
                               }}
                               className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
                             >
-                              <Percent className="w-3.5 h-3.5 text-slate-400" />
+                              <Percent className="w-3.5 h-3.5 text-slate-600" />
                               Ubah Diskon
                             </button>
                           </>
@@ -790,7 +791,7 @@ export default function InvoiceDetailClient({
                             }}
                             className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            <Calendar className="w-3.5 h-3.5 text-slate-600" />
                             Koreksi Tanggal (Superadmin)
                           </button>
                         )}
@@ -884,7 +885,7 @@ export default function InvoiceDetailClient({
                   {/* Info Admin non-atasan */}
                   {userRole === "admin" && !isPaid && !isCancelled && (
                     <div className="px-4 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-                      <Info className="w-4 h-4 text-slate-400 shrink-0" />
+                      <Info className="w-4 h-4 text-slate-600 shrink-0" />
                       Pencatatan pembayaran hanya dapat dilakukan oleh Atasan.
                     </div>
                   )}
@@ -915,7 +916,7 @@ export default function InvoiceDetailClient({
                       </p>
                       <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Attn / PIC
                           </span>
                           <span className="font-semibold text-slate-700">
@@ -923,7 +924,7 @@ export default function InvoiceDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Telp / Email
                           </span>
                           <span className="font-semibold text-slate-700">
@@ -965,13 +966,13 @@ export default function InvoiceDetailClient({
 
                       <div className="grid grid-cols-2 gap-3 text-xs pt-0.5">
                         <div>
-                          <span className="text-slate-400 block">No. PO</span>
+                          <span className="text-slate-600 block">No. PO</span>
                           <span className="font-semibold text-slate-800">
                             {salesOrder?.po_number || "-"}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Tanggal Terbit
                           </span>
                           <span className="font-semibold text-slate-800 tabular-nums">
@@ -981,7 +982,7 @@ export default function InvoiceDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Payment Terms
                           </span>
                           <span className="font-semibold text-slate-800">
@@ -989,7 +990,7 @@ export default function InvoiceDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Delivery Terms (Franco)
                           </span>
                           <span className="font-semibold text-slate-800">
@@ -997,7 +998,7 @@ export default function InvoiceDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Tanggal Jatuh Tempo
                           </span>
                           <span
@@ -1009,11 +1010,11 @@ export default function InvoiceDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Diskon Invoice
                           </span>
                           <span className="font-semibold text-slate-800 tabular-nums">
-                            {discountInput > 0 ? fmtRp(discountInput) : "—"}
+                            {discountInput > 0 ? fmtRp(discountInput) : "-"}
                           </span>
                         </div>
                       </div>
@@ -1068,7 +1069,7 @@ export default function InvoiceDetailClient({
 
                             return (
                               <tr key={item.id || idx}>
-                                <td className="text-center text-xs text-slate-400">
+                                <td className="text-center text-xs text-slate-600">
                                   {idx + 1}
                                 </td>
                                 <td className="font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
@@ -1109,7 +1110,7 @@ export default function InvoiceDetailClient({
                                     />
                                   ) : (
                                     <span className="text-xs text-slate-500">
-                                      {itemNotes[noteTargetId] || "—"}
+                                      {itemNotes[noteTargetId] || "-"}
                                     </span>
                                   )}
                                 </td>
@@ -1266,8 +1267,8 @@ export default function InvoiceDetailClient({
                                     Terlampir
                                   </StatusBadge>
                                 ) : (
-                                  <span className="text-xs text-slate-400">
-                                    —
+                                  <span className="text-xs text-slate-600">
+                                    -
                                   </span>
                                 )}
                               </td>
@@ -1380,9 +1381,9 @@ export default function InvoiceDetailClient({
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
           <form
             onSubmit={handlePaymentSubmit}
-            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto"
+            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90dvh] sm:my-auto overflow-hidden"
           >
-            <div className="shrink-0 bg-emerald-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
+            <div className="shrink-0 bg-emerald-600 p-4 sm:p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
               <div>
                 <h2 className="text-lg font-bold">Catat Uang Masuk</h2>
                 <p className="text-emerald-100 text-xs font-mono mt-0.5">
@@ -1391,15 +1392,16 @@ export default function InvoiceDetailClient({
               </div>
               <button
                 type="button"
+                aria-label="Tutup modal pembayaran"
                 onClick={() => setIsPaymentModalOpen(false)}
-                className="text-emerald-100 hover:text-white bg-emerald-700/50 hover:bg-emerald-700 px-2.5 py-1.5 rounded-lg transition-colors text-xs"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 text-emerald-100 hover:text-white bg-emerald-700/50 hover:bg-emerald-700 rounded-lg transition-colors text-sm"
               >
                 ✕
               </button>
             </div>
             <div className="p-5 space-y-4 overflow-y-auto custom-scrollbar">
               <div className="bg-amber-50 text-amber-800 p-3.5 rounded-lg text-center border border-amber-200 tabular-nums">
-                <span className="label-modern block text-amber-700/70">
+                <span className="label-modern block text-amber-800">
                   Sisa Tagihan (Piutang)
                 </span>
                 <span className="text-xl font-bold block mt-0.5">
@@ -1412,11 +1414,11 @@ export default function InvoiceDetailClient({
                   required
                   value={payAmount}
                   onValueChange={(num) => setPayAmount(num)}
-                  prefixClassName="left-3 font-bold text-slate-400"
+                  prefixClassName="left-3 font-bold text-slate-600"
                   className="input-modern pl-10 text-base font-bold text-emerald-700"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-modern">Tanggal Transfer</label>
                   <input
@@ -1444,7 +1446,7 @@ export default function InvoiceDetailClient({
                 </label>
                 <div className="mt-1 flex justify-center px-5 py-4 border-2 border-slate-200 border-dashed rounded-lg hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors cursor-pointer relative">
                   <div className="space-y-1 text-center">
-                    <Upload className="mx-auto h-7 w-7 text-slate-400" />
+                    <Upload className="mx-auto h-7 w-7 text-slate-600" />
                     <div className="flex text-xs text-slate-600 justify-center">
                       <label className="relative cursor-pointer font-semibold text-emerald-600 hover:text-emerald-700">
                         <span>Pilih Gambar / PDF</span>
@@ -1458,7 +1460,7 @@ export default function InvoiceDetailClient({
                         />
                       </label>
                     </div>
-                    <p className="text-[10px] text-slate-400">Maks 2MB</p>
+                    <p className="text-[10px] text-slate-600">Maks 2MB</p>
                   </div>
                   {paymentProofFile && (
                     <div className="absolute inset-0 bg-white/95 rounded-lg flex flex-col items-center justify-center p-3">
@@ -1743,7 +1745,7 @@ export default function InvoiceDetailClient({
                 value={discountDraft}
                 onValueChange={(num) => setDiscountDraft(num)}
                 placeholder="0"
-                prefixClassName="left-3 font-bold text-slate-400"
+                prefixClassName="left-3 font-bold text-slate-600"
                 className="input-modern pl-10 text-base font-bold text-rose-600 mt-1"
               />
               {discountDraft > subTotal && (
@@ -1834,12 +1836,12 @@ export default function InvoiceDetailClient({
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
           <form
             onSubmit={handleCancelSubmit}
-            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto"
+            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90dvh] sm:my-auto overflow-hidden"
           >
-            <div className="shrink-0 bg-rose-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
+            <div className="shrink-0 bg-rose-600 p-4 sm:p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
               <div>
                 <h2 className="text-lg font-bold flex items-center gap-2">
-                  <AlertTriangle className="w-5 h-5" />
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
                   Batalkan Invoice
                 </h2>
                 <p className="text-rose-100 text-xs mt-0.5">
@@ -1848,8 +1850,9 @@ export default function InvoiceDetailClient({
               </div>
               <button
                 type="button"
+                aria-label="Tutup modal pembatalan"
                 onClick={() => setIsCancelModalOpen(false)}
-                className="text-rose-100 hover:text-white bg-rose-700/50 hover:bg-rose-700 px-2.5 py-1.5 rounded-lg transition-colors text-xs"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 text-rose-100 hover:text-white bg-rose-700/50 hover:bg-rose-700 rounded-lg transition-colors text-sm"
               >
                 ✕
               </button>

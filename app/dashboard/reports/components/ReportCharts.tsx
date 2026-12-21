@@ -256,17 +256,18 @@ export function ReceivablesByCustomerBarChart({
               />
               <XAxis
                 type="number"
+                interval="preserveStartEnd"
                 tickFormatter={fmtAxisRp}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 11, fill: '#475569' }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 type="category"
                 dataKey="customer_name"
-                width={140}
-                tickFormatter={(v: string) => truncateLabel(v, 18)}
-                tick={{ fontSize: 12, fill: '#475569' }}
+                width={104}
+                tickFormatter={(v: string) => truncateLabel(v, 14)}
+                tick={{ fontSize: 11, fill: '#334155' }}
                 axisLine={false}
                 tickLine={false}
               />

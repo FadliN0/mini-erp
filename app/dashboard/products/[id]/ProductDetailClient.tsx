@@ -244,7 +244,7 @@ export default function ProductDetailClient({
     },
     {
       label: 'Harga Beli Terakhir',
-      value: latestPurchase ? fmtRp(latestPurchase.unit_price) : '—',
+      value: latestPurchase ? fmtRp(latestPurchase.unit_price) : '-',
       hint: latestPurchase
         ? `${latestPurchase.vendor_name} · ${fmtDateID(latestPurchase.purchase_date)}`
         : 'Belum ada transaksi pembelian tercatat',
@@ -254,7 +254,7 @@ export default function ProductDetailClient({
       value:
         marginPerUnit !== null
           ? `${fmtRp(marginPerUnit)}${marginPct !== null ? ` (${marginPct.toFixed(1)}%)` : ''}`
-          : '—',
+          : '-',
       hint:
         marginPerUnit !== null
           ? 'Berdasarkan Base Price vs harga beli terakhir'
@@ -282,7 +282,7 @@ export default function ProductDetailClient({
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1">
               <Tag className="w-3.5 h-3.5" />
               Part Code / Number
             </span>
@@ -291,14 +291,14 @@ export default function ProductDetailClient({
             </p>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1">
               <Package className="w-3.5 h-3.5" />
               Satuan (Unit)
             </span>
             <p className="font-semibold text-slate-800 mt-1">{product.unit}</p>
           </div>
           <div className="sm:col-span-2 p-3 rounded-lg bg-slate-50 border border-slate-100">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
               Deskripsi / Nama Part
             </span>
             <p className="font-semibold text-slate-800 mt-1">
@@ -306,10 +306,10 @@ export default function ProductDetailClient({
             </p>
           </div>
           <div className="sm:col-span-2 p-3 rounded-lg bg-slate-50 border border-slate-100">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
               Default Remark / Brand / Keterangan
             </span>
-            <p className="text-slate-700 mt-1">{product.remark || '—'}</p>
+            <p className="text-slate-700 mt-1">{product.remark || '-'}</p>
           </div>
         </div>
 
@@ -320,7 +320,7 @@ export default function ProductDetailClient({
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Subcode / Cross-Reference ({subcodes.length})
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-600 mt-0.5">
                 Daftar kode referensi alternatif yang dapat dipilih saat membuat
                 Quotation.
               </p>
@@ -349,7 +349,7 @@ export default function ProductDetailClient({
           )}
 
           {subcodes.length === 0 ? (
-            <p className="text-xs text-slate-400 italic">
+            <p className="text-xs text-slate-600 italic">
               Belum ada subcode terdaftar untuk produk ini.
             </p>
           ) : (
@@ -357,19 +357,19 @@ export default function ProductDetailClient({
               {subcodes.map((sc) => (
                 <span
                   key={sc.id}
-                  className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg font-mono text-xs font-semibold"
+                  className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 text-slate-800 pl-2.5 pr-1 py-0.5 rounded-lg font-mono text-xs font-semibold"
                 >
-                  {sc.sub_code}
+                  <span>{sc.sub_code}</span>
                   {canMutate && (
                     <button
                       type="button"
                       onClick={() => handleDeleteSubcode(sc)}
                       disabled={deletingSubcodeId === sc.id}
-                      className="text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-40"
+                      className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-md text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       title={`Hapus subcode ${sc.sub_code}`}
                       aria-label={`Hapus subcode ${sc.sub_code}`}
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </span>
@@ -404,7 +404,7 @@ export default function ProductDetailClient({
         ) : (
           <div className="space-y-3">
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                 Harga Beli Satuan Terakhir
               </span>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
@@ -417,7 +417,7 @@ export default function ProductDetailClient({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5" />
                   Vendor
                 </span>
@@ -436,7 +436,7 @@ export default function ProductDetailClient({
               </div>
 
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
                   Tanggal Beli
                 </span>
@@ -446,17 +446,17 @@ export default function ProductDetailClient({
               </div>
 
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1">
                   <FileText className="w-3.5 h-3.5" />
                   No. Invoice Vendor
                 </span>
                 <p className="font-mono font-semibold text-slate-700 mt-1">
-                  {latestPurchase.vendor_invoice_no || '—'}
+                  {latestPurchase.vendor_invoice_no || '-'}
                 </p>
               </div>
 
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
                   Qty &amp; Ref. SO
                 </span>
                 <p className="font-semibold text-slate-800 mt-1 tabular-nums">
@@ -488,7 +488,7 @@ export default function ProductDetailClient({
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
             Riwayat Penjualan (Sales Order)
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-600">
             Diurutkan dari tanggal pesanan terbaru.
           </p>
         </div>
@@ -506,7 +506,12 @@ export default function ProductDetailClient({
           />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Riwayat penjualan produk"
+          className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        >
           <table className="w-full text-left text-xs border-collapse min-w-[760px]">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
@@ -537,7 +542,7 @@ export default function ProductDetailClient({
               {salesHistory.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap">
-                    {row.so_date ? fmtDateID(row.so_date) : '—'}
+                    {row.so_date ? fmtDateID(row.so_date) : '-'}
                   </td>
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <Link
@@ -547,7 +552,7 @@ export default function ProductDetailClient({
                       {row.so_number}
                     </Link>
                     {row.po_number && (
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-slate-600">
                         PO: {row.po_number}
                       </div>
                     )}
@@ -609,7 +614,7 @@ export default function ProductDetailClient({
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
             Riwayat Pembelian dari Vendor
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-600">
             Diurutkan dari tanggal pembelian terbaru.
           </p>
         </div>
@@ -627,7 +632,12 @@ export default function ProductDetailClient({
           />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Riwayat pembelian produk"
+          className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        >
           <table className="w-full text-left text-xs border-collapse min-w-[740px]">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
@@ -680,7 +690,7 @@ export default function ProductDetailClient({
                     )}
                   </td>
                   <td className="px-3.5 py-2.5 font-mono text-slate-600">
-                    {row.vendor_invoice_no || '—'}
+                    {row.vendor_invoice_no || '-'}
                   </td>
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     {row.so_id && row.so_number ? (
@@ -691,7 +701,7 @@ export default function ProductDetailClient({
                         {row.so_number}
                       </Link>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-slate-600">-</span>
                     )}
                   </td>
                   <td className="px-3.5 py-2.5 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
@@ -742,7 +752,7 @@ export default function ProductDetailClient({
           { label: 'Master Produk', href: '/dashboard/products' },
           { label: product.part_code },
         ]}
-        title={`${product.part_code} — ${product.part_name}`}
+        title={`${product.part_code} - ${product.part_name}`}
         subtitle={
           product.remark
             ? `Remark: ${product.remark} · Satuan: ${product.unit}`
@@ -830,7 +840,7 @@ export default function ProductDetailClient({
               className="input-modern mt-1"
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label-modern">Unit (Satuan)</label>
               <select
@@ -855,7 +865,7 @@ export default function ProductDetailClient({
                 onValueChange={(num) =>
                   setFormData({ ...formData, price: num })
                 }
-                prefixClassName="left-3 text-sm font-bold text-slate-400"
+                prefixClassName="left-3 text-sm font-bold text-slate-600"
                 className="input-modern pl-10 mt-1 text-right font-bold"
               />
             </div>

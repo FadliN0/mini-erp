@@ -54,7 +54,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-100 via-slate-50 to-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-gradient-to-br from-blue-100 via-slate-50 to-slate-100 flex items-center justify-center p-4">
       {/* Subtle decorative circles */}
       <div className="fixed top-0 right-0 w-72 h-72 bg-blue-100 rounded-full opacity-50 blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
       <div className="fixed bottom-0 left-0 w-64 h-64 bg-blue-200 rounded-full opacity-30 blur-3xl translate-y-1/2 -translate-x-1/3 pointer-events-none" />
@@ -160,7 +160,7 @@ export default function LoginPage() {
                   Username atau Email
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600">
                     <svg
                       className="w-4 h-4"
                       fill="none"
@@ -198,7 +198,7 @@ export default function LoginPage() {
                   Password
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600">
                     <svg
                       className="w-4 h-4"
                       fill="none"
@@ -230,7 +230,7 @@ export default function LoginPage() {
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
                     title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-lg transition-colors disabled:opacity-40"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-slate-600 hover:text-slate-900 rounded-xl transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     {showPassword ? (
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -318,13 +318,14 @@ export default function LoginPage() {
 
             {/* Divider */}
             <div className="border-t border-slate-100 mt-6 pt-5">
-              <div className="flex items-center justify-center gap-4 text-xs text-slate-400">
+              <div className="flex items-center justify-center gap-4 text-xs text-slate-600">
                 <span className="flex items-center gap-1.5">
                   <svg
-                    className="w-3.5 h-3.5 text-blue-400"
+                    className="w-3.5 h-3.5 text-blue-600"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
+                    aria-hidden="true"
                   >
                     <path
                       strokeLinecap="round"
@@ -340,7 +341,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-400 mt-5">
+        <p className="text-center text-xs text-slate-600 mt-5">
           © {new Date().getFullYear()} CV. HJP · Vendor Sparepart Industri
         </p>
       </div>

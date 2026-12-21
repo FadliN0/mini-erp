@@ -290,7 +290,7 @@ export default function AddProductClient({
                         onValueChange={(num) =>
                           handleChange(form.tempId, "price", num)
                         }
-                        prefixClassName="left-3 text-xs font-bold text-slate-400"
+                        prefixClassName="left-3 text-xs font-bold text-slate-600"
                         className="input-modern py-2 pl-9 text-right font-bold"
                       />
                     </td>
@@ -312,7 +312,7 @@ export default function AddProductClient({
                         type="button"
                         onClick={() => handleRemoveRow(form.tempId)}
                         disabled={forms.length === 1}
-                        className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 p-2 rounded-lg transition disabled:opacity-30"
+                        className="text-slate-600 hover:text-rose-500 hover:bg-rose-50 p-2 rounded-lg transition disabled:opacity-30"
                       >
                         <svg
                           className="w-5 h-5"
@@ -432,7 +432,7 @@ export default function AddProductClient({
                       onValueChange={(num) =>
                         handleChange(form.tempId, "price", num)
                       }
-                      prefixClassName="left-3.5 text-xs font-bold text-slate-400"
+                      prefixClassName="left-3.5 text-xs font-bold text-slate-600"
                       className="input-modern pl-10 text-right font-bold"
                     />
                   </div>

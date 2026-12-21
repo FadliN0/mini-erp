@@ -69,7 +69,7 @@ type InvoicePrintSheetsProps = {
 };
 
 // Seluruh lembar cetak invoice (surat non-PKP + invoice resmi per halaman).
-// Bersih dari tombol/input — seluruh aksi pengeditan berada di workspace detail.
+// Bersih dari tombol/input - seluruh aksi pengeditan berada di workspace detail.
 export default function InvoicePrintSheets({
   printMode,
   invoice,
@@ -266,7 +266,7 @@ export default function InvoicePrintSheets({
               </div>
             </div>
           )}
-        {/* 2. BLOK INVOICE — Pastikan kurung buka '(' langsung bertemu dengan 'pages.map' */}
+        {/* 2. BLOK INVOICE - Pastikan kurung buka '(' langsung bertemu dengan 'pages.map' */}
           {(printMode === "invoice" || printMode === "both") &&
             pages.map((pageItems, pageIndex) => {
             const isLastPage = pageIndex === totalPages - 1;

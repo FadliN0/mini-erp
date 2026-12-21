@@ -95,7 +95,7 @@ export default function PurchaseClient({
         header: 'No. Invoice Vendor',
         cell: ({ row }) => (
           <span className="font-mono text-xs text-slate-700">
-            {row.original.vendor_invoice_no || '—'}
+            {row.original.vendor_invoice_no || '-'}
           </span>
         ),
       },
@@ -106,7 +106,7 @@ export default function PurchaseClient({
         cell: ({ row }) => {
           const p = row.original;
           if (!p.so_id || !p.so_number) {
-            return <span className="text-xs text-slate-400">-</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <Link
@@ -132,14 +132,14 @@ export default function PurchaseClient({
         cell: ({ row }) => {
           const p = row.original;
           if (p.ppn_amount <= 0) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <div className="whitespace-nowrap">
               <div className="text-xs font-semibold text-amber-700">
                 {fmtRp(p.ppn_amount)}
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] text-slate-600">
                 PPN {p.ppn_rate}%
               </div>
             </div>
@@ -161,7 +161,7 @@ export default function PurchaseClient({
         header: 'Dicatat Oleh',
         cell: ({ row }) => (
           <span className="text-xs text-slate-600">
-            {row.original.recorded_by || '—'}
+            {row.original.recorded_by || '-'}
           </span>
         ),
       },

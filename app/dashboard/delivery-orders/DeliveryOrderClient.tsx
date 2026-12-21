@@ -141,7 +141,7 @@ export default function DeliveryOrderListClient({
               {row.original.sales_orders?.so_number || '-'}
             </Link>
           ) : (
-            <span className="text-xs text-slate-400">-</span>
+            <span className="text-xs text-slate-600">-</span>
           ),
       },
       {
@@ -179,7 +179,7 @@ export default function DeliveryOrderListClient({
             : row.original.sales_orders?.customer_addresses;
           const code = addr?.site_code?.trim();
           if (!code) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <span
@@ -297,7 +297,7 @@ export default function DeliveryOrderListClient({
           </p>
 
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Cari No. SO, Customer, atau No. PO..."
@@ -345,7 +345,7 @@ export default function DeliveryOrderListClient({
                     <p className="text-sm font-semibold text-slate-800 truncate mt-0.5">
                       {so.customer_name}
                     </p>
-                    <p className="text-[11px] text-slate-400 tabular-nums">
+                    <p className="text-[11px] text-slate-600 tabular-nums">
                       {so.so_date ? fmtDateID(so.so_date) : '-'} ·{' '}
                       {so.remaining_items_count} baris masih tersisa
                     </p>
@@ -355,7 +355,7 @@ export default function DeliveryOrderListClient({
                     <StatusBadge tone="warning" className="tabular-nums">
                       Sisa {so.remaining_qty_total} / {so.ordered_qty_total}
                     </StatusBadge>
-                    <ArrowRight className="w-4 h-4 text-slate-400" />
+                    <ArrowRight className="w-4 h-4 text-slate-600" />
                   </div>
                 </button>
               ))}

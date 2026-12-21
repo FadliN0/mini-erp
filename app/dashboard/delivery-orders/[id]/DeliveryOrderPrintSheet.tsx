@@ -379,7 +379,7 @@ export default function DeliveryOrderPrintSheet({
                     fontStyle: "italic",
                   }}
                 >
-                  Catatan: Pengiriman pengganti — sudah ditagih di invoice{" "}
+                  Catatan: Pengiriman pengganti - sudah ditagih di invoice{" "}
                   {deliveryOnlyRefInvoiceNumber || "-"}
                 </div>
               )}

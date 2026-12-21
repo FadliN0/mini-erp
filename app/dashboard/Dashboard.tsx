@@ -147,7 +147,7 @@ export default function DashboardClient({
           </div>
           <div className="space-y-1">
             <KpiSparkline values={omsetSpark} color="#2563eb" />
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-600">
               Total invoice aktif diterbitkan bulan berjalan
             </p>
           </div>
@@ -170,7 +170,7 @@ export default function DashboardClient({
           </div>
           <div className="space-y-1">
             <KpiSparkline values={cashSpark} color="#059669" />
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-600">
               Pembayaran pelanggan diterima bulan berjalan
             </p>
           </div>
@@ -193,7 +193,7 @@ export default function DashboardClient({
           </div>
           <div className="space-y-1">
             <KpiSparkline values={piutangSpark} color="#e11d48" />
-            <p className="text-[11px] text-slate-400 tabular-nums">
+            <p className="text-[11px] text-slate-600 tabular-nums">
               {agingTotals.d1_30 + agingTotals.d31_60 + agingTotals.d60_plus > 0 ? (
                 <span className="text-rose-600 font-semibold">
                   Overdue:{' '}
@@ -433,8 +433,70 @@ export default function DashboardClient({
             description="Transaksi Sales Order terbaru akan ditampilkan di sini."
           />
         ) : (
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="erp-table min-w-[680px]">
+          <>
+            {/* Kartu Mobile (< md) */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {recentTrx.map((trx, idx) => (
+                <div key={trx.so_id ?? idx} className="p-3.5 space-y-2.5 bg-white">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CustomerAvatar
+                        companyName={trx.company_name || '-'}
+                        logoPath={
+                          trx.customer_id
+                            ? (customerLogos[trx.customer_id] ?? null)
+                            : null
+                        }
+                        size="list"
+                      />
+                      <div className="min-w-0">
+                        {trx.so_id ? (
+                          <Link
+                            href={`/dashboard/sales-orders/${trx.so_id}`}
+                            className="font-mono text-xs font-semibold text-blue-700 hover:underline block"
+                          >
+                            {trx.so_number}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-xs font-semibold text-slate-700 block">
+                            {trx.so_number || '-'}
+                          </span>
+                        )}
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {trx.company_name || '-'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-slate-900 tabular-nums shrink-0">
+                      {fmtRp(trx.total_order_value || 0)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-600 tabular-nums">
+                      {trx.so_date ? fmtDateID(trx.so_date) : '-'}
+                      {trx.po_number ? ` · PO: ${trx.po_number}` : ''}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge tone={deliveryTone(trx.delivery_status)} dot>
+                        {deliveryLabel(trx.delivery_status)}
+                      </StatusBadge>
+                      <StatusBadge tone={paymentTone(trx.payment_status)} dot>
+                        {paymentLabel(trx.payment_status)}
+                      </StatusBadge>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tabel Desktop (>= md) */}
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Aktivitas transaksi terkini"
+              className="hidden md:block overflow-x-auto custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            >
+              <table className="erp-table min-w-[680px]">
               <thead>
                 <tr>
                   <th>No. SO</th>
@@ -489,7 +551,7 @@ export default function DashboardClient({
                             </p>
                           )}
                           {trx.po_number && (
-                            <p className="text-[11px] text-slate-400">
+                            <p className="text-[11px] text-slate-600">
                               PO: {trx.po_number}
                             </p>
                           )}
@@ -517,6 +579,7 @@ export default function DashboardClient({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>

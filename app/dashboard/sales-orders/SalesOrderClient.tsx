@@ -67,7 +67,7 @@ function SoPurchaseBadge({
 }) {
   const s = (status || '').toLowerCase();
   if (s === 'cancelled' || s === 'canceled') {
-    return <span className="text-xs text-slate-400">—</span>;
+    return <span className="text-xs text-slate-600">-</span>;
   }
   if (hasPurchase) {
     return <StatusBadge tone="success" dot>Sudah Beli</StatusBadge>;
@@ -91,7 +91,7 @@ function SoBillingBadge({
 }) {
   const s = (status || '').toLowerCase();
   if (s === 'cancelled' || s === 'canceled') {
-    return <span className="text-xs text-slate-400">—</span>;
+    return <span className="text-xs text-slate-600">-</span>;
   }
   if (isSoNotBilled({ is_delivery_only: isDeliveryOnly, grand_total: grandTotal, status }, hasInvoice)) {
     return <StatusBadge tone="neutral" dot>Tidak Ditagih</StatusBadge>;
@@ -235,7 +235,7 @@ export default function SalesOrderClient({
           const addr = row.original.customer_addresses;
           const code = addr?.site_code?.trim();
           if (!code) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <span

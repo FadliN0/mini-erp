@@ -177,10 +177,10 @@ export default function ProfileClient({
           : role || '-';
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto pb-10">
       <div>
-        <h1 className="text-2xl font-bold text-gray-800">Profil Saya</h1>
-        <p className="text-sm text-gray-500">
+        <h1 className="text-2xl font-bold text-slate-900">Profil Saya</h1>
+        <p className="text-sm text-slate-600">
           Informasi akun dan pengaturan tanda tangan digital untuk dokumen penawaran (Quotation).
         </p>
       </div>
@@ -188,7 +188,7 @@ export default function ProfileClient({
       {/* Informasi Akun (Read-Only) */}
       <section
         aria-labelledby="account-info-heading"
-        className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm"
+        className="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm"
       >
         <div className="border-b pb-4 mb-6">
           <h2 id="account-info-heading" className="text-lg font-bold text-slate-800">
@@ -202,7 +202,7 @@ export default function ProfileClient({
               Nama Lengkap
             </span>
             <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800 break-words">
-              {fullName || <span className="text-gray-400 italic font-normal">Belum diisi</span>}
+              {fullName || <span className="text-slate-600 italic font-normal">Belum diisi</span>}
             </p>
           </div>
 
@@ -211,7 +211,7 @@ export default function ProfileClient({
               Username
             </span>
             <p className="mt-1 p-3 rounded-xl bg-gray-50 border border-gray-200 font-semibold text-gray-800 break-words">
-              {username || <span className="text-gray-400 italic font-normal">Belum diset</span>}
+              {username || <span className="text-slate-600 italic font-normal">Belum diset</span>}
             </p>
           </div>
 
@@ -229,7 +229,7 @@ export default function ProfileClient({
       {/* Pengaturan Tanda Tangan */}
       <section
         aria-labelledby="signature-form-heading"
-        className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-6"
+        className="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm space-y-6"
       >
         <div className="border-b pb-4">
           <h2 id="signature-form-heading" className="text-lg font-bold text-slate-800">
@@ -253,7 +253,7 @@ export default function ProfileClient({
                 className="max-h-24 max-w-full object-contain"
               />
             ) : (
-              <p className="text-sm text-gray-400 italic">
+              <p className="text-sm text-slate-600 italic">
                 Belum ada tanda tangan yang diunggah.
               </p>
             )}
@@ -283,9 +283,9 @@ export default function ProfileClient({
               onChange={handleFileChange}
               aria-invalid={fileError ? 'true' : undefined}
               aria-describedby={fileError ? 'signature-help signature-error' : 'signature-help'}
-              className="w-full border-2 border-gray-200 p-2.5 rounded-xl text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 transition-colors"
+              className="w-full min-h-[44px] border-2 border-slate-200 p-2 rounded-xl text-sm text-slate-800 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 transition-colors"
             />
-            <p id="signature-help" className="text-xs text-gray-400 mt-1.5">
+            <p id="signature-help" className="text-xs text-slate-600 mt-1.5">
               Format yang didukung: PNG atau JPG (disarankan PNG latar transparan). Ukuran maksimal 500 KB.
             </p>
             {fileError && (
@@ -320,7 +320,7 @@ export default function ProfileClient({
                 type="button"
                 onClick={handleDelete}
                 disabled={deleting || uploading}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-sm text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors disabled:opacity-50 whitespace-nowrap"
               >
                 {deleting ? 'Menghapus...' : 'Hapus Tanda Tangan'}
               </button>
@@ -331,7 +331,7 @@ export default function ProfileClient({
             <button
               type="submit"
               disabled={uploading || deleting}
-              className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-blue-200 transition-all disabled:bg-blue-300 disabled:shadow-none whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all disabled:bg-blue-300 disabled:shadow-none whitespace-nowrap"
             >
               {uploading ? 'Mengunggah...' : 'Upload Tanda Tangan'}
             </button>

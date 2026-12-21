@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { memo, useMemo } from 'react';
 import {
   Bar,
   CartesianGrid,
@@ -16,12 +16,19 @@ import {
   YAxis,
 } from 'recharts';
 import { BarChart3, PieChart as PieChartIcon } from 'lucide-react';
-import { fmtRp } from '@/lib/format';
+import { fmtRp, fmtRpCompact } from '@/lib/format';
 import EmptyState from '@/components/ui/EmptyState';
 import type {
   MarginMonthAggregate,
   MonitoringOrderRow,
 } from '@/app/dashboard/monitoring/queries';
+
+export type OrderStatusBucket =
+  | 'lunas'
+  | 'waiting_pay'
+  | 'in_progress'
+  | 'waiting_do'
+  | 'overdue';
 
 const MONTH_LABELS = [
   'Jan',
@@ -36,7 +43,7 @@ const MONTH_LABELS = [
   'Okt',
   'Nov',
   'Des',
-];
+] as const;
 
 function fmtShortMonth(key: string): string {
   const [y, m] = key.split('-');
@@ -53,10 +60,21 @@ function fmtAxisRp(val: number): string {
   return String(val);
 }
 
+export function getOrderStatusBucket(o: MonitoringOrderRow): OrderStatusBucket {
+  if (o.is_overdue) return 'overdue';
+  if (o.payment_status === 'lunas') return 'lunas';
+  if (o.payment_status === 'belum' || o.payment_status === 'partial') {
+    return 'waiting_pay';
+  }
+  if (o.delivery_status === 'belum') return 'waiting_do';
+  return 'in_progress';
+}
+
 // =====================================================================
-// 1. DISTRIBUSI STATUS SO — Donut PieChart kecil (maks 5 irisan)
+// 1. DISTRIBUSI STATUS SO: Donut PieChart interaktif (maks 5 irisan)
 // =====================================================================
 interface SliceItem {
+  id: OrderStatusBucket;
   name: string;
   value: number;
   color: string;
@@ -89,69 +107,74 @@ function DonutTooltip({ active, payload }: DonutTooltipProps) {
   );
 }
 
-export function OrderStatusDonutChart({
+export const OrderStatusDonutChart = memo(function OrderStatusDonutChart({
   orders,
+  activeBucket = null,
+  onSelectBucket,
 }: {
   orders: MonitoringOrderRow[];
+  activeBucket?: OrderStatusBucket | null;
+  onSelectBucket?: (bucket: OrderStatusBucket) => void;
 }) {
   const slices = useMemo<SliceItem[]>(() => {
-    let overdue = 0;
-    let lunas = 0;
-    let waitingPay = 0;
-    let waitingDo = 0;
-    let inProgress = 0;
+    const counts: Record<OrderStatusBucket, number> = {
+      lunas: 0,
+      waiting_pay: 0,
+      in_progress: 0,
+      waiting_do: 0,
+      overdue: 0,
+    };
 
     for (const o of orders) {
-      if (o.is_overdue) {
-        overdue += 1;
-      } else if (o.payment_status === 'lunas') {
-        lunas += 1;
-      } else if (
-        o.payment_status === 'belum' ||
-        o.payment_status === 'partial'
-      ) {
-        waitingPay += 1;
-      } else if (o.delivery_status === 'belum') {
-        waitingDo += 1;
-      } else {
-        inProgress += 1;
-      }
+      counts[getOrderStatusBucket(o)] += 1;
     }
 
-    return [
-      { name: 'Lunas', value: lunas, color: '#059669' },
-      { name: 'Menunggu Bayar', value: waitingPay, color: '#2563eb' },
-      { name: 'Kirim / Siap Tagih', value: inProgress, color: '#64748b' },
-      { name: 'Belum DO', value: waitingDo, color: '#f59e0b' },
-      { name: 'Overdue', value: overdue, color: '#e11d48' },
-    ].filter((s) => s.value > 0);
+    const items: SliceItem[] = [
+      { id: 'overdue', name: 'Overdue', value: counts.overdue, color: '#e11d48' },
+      { id: 'waiting_do', name: 'Belum DO', value: counts.waiting_do, color: '#f59e0b' },
+      { id: 'waiting_pay', name: 'Menunggu Bayar', value: counts.waiting_pay, color: '#2563eb' },
+      { id: 'in_progress', name: 'Kirim / Siap Tagih', value: counts.in_progress, color: '#64748b' },
+      { id: 'lunas', name: 'Lunas', value: counts.lunas, color: '#059669' },
+    ];
+    return items.filter((s) => s.value > 0);
   }, [orders]);
 
   const total = orders.length;
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+          <h2 className="text-sm font-bold text-slate-900">
             Distribusi Status SO
-          </h3>
-          <p className="text-[11px] text-slate-500">
-            Ringkasan posisi {total} pesanan aktif
+          </h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            {onSelectBucket
+              ? `Ringkasan ${total} pesanan aktif. Klik status untuk memfilter tabel.`
+              : `Ringkasan posisi ${total} pesanan aktif`}
           </p>
         </div>
+        {activeBucket && onSelectBucket ? (
+          <button
+            type="button"
+            onClick={() => onSelectBucket(activeBucket)}
+            className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline min-h-[36px] px-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            Tampilkan semua status
+          </button>
+        ) : null}
       </div>
 
       {total === 0 ? (
         <EmptyState
           compact
-          icon={<PieChartIcon className="w-5 h-5" />}
+          icon={<PieChartIcon className="w-5 h-5" aria-hidden="true" />}
           title="Belum ada Sales Order"
           description="Distribusi status akan tampil setelah ada pesanan."
         />
       ) : (
         <div className="flex flex-col sm:flex-row items-center gap-4">
-          <div className="w-36 h-36 shrink-0 relative">
+          <div className="w-32 h-32 shrink-0 relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -160,41 +183,90 @@ export function OrderStatusDonutChart({
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  innerRadius={42}
-                  outerRadius={62}
+                  innerRadius={38}
+                  outerRadius={56}
                   paddingAngle={2}
                   strokeWidth={0}
                   isAnimationActive={false}
+                  onClick={(entry) => {
+                    const slice = (entry as { payload?: SliceItem })?.payload;
+                    if (onSelectBucket && slice?.id) {
+                      onSelectBucket(slice.id);
+                    }
+                  }}
+                  className={onSelectBucket ? 'cursor-pointer' : undefined}
                 >
                   {slices.map((s) => (
-                    <Cell key={s.name} fill={s.color} />
+                    <Cell
+                      key={s.id}
+                      fill={s.color}
+                      opacity={
+                        activeBucket && activeBucket !== s.id ? 0.35 : 1
+                      }
+                    />
                   ))}
                 </Pie>
                 <Tooltip content={<DonutTooltip />} />
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-lg font-bold text-slate-900 leading-none tabular-nums">
+              <span className="text-base font-bold text-slate-900 leading-none tabular-nums">
                 {total}
               </span>
-              <span className="text-[10px] font-medium text-slate-400 mt-0.5">
+              <span className="text-[11px] font-medium text-slate-600 mt-0.5">
                 Total SO
               </span>
             </div>
           </div>
 
-          <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {slices.map((s) => {
               const pct = total > 0 ? Math.round((s.value / total) * 100) : 0;
+              const isSelected = activeBucket === s.id;
+
+              if (onSelectBucket) {
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectBucket(s.id)}
+                    className={`text-left min-h-[44px] rounded-lg px-3 py-2 tabular-nums transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      isSelected
+                        ? 'bg-blue-50 ring-1 ring-blue-500'
+                        : 'bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: s.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{s.name}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between mt-1">
+                      <span className="text-base font-bold text-slate-900">
+                        {s.value}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-600">
+                        {pct}%
+                      </span>
+                    </div>
+                  </button>
+                );
+              }
+
               return (
                 <div
-                  key={s.name}
-                  className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 tabular-nums"
+                  key={s.id}
+                  className="rounded-lg bg-slate-50 px-3 py-2 tabular-nums"
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: s.color }}
+                      aria-hidden="true"
                     />
                     <span className="truncate">{s.name}</span>
                   </div>
@@ -202,7 +274,7 @@ export function OrderStatusDonutChart({
                     <span className="text-base font-bold text-slate-900">
                       {s.value}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-400">
+                    <span className="text-xs font-semibold text-slate-600">
                       {pct}%
                     </span>
                   </div>
@@ -214,12 +286,13 @@ export function OrderStatusDonutChart({
       )}
     </div>
   );
-}
+});
 
 // =====================================================================
-// 2. MARGIN PER BULAN — ComposedChart (Bar Omset + Line % Margin)
+// 2. MARGIN PER BULAN: ComposedChart (Bar Omset + Line % Margin)
 // =====================================================================
 interface MarginChartPoint {
+  month_key: string;
   label: string;
   sell_total: number;
   buy_total: number;
@@ -242,7 +315,7 @@ function MarginMonthTooltip({ active, payload, label }: MarginTooltipProps) {
 
   return (
     <div className="bg-white border border-slate-200 shadow-sm rounded-lg px-3.5 py-2.5 text-xs space-y-1.5 tabular-nums">
-      <p className="font-semibold text-slate-700">{label}</p>
+      <p className="font-semibold text-slate-800">{label}</p>
       <div className="flex items-center justify-between gap-4">
         <span className="inline-flex items-center gap-1.5 text-slate-600">
           <span className="w-2 h-2 rounded-sm bg-blue-600" />
@@ -266,7 +339,7 @@ function MarginMonthTooltip({ active, payload, label }: MarginTooltipProps) {
         </span>
         <span
           className={`font-bold ${
-            pt.margin_total < 0 ? 'text-rose-600' : 'text-emerald-700'
+            pt.margin_total < 0 ? 'text-rose-700' : 'text-emerald-700'
           }`}
         >
           {fmtRp(pt.margin_total)} ({pt.margin_pct.toFixed(1)}%)
@@ -276,10 +349,14 @@ function MarginMonthTooltip({ active, payload, label }: MarginTooltipProps) {
   );
 }
 
-export function MarginByMonthChart({
+export const MarginByMonthChart = memo(function MarginByMonthChart({
   marginByMonth,
+  selectedMonthKey = 'all',
+  onSelectMonth,
 }: {
   marginByMonth: MarginMonthAggregate[];
+  selectedMonthKey?: string;
+  onSelectMonth?: (monthKey: string) => void;
 }) {
   const chartData = useMemo<MarginChartPoint[]>(() => {
     return [...marginByMonth]
@@ -287,6 +364,7 @@ export function MarginByMonthChart({
       .sort((a, b) => a.month_key.localeCompare(b.month_key))
       .slice(-12)
       .map((m) => ({
+        month_key: m.month_key,
         label: fmtShortMonth(m.month_key),
         sell_total: m.sell_total,
         buy_total: m.buy_total,
@@ -295,21 +373,68 @@ export function MarginByMonthChart({
       }));
   }, [marginByMonth]);
 
+  const periodSummary = useMemo(() => {
+    if (chartData.length === 0) return null;
+    let sell = 0;
+    let margin = 0;
+    for (const pt of chartData) {
+      sell += pt.sell_total;
+      margin += pt.margin_total;
+    }
+    const avgPct = sell > 0 ? (margin / sell) * 100 : 0;
+    return { sell, margin, avgPct };
+  }, [chartData]);
+
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-      <div>
-        <h2 className="text-sm font-bold text-slate-900">
-          Tren Omset &amp; Persentase Margin per Bulan
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Hanya mencakup SO dengan data invoice dan pembelian vendor lengkap
-        </p>
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">
+            Tren Omset &amp; Persentase Margin per Bulan
+          </h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            {onSelectMonth
+              ? 'Mencakup SO dengan invoice dan pembelian lengkap. Klik batang bulan untuk memfilter detail.'
+              : 'Hanya mencakup SO dengan data invoice dan pembelian vendor lengkap.'}
+          </p>
+        </div>
+
+        {periodSummary ? (
+          <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs tabular-nums shrink-0">
+            <div>
+              <dt className="text-slate-600 font-medium">
+                Omset ({chartData.length} bln)
+              </dt>
+              <dd className="font-bold text-slate-900">
+                {fmtRpCompact(periodSummary.sell)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600 font-medium">Total Margin</dt>
+              <dd
+                className={`font-bold ${
+                  periodSummary.margin < 0
+                    ? 'text-rose-700'
+                    : 'text-emerald-700'
+                }`}
+              >
+                {fmtRpCompact(periodSummary.margin)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600 font-medium">Rata-rata</dt>
+              <dd className="font-bold text-slate-900">
+                {periodSummary.avgPct.toFixed(1)}%
+              </dd>
+            </div>
+          </dl>
+        ) : null}
       </div>
 
       {chartData.length === 0 ? (
         <EmptyState
           compact
-          icon={<BarChart3 className="w-5 h-5" />}
+          icon={<BarChart3 className="w-5 h-5" aria-hidden="true" />}
           title="Belum ada data margin lengkap"
           description="Grafik margin bulanan tampil setelah SO memiliki invoice dan catatan pembelian terhubung."
         />
@@ -327,14 +452,14 @@ export function MarginByMonthChart({
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 12, fill: '#475569' }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 yAxisId="left"
                 tickFormatter={fmtAxisRp}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 12, fill: '#475569' }}
                 axisLine={false}
                 tickLine={false}
                 width={56}
@@ -343,7 +468,7 @@ export function MarginByMonthChart({
                 yAxisId="right"
                 orientation="right"
                 tickFormatter={(v: number) => `${v}%`}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 12, fill: '#475569' }}
                 axisLine={false}
                 tickLine={false}
                 width={44}
@@ -366,7 +491,29 @@ export function MarginByMonthChart({
                 fill="#2563eb"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={28}
-              />
+                className={onSelectMonth ? 'cursor-pointer' : undefined}
+                onClick={(entry) => {
+                  const pt = (entry as { payload?: MarginChartPoint })?.payload;
+                  if (onSelectMonth && pt?.month_key) {
+                    onSelectMonth(
+                      selectedMonthKey === pt.month_key ? 'all' : pt.month_key,
+                    );
+                  }
+                }}
+              >
+                {chartData.map((pt) => (
+                  <Cell
+                    key={pt.month_key}
+                    fill="#2563eb"
+                    opacity={
+                      selectedMonthKey !== 'all' &&
+                      selectedMonthKey !== pt.month_key
+                        ? 0.35
+                        : 1
+                    }
+                  />
+                ))}
+              </Bar>
               <Bar
                 yAxisId="left"
                 dataKey="buy_total"
@@ -382,7 +529,12 @@ export function MarginByMonthChart({
                 name="% Margin"
                 stroke="#059669"
                 strokeWidth={2.25}
-                dot={{ r: 3.5, fill: '#059669', stroke: '#fff', strokeWidth: 1.5 }}
+                dot={{
+                  r: 3.5,
+                  fill: '#059669',
+                  stroke: '#fff',
+                  strokeWidth: 1.5,
+                }}
                 activeDot={{ r: 5 }}
               />
             </ComposedChart>
@@ -391,4 +543,4 @@ export function MarginByMonthChart({
       )}
     </div>
   );
-}
+});

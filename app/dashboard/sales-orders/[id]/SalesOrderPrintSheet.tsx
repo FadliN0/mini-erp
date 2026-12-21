@@ -490,7 +490,7 @@ export default function SalesOrderPrintSheet({
                 textAlign: "right",
               }}
             >
-              CV Harmonindo Jaya Part — SOHO Capital Lt. 32 Unit 7, Jakarta
+              CV Harmonindo Jaya Part - SOHO Capital Lt. 32 Unit 7, Jakarta
               Barat
             </span>
           </div>

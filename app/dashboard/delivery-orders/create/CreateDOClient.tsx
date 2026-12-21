@@ -145,7 +145,7 @@ export default function CreateDOClient({
                 onChange={(e) => setDeliveryDate(e.target.value)}
                 className="input-modern mt-1.5 font-semibold"
               />
-              <p className="text-[11px] text-slate-400 mt-1">
+              <p className="text-[11px] text-slate-600 mt-1">
                 Default hari ini; dapat disesuaikan dengan tanggal kirim aktual.
               </p>
             </div>
@@ -161,7 +161,7 @@ export default function CreateDOClient({
           </div>
 
           {availableAddresses.length === 0 ? (
-            <div className="text-center py-6 text-slate-400 text-sm border-2 border-dashed rounded-xl">
+            <div className="text-center py-6 text-slate-600 text-sm border-2 border-dashed rounded-xl">
               Tidak ada alamat terdaftar untuk pelanggan ini.
             </div>
           ) : (
@@ -195,10 +195,10 @@ export default function CreateDOClient({
                     </p>
 
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <User className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <span>{addr.pic_name}</span>
                       {addr.pic_phone && (
-                        <span className="text-slate-400 font-normal">
+                        <span className="text-slate-600 font-normal">
                           · {addr.pic_phone}
                         </span>
                       )}
@@ -245,16 +245,73 @@ export default function CreateDOClient({
           </div>
         </div>
 
-        {/* ── TABEL BARANG ── */}
+        {/* ── TABEL / KARTU BARANG ── */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Tampilan Kartu Mobile (< md) */}
+          <div className="md:hidden divide-y divide-slate-200">
+            {itemsToDeliver.map((item, index) => (
+              <div key={item.so_item_id} className="p-4 space-y-3">
+                <div>
+                  <div className="font-mono text-xs font-bold text-slate-900">
+                    {item.part_code}
+                  </div>
+                  <div className="text-xs text-slate-600 mt-0.5">
+                    {item.part_name}
+                  </div>
+                </div>
+                <dl className="grid grid-cols-3 gap-2 text-xs tabular-nums bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                  <div>
+                    <dt className="text-[11px] text-slate-600">Pesanan</dt>
+                    <dd className="font-semibold text-slate-800">
+                      {item.ordered_qty} {item.unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-600">Terkirim</dt>
+                    <dd className="font-semibold text-emerald-700">
+                      {item.delivered_qty} {item.unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-600">Sisa (BO)</dt>
+                    <dd className="font-bold text-rose-700">
+                      {item.remaining_qty} {item.unit}
+                    </dd>
+                  </div>
+                </dl>
+                <div>
+                  <label className="block text-xs font-semibold text-blue-700 mb-1">
+                    Kirim Sekarang ({item.unit})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={item.remaining_qty}
+                    value={item.qty_to_deliver}
+                    onChange={(e) =>
+                      handleQtyChange(index, parseInt(e.target.value, 10) || 0)
+                    }
+                    className="input-modern min-h-[44px] text-center font-bold text-blue-700"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tampilan Tabel Desktop (>= md) */}
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Daftar barang surat jalan"
+            className="hidden md:block overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+          >
             <table className="erp-table min-w-[760px]">
               <thead>
                 <tr>
                   <th>Part Info</th>
                   <th className="text-center">Qty Pesanan</th>
                   <th className="text-center">Terkirim</th>
-                  <th className="text-center text-rose-600">Sisa (BO)</th>
+                  <th className="text-center text-rose-700">Sisa (BO)</th>
                   <th className="text-center w-44 text-blue-700">
                     Kirim Sekarang
                   </th>
@@ -264,10 +321,10 @@ export default function CreateDOClient({
                 {itemsToDeliver.map((item, index) => (
                   <tr key={item.so_item_id}>
                     <td>
-                      <div className="font-mono text-xs font-bold text-slate-800">
+                      <div className="font-mono text-xs font-bold text-slate-900">
                         {item.part_code}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {item.part_name}
                       </div>
                     </td>
@@ -277,7 +334,7 @@ export default function CreateDOClient({
                     <td className="text-center font-semibold text-emerald-700">
                       {item.delivered_qty}
                     </td>
-                    <td className="text-center font-bold text-rose-600">
+                    <td className="text-center font-bold text-rose-700">
                       {item.remaining_qty}
                     </td>
                     <td>
@@ -295,7 +352,7 @@ export default function CreateDOClient({
                           }
                           className="input-modern py-1.5 text-center font-bold text-blue-700"
                         />
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase shrink-0">
+                        <span className="text-xs font-semibold text-slate-600 uppercase shrink-0">
                           {item.unit}
                         </span>
                       </div>

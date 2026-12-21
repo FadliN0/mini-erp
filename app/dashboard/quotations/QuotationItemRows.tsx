@@ -1,7 +1,7 @@
 import type { Tables } from "@/lib/database.types";
 import type { QuotationFormItem } from "@/lib/quotation-items";
 
-// Daftar baris item pada form quotation — dipakai bersama oleh form Create
+// Daftar baris item pada form quotation - dipakai bersama oleh form Create
 // dan Edit (markup & interaksi combobox part code identik). Satu-satunya
 // perbedaan yang disengaja: varian input qty ("number" di Create,
 // "text" berfilter digit di Edit), dipilih lewat prop qtyVariant.
@@ -53,11 +53,11 @@ export default function QuotationItemRows({
               return (
                 <div
                   key={idx}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-3 md:items-center bg-white md:bg-slate-50/50 p-4 rounded-xl border border-slate-200 relative group transition-colors hover:border-blue-200"
+                  className="grid grid-cols-1 xl:grid-cols-12 gap-3 xl:items-center bg-white xl:bg-slate-50/50 p-4 rounded-xl border border-slate-200 relative group transition-colors hover:border-blue-200"
                 >
                   {/* Part Code (Searchable Combobox + Keyboard Nav) */}
-                  <div className="md:col-span-2 relative">
-                    <label className="md:hidden label-modern">Part Code</label>
+                  <div className="xl:col-span-2 relative">
+                    <label className="xl:hidden label-modern">Part Code</label>
                     <input
                       type="text"
                       required={!item.product_id}
@@ -130,7 +130,7 @@ export default function QuotationItemRows({
                               <span className="font-mono font-bold text-slate-800">
                                 {p.part_code}
                               </span>
-                              <span className="text-slate-400 ml-2">
+                              <span className="text-slate-600 ml-2">
                                 {p.part_name}
                               </span>
                             </button>
@@ -138,7 +138,7 @@ export default function QuotationItemRows({
                         })}
 
                         {getFilteredProducts(item.search).length === 0 && (
-                          <div className="px-3 py-2 text-xs text-slate-400">
+                          <div className="px-3 py-2 text-xs text-slate-600">
                             Part code tidak ditemukan.
                           </div>
                         )}
@@ -163,7 +163,7 @@ export default function QuotationItemRows({
                               updateItemField(idx, "sub_code", e.target.value)
                             }
                             disabled={options.length === 0}
-                            className="w-full bg-white disabled:bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-700 disabled:text-slate-400 focus:outline-none focus:border-blue-500"
+                            className="w-full bg-white disabled:bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-700 disabled:text-slate-600 focus:outline-none focus:border-blue-500"
                           >
                             <option value="">
                               {options.length === 0
@@ -182,21 +182,21 @@ export default function QuotationItemRows({
                   </div>
 
                   {/* Deskripsi Barang */}
-                  <div className="md:col-span-2">
-                    <label className="md:hidden label-modern">Nama Part</label>
+                  <div className="xl:col-span-2">
+                    <label className="xl:hidden label-modern">Nama Part</label>
                     <input
                       type="text"
                       readOnly
                       value={item.part_name}
                       placeholder="Otomatis terisi..."
-                      className="input-modern py-2 text-xs bg-slate-100 text-slate-500 cursor-not-allowed"
+                      className="input-modern py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
                     />
                   </div>
 
-                  {/* Qty & Price (Mobile Grid) */}
-                  <div className="grid grid-cols-2 gap-3 md:col-span-3 md:grid-cols-3">
-                    <div className="md:col-span-1">
-                      <label className="md:hidden label-modern text-center">
+                  {/* Qty & Price (Mobile/Tablet Grid) */}
+                  <div className="grid grid-cols-2 gap-3 xl:col-span-3 xl:grid-cols-3">
+                    <div className="xl:col-span-1">
+                      <label className="xl:hidden label-modern text-center">
                         Qty
                       </label>
                       {qtyVariant === "number" ? (
@@ -231,12 +231,12 @@ export default function QuotationItemRows({
                       />
                       )}
                     </div>
-                    <div className="md:col-span-2">
-                      <label className="md:hidden label-modern">
+                    <div className="xl:col-span-2">
+                      <label className="xl:hidden label-modern">
                         Harga Satuan (Rp)
                       </label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-600 pointer-events-none">
                           Rp
                         </span>
                         <input
@@ -273,9 +273,9 @@ export default function QuotationItemRows({
                   </div>
 
                   {/* Discount & Total */}
-                  <div className="grid grid-cols-2 gap-3 md:col-span-2 items-center">
+                  <div className="grid grid-cols-2 gap-3 xl:col-span-2 items-center">
                     <div>
-                      <label className="md:hidden label-modern">Diskon %</label>
+                      <label className="xl:hidden label-modern">Diskon %</label>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -292,7 +292,7 @@ export default function QuotationItemRows({
                       />
                     </div>
                     <div className="text-right">
-                      <label className="md:hidden label-modern text-right">
+                      <label className="xl:hidden label-modern text-right">
                         Subtotal
                       </label>
                       <span
@@ -305,8 +305,8 @@ export default function QuotationItemRows({
                   </div>
 
                   {/* Remark / Keterangan */}
-                  <div className="md:col-span-2">
-                    <label className="md:hidden label-modern">Keterangan</label>
+                  <div className="xl:col-span-2">
+                    <label className="xl:hidden label-modern">Keterangan</label>
                     <input
                       type="text"
                       placeholder="Keterangan..."
@@ -326,21 +326,23 @@ export default function QuotationItemRows({
                   </div>
 
                   {/* Delete Button */}
-                  <div className="md:col-span-1 text-right md:text-center mt-2 md:mt-0">
+                  <div className="xl:col-span-1 text-right xl:text-center mt-2 xl:mt-0">
                     <button
                       type="button"
+                      aria-label={`Hapus baris item ${idx + 1}`}
                       onClick={() =>
                         setItems(items.filter((_, i) => i !== idx))
                       }
                       disabled={items.length === 1}
-                      className="w-full md:w-auto p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed"
+                      className="w-full xl:w-auto min-h-[44px] xl:min-h-[36px] xl:min-w-[36px] p-2 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white rounded-lg transition-colors font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center"
                     >
-                      <span className="md:hidden">Hapus Baris Ini</span>
+                      <span className="xl:hidden">Hapus Baris Ini</span>
                       <svg
-                        className="hidden md:inline-block w-4 h-4"
+                        className="hidden xl:inline-block w-4 h-4"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
+                        aria-hidden="true"
                       >
                         <path
                           strokeLinecap="round"

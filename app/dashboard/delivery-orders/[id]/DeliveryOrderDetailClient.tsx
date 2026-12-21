@@ -205,7 +205,7 @@ export default function DeliveryOrderDetailClient({
     return (
       <div className="space-y-5 pb-10 print:m-0 print:p-0 print:space-y-0 text-black">
         <PrintPreviewToolbar
-          title={`Pratinjau Cetak — ${deliveryOrder.do_number}`}
+          title={`Pratinjau Cetak - ${deliveryOrder.do_number}`}
           subtitle={customer?.company_name || undefined}
           onExitPreview={exitPrintPreview}
           onPrint={handlePrint}
@@ -249,7 +249,7 @@ export default function DeliveryOrderDetailClient({
               />
               {site?.code && (
                 <StatusBadge tone="info" className="font-mono" title={site.name}>
-                  Site: {site.code} — {site.name}
+                  Site: {site.code} - {site.name}
                 </StatusBadge>
               )}
             </div>
@@ -432,7 +432,7 @@ export default function DeliveryOrderDetailClient({
                               item.qty_delivered;
                             return (
                               <tr key={item.id}>
-                                <td className="text-center text-xs text-slate-400">
+                                <td className="text-center text-xs text-slate-600">
                                   {idx + 1}
                                 </td>
                                 <td className="font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
@@ -455,13 +455,13 @@ export default function DeliveryOrderDetailClient({
                                   {accDelivered}
                                 </td>
                                 <td className="text-right text-slate-600">
-                                  {qtySo > 0 ? qtySo : '—'}
+                                  {qtySo > 0 ? qtySo : '-'}
                                 </td>
                                 <td className="text-xs text-slate-500">
                                   {soItem?.unit || product?.unit || 'PCS'}
                                 </td>
                                 <td className="text-xs text-slate-500">
-                                  {soItem?.remark || product?.remark || '—'}
+                                  {soItem?.remark || product?.remark || '-'}
                                 </td>
                               </tr>
                             );

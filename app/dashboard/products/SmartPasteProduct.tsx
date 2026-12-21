@@ -208,7 +208,7 @@ function GridDiffCell({
       title={`Nilai di database: ${dbValue || '-'} → Nilai paste: ${pasteValue || '-'}`}
     >
       <span
-        className={`text-[11px] leading-tight text-slate-400 line-through decoration-slate-300 break-words ${fontClass}`}
+        className={`text-[11px] leading-tight text-slate-600 line-through decoration-slate-300 break-words ${fontClass}`}
       >
         {dbValue || '-'}
       </span>
@@ -754,21 +754,28 @@ export default function SmartPasteProduct() {
             )}
 
             <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-              {/* Bar Header Kolom Standar */}
-              <div className="grid grid-cols-5 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <div className="px-3.5 py-2.5 border-r border-slate-200/80">
-                  Part Code
+              {/* Bar Header Kolom Standar (Responsif di HP: scrollable atau terbungkus rapi) */}
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Urutan kolom template tempel produk"
+                className="overflow-x-auto bg-slate-50 border-b border-slate-200"
+              >
+                <div className="grid grid-cols-5 min-w-[460px] text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <div className="px-3.5 py-2.5 border-r border-slate-200/80">
+                    Part Code
+                  </div>
+                  <div className="px-3.5 py-2.5 border-r border-slate-200/80">
+                    Nama Part
+                  </div>
+                  <div className="px-3.5 py-2.5 border-r border-slate-200/80 text-right">
+                    Harga
+                  </div>
+                  <div className="px-3.5 py-2.5 border-r border-slate-200/80 text-center">
+                    Satuan
+                  </div>
+                  <div className="px-3.5 py-2.5">Keterangan</div>
                 </div>
-                <div className="px-3.5 py-2.5 border-r border-slate-200/80">
-                  Nama Part
-                </div>
-                <div className="px-3.5 py-2.5 border-r border-slate-200/80 text-right">
-                  Harga
-                </div>
-                <div className="px-3.5 py-2.5 border-r border-slate-200/80 text-center">
-                  Satuan
-                </div>
-                <div className="px-3.5 py-2.5">Keterangan</div>
               </div>
 
               {/* Area Paste */}
@@ -798,7 +805,7 @@ export default function SmartPasteProduct() {
                       <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-700">
                         Ctrl + V
                       </kbd>{' '}
-                      di kotak bawah—seluruh baris langsung dicocokkan dengan
+                      di kotak bawah-seluruh baris langsung dicocokkan dengan
                       database.
                     </p>
                   </div>
@@ -814,13 +821,13 @@ export default function SmartPasteProduct() {
                     if (errorMessage) setErrorMessage(null);
                   }}
                   rows={6}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 font-mono text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all whitespace-pre"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 font-mono text-xs text-slate-800 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all whitespace-pre"
                   placeholder={
                     'P550595\tFuel Filter\t145000\tPCS\tDonaldson\n6754-71-6140\tOil Filter\t210000\tPCS\tKomatsu'
                   }
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-0.5">
                   <span>
                     Baris judul Excel dilewati otomatis · Pemisah Tab, |, ;,
                     atau koma
@@ -862,7 +869,7 @@ export default function SmartPasteProduct() {
                     }`}
                   >
                     <span>Semua</span>
-                    <span className="text-[11px] font-bold text-slate-400">
+                    <span className="text-[11px] font-bold text-slate-600">
                       {unifiedRows.length}
                     </span>
                   </button>
@@ -926,7 +933,7 @@ export default function SmartPasteProduct() {
               {/* Kontrol Kanan */}
               <div className="flex flex-wrap items-center gap-2.5 ml-auto">
                 {skippedHeaderNote && (
-                  <span className="hidden lg:inline text-[11px] text-slate-400">
+                  <span className="hidden lg:inline text-[11px] text-slate-600">
                     Header Excel dilewati
                   </span>
                 )}
@@ -1009,7 +1016,7 @@ export default function SmartPasteProduct() {
                 </svg>
                 <div className="space-y-1 min-w-0">
                   <p className="font-bold text-rose-900">
-                    Terdapat Part Code ganda dalam satu paste — tidak dapat
+                    Terdapat Part Code ganda dalam satu paste - tidak dapat
                     disimpan sebelum dirapikan:
                   </p>
                   <p className="font-mono text-xs font-semibold text-rose-800 break-words">
@@ -1049,7 +1056,7 @@ export default function SmartPasteProduct() {
                 <table className="w-full text-left border-collapse min-w-[780px]">
                   <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200">
                     <tr>
-                      <th className="px-3 py-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider w-10 text-center">
+                      <th className="px-3 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-10 text-center">
                         #
                       </th>
                       <th className="px-3.5 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wider w-[112px]">
@@ -1089,7 +1096,7 @@ export default function SmartPasteProduct() {
                               : 'bg-white hover:bg-slate-50/70'
                           }
                         >
-                          <td className="px-3 py-3 text-center text-xs font-mono tabular-nums text-slate-400">
+                          <td className="px-3 py-3 text-center text-xs font-mono tabular-nums text-slate-600">
                             {row.lineNumber}
                           </td>
                           <td className="px-3.5 py-3">
@@ -1129,7 +1136,7 @@ export default function SmartPasteProduct() {
                               onClick={() => handleRemoveRow(row.rowId)}
                               title="Hapus baris ini"
                               aria-label={`Hapus baris ${row.part_code}`}
-                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-100/80 transition-colors"
+                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-100/80 transition-colors"
                             >
                               <svg
                                 className="w-4 h-4"
@@ -1165,7 +1172,7 @@ export default function SmartPasteProduct() {
                 <table className="w-full text-left border-collapse min-w-[880px]">
                   <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200">
                     <tr>
-                      <th className="px-3 py-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider w-10 text-center">
+                      <th className="px-3 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-10 text-center">
                         #
                       </th>
                       <th className="px-3.5 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wider w-[118px]">
@@ -1196,7 +1203,7 @@ export default function SmartPasteProduct() {
                       <tr>
                         <td
                           colSpan={8}
-                          className="p-10 text-center text-xs font-medium text-slate-400"
+                          className="p-10 text-center text-xs font-medium text-slate-600"
                         >
                           Tidak ada baris pada filter status ini.
                         </td>
@@ -1216,7 +1223,7 @@ export default function SmartPasteProduct() {
                                   : 'bg-white hover:bg-slate-50/70'
                               }`}
                             >
-                              <td className="px-3 py-3 align-middle text-center text-xs font-mono tabular-nums text-slate-400">
+                              <td className="px-3 py-3 align-middle text-center text-xs font-mono tabular-nums text-slate-600">
                                 {entry.lineNumber}
                               </td>
                               <td className="px-3.5 py-3 align-middle">
@@ -1307,7 +1314,7 @@ export default function SmartPasteProduct() {
                               key={`row-${entry.rowId}`}
                               className="bg-white hover:bg-slate-50/70 transition-colors"
                             >
-                              <td className="px-3 py-3 align-middle text-center text-xs font-mono tabular-nums text-slate-400">
+                              <td className="px-3 py-3 align-middle text-center text-xs font-mono tabular-nums text-slate-600">
                                 {entry.lineNumber}
                               </td>
                               <td className="px-3.5 py-3 align-middle">
@@ -1363,12 +1370,12 @@ export default function SmartPasteProduct() {
                           );
                         }
 
-                        // Sama Persis — tampil kalem/redup agar tetap terverifikasi tanpa mengganggu fokus
+                        // Sama Persis - tampil kalem/redup agar tetap terverifikasi tanpa mengganggu fokus
                         const item = entry.item;
                         return (
                           <tr
                             key={`row-${entry.rowId}`}
-                            className="bg-slate-50/50 text-slate-400"
+                            className="bg-slate-50/50 text-slate-600"
                           >
                             <td className="px-3 py-3 align-middle text-center text-xs font-mono tabular-nums text-slate-300">
                               {entry.lineNumber}
@@ -1382,20 +1389,20 @@ export default function SmartPasteProduct() {
                             <td className="px-3.5 py-3 align-middle font-mono text-[13px] font-medium text-slate-500 break-words">
                               {item.part_code}
                             </td>
-                            <td className="px-3.5 py-3 align-middle text-[13px] text-slate-400">
+                            <td className="px-3.5 py-3 align-middle text-[13px] text-slate-600">
                               {item.part_name}
                             </td>
-                            <td className="px-3.5 py-3 align-middle text-right text-[13px] tabular-nums text-slate-400">
+                            <td className="px-3.5 py-3 align-middle text-right text-[13px] tabular-nums text-slate-600">
                               {fmtRp(item.price)}
                             </td>
-                            <td className="px-3.5 py-3 align-middle text-center font-mono text-xs text-slate-400">
+                            <td className="px-3.5 py-3 align-middle text-center font-mono text-xs text-slate-600">
                               {item.unit}
                             </td>
-                            <td className="px-3.5 py-3 align-middle text-[13px] text-slate-400">
+                            <td className="px-3.5 py-3 align-middle text-[13px] text-slate-600">
                               {item.remark || '-'}
                             </td>
                             <td className="px-3.5 py-3 align-middle text-right">
-                              <span className="text-xs font-medium text-slate-400">
+                              <span className="text-xs font-medium text-slate-600">
                                 Dilewati
                               </span>
                             </td>

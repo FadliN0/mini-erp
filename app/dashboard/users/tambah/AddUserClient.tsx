@@ -122,7 +122,7 @@ export default function AddUserClient({
                 className="input-modern"
                 placeholder="contoh: Fatin"
               />
-              <p className="text-[11px] text-slate-400 mt-1.5">
+              <p className="text-[11px] text-slate-600 mt-1.5">
                 Nama ini tersimpan sebagai Quote by di Quotation dan Dibuat oleh di Surat Jalan yang dibuat akun ini.
               </p>
             </div>
@@ -156,7 +156,7 @@ export default function AddUserClient({
                       ? 'Sembunyikan kata sandi'
                       : 'Tampilkan kata sandi'
                   }
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-slate-600 hover:text-slate-900 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   {showPassword ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

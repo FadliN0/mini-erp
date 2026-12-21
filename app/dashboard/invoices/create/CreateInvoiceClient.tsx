@@ -224,20 +224,20 @@ export default function CreateInvoiceClient({
 
             <div className="p-3 border-b border-slate-100">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Cari No. SO, Customer, atau No. PO..."
                   value={soSearch}
                   onChange={(e) => setSoSearch(e.target.value)}
-                  className="input-modern pl-9 py-1.5 text-xs"
+                  className="input-modern pl-9 py-2 text-base sm:text-xs min-h-[44px] sm:min-h-[36px]"
                 />
               </div>
             </div>
 
-            <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
+            <div className="max-h-[60dvh] overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
               {filteredSOs.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
+                <div className="p-6 text-center text-xs text-slate-600">
                   Sales Order tidak ditemukan.
                 </div>
               ) : (
@@ -265,7 +265,7 @@ export default function CreateInvoiceClient({
                       <p className="text-xs font-semibold text-slate-800 truncate mt-0.5">
                         {so.customer_name}
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                      <p className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
                         PO: {so.po_number || '-'} ·{' '}
                         {so.created_at ? fmtDateID(so.created_at) : '-'} ·{' '}
                         {so.items.length} item
@@ -282,9 +282,9 @@ export default function CreateInvoiceClient({
             {!selectedSo ? (
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
                 <EmptyState
-                  icon={<Receipt className="w-5 h-5" />}
-                  title="Pilih Sales Order di sebelah kiri"
-                  description="Rincian item, sisa tagih, dan form ketentuan invoice akan muncul setelah Anda memilih Sales Order."
+                  icon={<Receipt className="w-5 h-5" aria-hidden="true" />}
+                  title="Pilih Sales Order terlebih dahulu"
+                  description="Rincian item, sisa tagih, dan form ketentuan invoice akan muncul setelah Anda memilih Sales Order dari daftar."
                 />
               </div>
             ) : (
@@ -302,7 +302,7 @@ export default function CreateInvoiceClient({
                       </p>
                     </div>
                     <div className="text-right tabular-nums">
-                      <span className="text-[11px] text-slate-400 block">
+                      <span className="text-[11px] text-slate-600 block">
                         Sisa Tagih (Subtotal)
                       </span>
                       <span className="text-sm font-bold text-slate-900">
@@ -310,7 +310,12 @@ export default function CreateInvoiceClient({
                       </span>
                     </div>
                   </div>
-                  <div className="overflow-x-auto max-h-64 custom-scrollbar">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Rincian item tagihan"
+                    className="overflow-x-auto max-h-64 custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  >
                     <table className="erp-table text-xs min-w-[540px]">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -483,14 +488,14 @@ export default function CreateInvoiceClient({
                         setDiscountAmount(Math.min(num, subTotal))
                       }
                       placeholder="0"
-                      prefixClassName="left-3 font-bold text-slate-400"
+                      prefixClassName="left-3 font-bold text-slate-600"
                       className="input-modern pl-10 mt-1 font-semibold"
                     />
                   </div>
 
                   <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="tabular-nums">
-                      <span className="text-[11px] font-semibold uppercase text-slate-400 block">
+                      <span className="text-[11px] font-semibold uppercase text-slate-600 block">
                         Grand Total Invoice
                       </span>
                       <span className="text-lg font-bold text-slate-900">

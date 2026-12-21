@@ -203,6 +203,18 @@ export default function DashboardLayout({
     setIsMobileMenuOpen(false);
   }, [pathname]);
 
+  // Tutup drawer mobile dengan tombol Escape
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileMenuOpen]);
+
   // === FUNGSI PENGECEKAN TIKET LOGIN ===
   useEffect(() => {
     const loadRole = async () => {
@@ -301,7 +313,7 @@ export default function DashboardLayout({
   if (isChecking) {
     return (
       <div
-        className="flex h-screen bg-slate-50 overflow-hidden"
+        className="flex h-dvh bg-slate-50 overflow-hidden"
         aria-busy="true"
       >
         <aside className="hidden md:flex flex-col w-60 bg-slate-900 text-white shrink-0 border-r border-slate-800">
@@ -347,7 +359,7 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden print:h-auto print:bg-white print:overflow-visible">
+    <div className="flex h-dvh bg-slate-50 overflow-hidden print:h-auto print:bg-white print:overflow-visible">
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
@@ -501,8 +513,11 @@ export default function DashboardLayout({
         </header>
 
         {/* HEADER MOBILE (Hanya Tampil di HP) */}
-        <header className="md:hidden flex items-center justify-between px-4 h-14 bg-slate-900 text-white border-b border-slate-800 shrink-0 print:hidden">
-          <div className="flex items-center gap-2.5">
+        <header
+          className="md:hidden flex items-center justify-between gap-2 px-3 min-h-[56px] bg-slate-900 text-white border-b border-slate-800 shrink-0 print:hidden"
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 bg-white rounded-lg p-0.5 shrink-0">
               <Image
                 src="/logo1.png"
@@ -512,11 +527,13 @@ export default function DashboardLayout({
                 height={32}
               />
             </div>
-            <div className="leading-none">
-              <span className="font-bold text-base text-white">H!-Part</span>
-              <span className="ml-1.5 text-[10px] font-semibold text-amber-400 uppercase">
-                ERP
-              </span>
+            <div className="min-w-0 leading-tight">
+              <p className="font-bold text-sm text-white truncate">
+                {activeNavMeta.name}
+              </p>
+              <p className="text-[11px] text-slate-300 truncate">
+                H!-Part ERP · {activeNavMeta.group}
+              </p>
             </div>
           </div>
           <button
@@ -525,88 +542,155 @@ export default function DashboardLayout({
               isMobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'
             }
             aria-expanded={isMobileMenuOpen}
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-controls="mobile-nav-drawer"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-1 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
           >
-            {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            {isMobileMenuOpen ? (
+              <X size={22} aria-hidden="true" />
+            ) : (
+              <Menu size={22} aria-hidden="true" />
+            )}
           </button>
         </header>
 
-        {/* MENU MOBILE (Dropdown Berkelompok Scrollable) */}
-        {isMobileMenuOpen && (
-          <div className="md:hidden bg-slate-900 border-b border-slate-800 px-3 py-3 space-y-3 print:hidden z-50 max-h-[calc(100vh-56px)] overflow-y-auto custom-scrollbar">
-            {filteredNavGroups.map((group) => (
-              <div key={group.label}>
-                <p className="px-3 pb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.08em]">
-                  {group.label}
-                </p>
-                <div className="space-y-0.5">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = item.exact
-                      ? pathname === item.href
-                      : pathname.startsWith(item.href);
-                    const isPending = pendingHref === item.href && !isActive;
-
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => {
-                          if (!isActive) setPendingHref(item.href);
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
-                          isActive
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-300 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span className="flex items-center gap-3">
-                          <Icon size={18} strokeWidth={1.8} />
-                          {item.name}
-                        </span>
-                        {isPending && (
-                          <Loader2 className="w-4 h-4 animate-spin text-blue-300" />
-                        )}
-                      </Link>
-                    );
-                  })}
+        {/* DRAWER MENU MOBILE (Overlay + Backdrop + Escape) */}
+        {isMobileMenuOpen ? (
+          <div className="md:hidden fixed inset-0 z-50 flex print:hidden">
+            <div
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+              aria-hidden="true"
+              onClick={() => setIsMobileMenuOpen(false)}
+            />
+            <nav
+              id="mobile-nav-drawer"
+              aria-label="Navigasi mobile"
+              className="relative z-10 flex flex-col w-[min(85vw,320px)] h-dvh bg-slate-900 text-white border-r border-slate-800 shadow-2xl"
+              style={{
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+              }}
+            >
+              <div className="flex items-center justify-between px-4 min-h-[56px] bg-slate-950/60 border-b border-slate-800 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 bg-white rounded-lg p-0.5 shrink-0">
+                    <Image
+                      src="/logo1.png"
+                      alt="Logo CV Harmonisindo Jaya Part"
+                      className="w-full h-full object-contain"
+                      width={32}
+                      height={32}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-bold text-sm text-white">H!-Part</span>
+                    <span className="ml-1.5 text-[10px] font-semibold text-amber-400 uppercase">
+                      ERP
+                    </span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  aria-label="Tutup menu navigasi"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
               </div>
-            ))}
 
-            <div className="pt-2.5 mt-2 border-t border-slate-800">
-              <div className="px-3 pb-2 text-xs text-slate-400 flex items-center justify-between">
-                <span className="truncate">{userEmail}</span>
-                <span className="text-[10px] font-semibold text-emerald-400 uppercase shrink-0 ml-2">
-                  {formatRoleLabel(userRole)}
-                </span>
+              <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 custom-scrollbar">
+                {filteredNavGroups.map((group) => (
+                  <div key={group.label}>
+                    <p className="px-3 pb-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                      {group.label}
+                    </p>
+                    <div className="space-y-1">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = item.exact
+                          ? pathname === item.href
+                          : pathname.startsWith(item.href);
+                        const isPending =
+                          pendingHref === item.href && !isActive;
+
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => {
+                              if (!isActive) setPendingHref(item.href);
+                              setIsMobileMenuOpen(false);
+                            }}
+                            className={`flex items-center justify-between gap-3 min-h-[44px] px-3 py-2.5 rounded-lg text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                              isActive
+                                ? 'bg-blue-600 text-white'
+                                : 'text-slate-200 hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon
+                                size={18}
+                                strokeWidth={1.8}
+                                className="shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{item.name}</span>
+                            </span>
+                            {isPending ? (
+                              <Loader2
+                                className="w-4 h-4 motion-safe:animate-spin text-blue-300 shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
-              <button
-                type="button"
-                disabled={isLoggingOut}
-                onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-400 hover:bg-slate-800 disabled:opacity-60"
-              >
-                {isLoggingOut ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Sedang keluar...
-                  </>
-                ) : (
-                  <>
-                    <LogOut size={16} />
-                    Keluar Sistem
-                  </>
-                )}
-              </button>
-            </div>
+
+              <div className="p-3 border-t border-slate-800 bg-slate-950/40 shrink-0 space-y-2">
+                <div className="px-2 text-xs text-slate-300 flex items-center justify-between gap-2">
+                  <span className="truncate">{userEmail}</span>
+                  <span className="text-[11px] font-semibold text-emerald-400 uppercase shrink-0">
+                    {formatRoleLabel(userRole)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={handleLogout}
+                  className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-300 hover:bg-rose-600/20 hover:text-rose-200 border border-slate-800 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                >
+                  {isLoggingOut ? (
+                    <>
+                      <Loader2
+                        className="w-4 h-4 motion-safe:animate-spin"
+                        aria-hidden="true"
+                      />
+                      Sedang keluar...
+                    </>
+                  ) : (
+                    <>
+                      <LogOut size={16} aria-hidden="true" />
+                      Keluar Sistem
+                    </>
+                  )}
+                </button>
+              </div>
+            </nav>
           </div>
-        )}
+        ) : null}
 
         {/* AREA HALAMAN (Page Content) */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 print:p-0 print:overflow-visible relative">
+        <main
+          className="flex-1 overflow-y-auto p-3.5 sm:p-4 md:p-6 print:p-0 print:overflow-visible relative"
+          style={{
+            paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 0px))',
+          }}
+        >
           <ToastProvider>{children}</ToastProvider>
         </main>
       </div>

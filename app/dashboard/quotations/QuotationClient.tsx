@@ -136,8 +136,8 @@ export default function QuotationClient({
               <div className="text-xs font-semibold text-slate-800">
                 {q.created_at ? fmtDateID(q.created_at) : '-'}
               </div>
-              <div className="text-[11px] text-slate-400">
-                Valid: {q.valid_until ? fmtDateID(q.valid_until) : '—'}
+              <div className="text-[11px] text-slate-600">
+                Valid: {q.valid_until ? fmtDateID(q.valid_until) : '-'}
               </div>
             </div>
           );
@@ -166,7 +166,7 @@ export default function QuotationClient({
           const addr = row.original.customer_addresses;
           const code = addr?.site_code?.trim();
           if (!code) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <span

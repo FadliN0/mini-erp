@@ -355,13 +355,13 @@ export default function InvoiceClient({
                 href={`/dashboard/invoices/${inv.id}`}
                 className={`font-mono text-xs font-semibold hover:underline ${
                   isCancelled
-                    ? "text-slate-400 line-through"
+                    ? "text-slate-600 line-through"
                     : "text-blue-700"
                 }`}
               >
                 {inv.invoice_number}
               </Link>
-              <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+              <div className="text-[11px] font-mono text-slate-600 mt-0.5">
                 SO: {inv.sales_orders?.so_number || "-"}
               </div>
             </div>
@@ -391,7 +391,7 @@ export default function InvoiceClient({
           const addr = row.original.sales_orders?.customer_addresses;
           const code = addr?.site_code?.trim();
           if (!code) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <span
@@ -439,7 +439,7 @@ export default function InvoiceClient({
         cell: ({ row }) => {
           const days = getOverdueDays(row.original, todayISO);
           if (days <= 0) {
-            return <span className="text-xs text-slate-400">—</span>;
+            return <span className="text-xs text-slate-600">-</span>;
           }
           return (
             <StatusBadge tone="danger" className="tabular-nums font-bold">
@@ -454,7 +454,7 @@ export default function InvoiceClient({
         meta: { align: "center" },
         cell: ({ row }) => {
           const short = shortPaymentCategory(row.original.payment_category);
-          if (!short) return <span className="text-xs text-slate-400">—</span>;
+          if (!short) return <span className="text-xs text-slate-600">-</span>;
           return (
             <StatusBadge tone={short === "CBD" ? "info" : "neutral"}>
               {short}
@@ -477,7 +477,7 @@ export default function InvoiceClient({
               <span
                 className={`font-bold ${
                   isCancelled
-                    ? "line-through text-slate-400 font-normal"
+                    ? "line-through text-slate-600 font-normal"
                     : "text-slate-900"
                 }`}
               >
@@ -569,7 +569,7 @@ export default function InvoiceClient({
                 disabled={selectedInvoices.length === 0}
                 className={
                   canCreate
-                    ? "btn-secondary text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 disabled:text-slate-400 disabled:border-slate-200"
+                    ? "btn-secondary text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 disabled:text-slate-600 disabled:border-slate-200"
                     : "btn-primary bg-emerald-600 hover:bg-emerald-700 text-xs"
                 }
               >
@@ -808,7 +808,88 @@ export default function InvoiceClient({
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <div className="overflow-x-auto">
+              {/* Kartu Mobile (< sm) */}
+              <div className="sm:hidden divide-y divide-slate-200">
+                {selectedInvoices.map((inv) => {
+                  const balanceDue = getInvoiceBalanceDue(inv);
+                  const rawVal = bulkAmounts[inv.id] ?? "";
+                  const numVal = parseAmountInput(rawVal);
+                  const isZeroOrLess = numVal <= 0;
+                  const isOverBalance = numVal > balanceDue;
+                  const hasRowWarning = isZeroOrLess || isOverBalance;
+
+                  return (
+                    <div key={inv.id} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs font-bold text-blue-700">
+                            {inv.invoice_number}
+                          </div>
+                          <div className="text-xs font-semibold text-slate-800 truncate">
+                            {inv.customers?.company_name || "-"}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <span className="text-[11px] text-slate-600 block">
+                            Sisa Tagihan
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {fmtRp(balanceDue)}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Nominal Bayar (Rp)
+                        </label>
+                        <CurrencyInput
+                          aria-label={`Nominal bayar untuk ${inv.invoice_number}`}
+                          aria-invalid={hasRowWarning ? "true" : undefined}
+                          value={rawVal}
+                          onValueChange={(_num, digits) =>
+                            setBulkAmounts((prev) => ({
+                              ...prev,
+                              [inv.id]: digits,
+                            }))
+                          }
+                          prefixClassName="left-3 text-xs font-bold text-slate-600"
+                          className={`w-full min-h-[44px] rounded-lg border px-3 py-2 pl-9 text-right text-sm font-bold outline-none transition-colors ${
+                            hasRowWarning
+                              ? "border-rose-400 bg-rose-50/40 text-rose-700 focus:border-rose-500"
+                              : "border-slate-200 bg-white text-emerald-700 focus:border-emerald-500"
+                          }`}
+                        />
+                        {isZeroOrLess ? (
+                          <p className="text-xs font-semibold text-rose-700 text-right mt-1">
+                            Harus lebih dari 0
+                          </p>
+                        ) : null}
+                        {isOverBalance ? (
+                          <p className="text-xs font-semibold text-rose-700 text-right mt-1">
+                            Melebihi sisa tagihan (maks {fmtRp(balanceDue)})
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="p-3.5 bg-emerald-50/70 flex items-center justify-between gap-2 tabular-nums">
+                  <span className="text-xs font-bold text-emerald-900">
+                    Total ({selectedInvoices.length} Invoice)
+                  </span>
+                  <span className="text-sm font-bold text-emerald-800">
+                    {fmtRp(totalBulkAmount)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Tabel Desktop (>= sm) */}
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Daftar pembayaran invoice massal"
+                className="hidden sm:block overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+              >
                 <table className="erp-table min-w-[620px]">
                   <thead>
                     <tr>
@@ -849,7 +930,7 @@ export default function InvoiceClient({
                                   [inv.id]: digits,
                                 }))
                               }
-                              prefixClassName="left-3 text-xs font-bold text-slate-400"
+                              prefixClassName="left-3 text-xs font-bold text-slate-600"
                               className={`w-full rounded-lg border px-3 py-1.5 pl-9 text-right text-xs font-bold outline-none transition-colors ${
                                 hasRowWarning
                                   ? "border-rose-400 bg-rose-50/40 text-rose-700 focus:border-rose-500"

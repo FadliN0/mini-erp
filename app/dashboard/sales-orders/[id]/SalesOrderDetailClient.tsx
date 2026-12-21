@@ -8,6 +8,7 @@ import {
   Eye,
   FileEdit,
   Lock,
+  MoreVertical,
   PackageCheck,
   Plus,
   Printer,
@@ -145,6 +146,7 @@ export default function SalesOrderDetailClient({
   );
   const [isSavingDate, setIsSavingDate] = useState(false);
   const [isItemsModalOpen, setIsItemsModalOpen] = useState(false);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
   const enterPrintPreview = () => {
     setIsPrintPreview(true);
@@ -536,7 +538,7 @@ export default function SalesOrderDetailClient({
     return (
       <div className="space-y-5 pb-10 print:m-0 print:p-0 print:space-y-0 text-black">
         <PrintPreviewToolbar
-          title={`Pratinjau Cetak (Form Cek Barang) — ${salesOrder.so_number}`}
+          title={`Pratinjau Cetak (Form Cek Barang) - ${salesOrder.so_number}`}
           subtitle={`${customer?.company_name || "-"} · PO: ${salesOrder.po_number || "-"}`}
           onExitPreview={exitPrintPreview}
           onPrint={handlePrint}
@@ -582,7 +584,7 @@ export default function SalesOrderDetailClient({
               />
               {salesOrder.is_delivery_only ? (
                 <StatusBadge tone="neutral" dot>
-                  Delivery-Only — Tidak Ditagih
+                  Delivery-Only - Tidak Ditagih
                 </StatusBadge>
               ) : isNotBilled ? (
                 <StatusBadge tone="neutral" dot>
@@ -604,7 +606,7 @@ export default function SalesOrderDetailClient({
                   className="font-mono"
                   title={site.name}
                 >
-                  Site: {site.code} — {site.name}
+                  Site: {site.code} - {site.name}
                 </StatusBadge>
               )}
               {canOperateAdmin && !isStatusLocked && (
@@ -624,129 +626,175 @@ export default function SalesOrderDetailClient({
           }
           actions={
             <>
-              {canOperateAdmin && isActionable && (
+              {canOperateAdmin && isActionable ? (
                 <button
                   type="button"
                   onClick={handleCreateDO}
-                  className="btn-secondary text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                  className="btn-secondary min-h-[44px] sm:min-h-[38px] text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                 >
-                  <Truck className="w-3.5 h-3.5" />
-                  Buat DO
+                  <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Buat DO</span>
                 </button>
-              )}
-
-              {canShortClose && (
-                <button
-                  type="button"
-                  onClick={() => setIsShortCloseModalOpen(true)}
-                  className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
-                >
-                  <PackageCheck className="w-3.5 h-3.5" />
-                  Short-Close Sisa ({totalRemainingQty})
-                </button>
-              )}
+              ) : null}
 
               {canOperateAdmin &&
-                !hasInvoice &&
-                !salesOrder.is_delivery_only &&
-                salesOrder.status !== "Cancelled" && (
-                  <button
-                    type="button"
-                    disabled={isCreatingInvoice}
-                    onClick={handleOpenInvoiceModal}
-                    className="btn-secondary text-xs text-blue-700 border-blue-200 hover:bg-blue-50"
-                  >
-                    <Receipt className="w-3.5 h-3.5" />
-                    {isCreatingInvoice ? "Memproses..." : "Buat Invoice"}
-                  </button>
-                )}
-
-              {canOperateAdmin && salesOrder.status !== "Cancelled" && (
-                <Link
-                  href={`/dashboard/purchases/tambah?so_id=${salesOrder.id}`}
-                  className="btn-secondary text-xs"
+              !hasInvoice &&
+              !salesOrder.is_delivery_only &&
+              salesOrder.status !== "Cancelled" ? (
+                <button
+                  type="button"
+                  disabled={isCreatingInvoice}
+                  onClick={handleOpenInvoiceModal}
+                  className="btn-secondary min-h-[44px] sm:min-h-[38px] text-xs text-blue-700 border-blue-200 hover:bg-blue-50"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Catat Pembelian
-                </Link>
-              )}
+                  <Receipt className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isCreatingInvoice ? "Memproses..." : "Buat Invoice"}
+                  </span>
+                </button>
+              ) : null}
 
-              {isSuperAdmin && (
-                <>
-                  {itemsLockReason ? (
-                    <span
-                      title={itemsLockReason}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-500 cursor-not-allowed"
-                    >
-                      <Lock className="w-3.5 h-3.5 text-slate-400" />
-                      {itemsLockReason}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsItemsModalOpen(true)}
-                      className="btn-secondary text-xs"
-                    >
-                      <FileEdit className="w-3.5 h-3.5" />
-                      Edit Item
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditSoDate(
-                        salesOrder.created_at
-                          ? todayJakartaISO(new Date(salesOrder.created_at))
-                          : todayJakartaISO(),
-                      );
-                      setIsDateModalOpen(true);
-                    }}
-                    className="btn-secondary text-xs"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    Koreksi Tanggal
-                  </button>
-                  {!salesOrder.is_delivery_only &&
-                    !hasInvoice &&
-                    salesOrder.status !== "Cancelled" && (
-                      <button
-                        type="button"
-                        onClick={() => setIsMarkDoModalOpen(true)}
-                        className="btn-secondary text-xs"
-                      >
-                        <Truck className="w-3.5 h-3.5" />
-                        Tandai Delivery-Only
-                      </button>
-                    )}
-                  {salesOrder.is_delivery_only &&
-                    salesOrder.status !== "Cancelled" && (
-                      <button
-                        type="button"
-                        onClick={() => setIsUnmarkDoModalOpen(true)}
-                        className="btn-secondary text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
-                      >
-                        Lepas Delivery-Only
-                      </button>
-                    )}
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={enterPrintPreview}
-                className="btn-secondary text-xs"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Pratinjau Cetak
-              </button>
               <button
                 type="button"
                 onClick={handlePrint}
-                className="btn-primary text-xs"
+                className="btn-primary min-h-[44px] sm:min-h-[38px] text-xs"
               >
-                <Printer className="w-3.5 h-3.5" />
-                Cetak PDF
+                <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Cetak PDF</span>
               </button>
+
+              {/* Menu Overflow untuk aksi sekunder & Superadmin agar action bar rapi di HP/Tablet */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Aksi lainnya"
+                  aria-expanded={isActionMenuOpen}
+                  onClick={() => setIsActionMenuOpen((v) => !v)}
+                  className="btn-secondary min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] px-2.5 py-2"
+                >
+                  <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                </button>
+                {isActionMenuOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setIsActionMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-[calc(100%+6px)] z-50 w-60 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsActionMenuOpen(false);
+                          enterPrintPreview();
+                        }}
+                        className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 text-left"
+                      >
+                        <Eye className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                        <span>Pratinjau Cetak</span>
+                      </button>
+
+                      {canOperateAdmin && salesOrder.status !== "Cancelled" ? (
+                        <Link
+                          href={`/dashboard/purchases/tambah?so_id=${salesOrder.id}`}
+                          onClick={() => setIsActionMenuOpen(false)}
+                          className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Plus className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                          <span>Catat Pembelian</span>
+                        </Link>
+                      ) : null}
+
+                      {canShortClose ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsActionMenuOpen(false);
+                            setIsShortCloseModalOpen(true);
+                          }}
+                          className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-amber-800 hover:bg-amber-50 text-left"
+                        >
+                          <PackageCheck className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                          <span>Short-Close Sisa ({totalRemainingQty})</span>
+                        </button>
+                      ) : null}
+
+                      {isSuperAdmin ? (
+                        <div className="border-t border-slate-100 mt-1 pt-1">
+                          {itemsLockReason ? (
+                            <div
+                              title={itemsLockReason}
+                              className="px-3.5 py-2 text-[11px] font-medium text-slate-500 flex items-start gap-2"
+                            >
+                              <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+                              <span>{itemsLockReason}</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsActionMenuOpen(false);
+                                setIsItemsModalOpen(true);
+                              }}
+                              className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 text-left"
+                            >
+                              <FileEdit className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                              <span>Edit Item</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              setEditSoDate(
+                                salesOrder.created_at
+                                  ? todayJakartaISO(new Date(salesOrder.created_at))
+                                  : todayJakartaISO(),
+                              );
+                              setIsDateModalOpen(true);
+                            }}
+                            className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 text-left"
+                          >
+                            <Calendar className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                            <span>Koreksi Tanggal</span>
+                          </button>
+
+                          {!salesOrder.is_delivery_only &&
+                          !hasInvoice &&
+                          salesOrder.status !== "Cancelled" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsActionMenuOpen(false);
+                                setIsMarkDoModalOpen(true);
+                              }}
+                              className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 text-left"
+                            >
+                              <Truck className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                              <span>Tandai Delivery-Only</span>
+                            </button>
+                          ) : null}
+
+                          {salesOrder.is_delivery_only &&
+                          salesOrder.status !== "Cancelled" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsActionMenuOpen(false);
+                                setIsUnmarkDoModalOpen(true);
+                              }}
+                              className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-amber-800 hover:bg-amber-50 text-left"
+                            >
+                              <Truck className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                              <span>Lepas Delivery-Only</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  </>
+                ) : null}
+              </div>
             </>
           }
           summaryCards={[
@@ -811,7 +859,7 @@ export default function SalesOrderDetailClient({
                       </div>
                       <p className="text-xs text-amber-900/90 leading-relaxed">
                         <span className="font-semibold">Alasan:</span>{" "}
-                        {salesOrder.short_close_reason || "—"}
+                        {salesOrder.short_close_reason || "-"}
                       </p>
                     </div>
                   )}
@@ -821,7 +869,7 @@ export default function SalesOrderDetailClient({
                     <div className="bg-slate-50 rounded-xl border border-slate-300 shadow-sm p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                          Pengiriman Pengganti (Delivery-Only — Tidak Ditagih)
+                          Pengiriman Pengganti (Delivery-Only - Tidak Ditagih)
                         </span>
                         <div className="flex items-center gap-2">
                           <StatusBadge tone="neutral">Rp 0 (Non-Omset)</StatusBadge>
@@ -842,7 +890,7 @@ export default function SalesOrderDetailClient({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             SO Referensi
                           </span>
                           {referenceSo ? (
@@ -853,11 +901,11 @@ export default function SalesOrderDetailClient({
                               {referenceSo.so_number} (PO: {referenceSo.po_number})
                             </Link>
                           ) : (
-                            <span className="text-slate-500">—</span>
+                            <span className="text-slate-500">-</span>
                           )}
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Invoice Referensi
                           </span>
                           {referenceInvoice ? (
@@ -868,13 +916,13 @@ export default function SalesOrderDetailClient({
                               {referenceInvoice.invoice_number}
                             </Link>
                           ) : (
-                            <span className="text-slate-500">—</span>
+                            <span className="text-slate-500">-</span>
                           )}
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Alasan</span>
+                          <span className="text-slate-600 block">Alasan</span>
                           <span className="text-slate-700 font-medium">
-                            {salesOrder.delivery_only_reason || "—"}
+                            {salesOrder.delivery_only_reason || "-"}
                           </span>
                         </div>
                       </div>
@@ -895,7 +943,7 @@ export default function SalesOrderDetailClient({
                           {address?.complete_address || "-"}
                         </p>
                         <div className="pt-2 border-t border-slate-100 text-xs text-slate-600">
-                          <span className="text-slate-400">ATTN: </span>
+                          <span className="text-slate-600">ATTN: </span>
                           <span className="font-semibold text-slate-800">
                             {address?.pic_name || "-"}
                           </span>
@@ -910,13 +958,13 @@ export default function SalesOrderDetailClient({
                       </h3>
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-slate-400 block">Nomor SO</span>
+                          <span className="text-slate-600 block">Nomor SO</span>
                           <span className="font-mono font-bold text-slate-800">
                             {salesOrder.so_number}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Customer PO
                           </span>
                           <span className="font-semibold text-slate-800">
@@ -924,7 +972,7 @@ export default function SalesOrderDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Tanggal SO
                           </span>
                           <span className="font-semibold text-slate-800 tabular-nums">
@@ -934,7 +982,7 @@ export default function SalesOrderDetailClient({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">
+                          <span className="text-slate-600 block">
                             Franco (dari QO)
                           </span>
                           <span className="font-semibold text-slate-800">
@@ -959,7 +1007,12 @@ export default function SalesOrderDetailClient({
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Daftar progress barang Sales Order"
+                      className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                    >
                       <table className="erp-table min-w-[920px]">
                         <thead>
                           <tr>
@@ -994,7 +1047,7 @@ export default function SalesOrderDetailClient({
 
                             return (
                               <tr key={item.id}>
-                                <td className="text-center text-xs text-slate-400">
+                                <td className="text-center text-xs text-slate-600">
                                   {idx + 1}
                                 </td>
                                 <td className="font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
@@ -1016,14 +1069,14 @@ export default function SalesOrderDetailClient({
                                       "-"}
                                   </p>
                                   {remark && (
-                                    <p className="text-[11px] text-slate-400">
+                                    <p className="text-[11px] text-slate-600">
                                       {remark}
                                     </p>
                                   )}
                                 </td>
                                 <td className="text-right font-semibold text-slate-900 whitespace-nowrap">
                                   {qtySo}{" "}
-                                  <span className="text-[11px] font-normal text-slate-400">
+                                  <span className="text-[11px] font-normal text-slate-600">
                                     {unit}
                                   </span>
                                 </td>
@@ -1034,7 +1087,7 @@ export default function SalesOrderDetailClient({
                                         ? "text-emerald-700"
                                         : qtyBought > 0
                                           ? "text-blue-700"
-                                          : "text-slate-400"
+                                          : "text-slate-600"
                                     }`}
                                   >
                                     {qtyBought}
@@ -1160,7 +1213,7 @@ export default function SalesOrderDetailClient({
         />
       </div>
 
-      {/* ── LEMBAR CETAK KHUSUS PRINT (FORM CEK TANPA NOMINAL — TETAP UTUH) ── */}
+      {/* ── LEMBAR CETAK KHUSUS PRINT (FORM CEK TANPA NOMINAL - TETAP UTUH) ── */}
       <div className="hidden print:block text-black">
         <SalesOrderPrintSheet
           salesOrder={salesOrder}
@@ -1312,7 +1365,7 @@ export default function SalesOrderDetailClient({
                 Diskon Awal (Rp)
               </label>
               <div className="relative mt-1">
-                <span className="absolute left-3 top-2.5 font-semibold text-slate-400 text-sm">
+                <span className="absolute left-3 top-2.5 font-semibold text-slate-600 text-sm">
                   Rp
                 </span>
                 <input
@@ -1337,7 +1390,7 @@ export default function SalesOrderDetailClient({
                   className="input-modern pl-10 font-semibold text-slate-800"
                 />
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">
+              <p className="text-[11px] text-slate-600 mt-1">
                 Kosongkan atau isi 0 bila tanpa diskon awal.
               </p>
             </div>
@@ -1490,7 +1543,7 @@ export default function SalesOrderDetailClient({
           onClose={() => {
             if (!isShortClosing) setIsShortCloseModalOpen(false);
           }}
-          title={`Short-Close Sisa Pesanan — ${salesOrder.so_number}`}
+          title={`Short-Close Sisa Pesanan - ${salesOrder.so_number}`}
           maxWidthClass="md:max-w-2xl"
         >
           <form onSubmit={handleShortCloseSubmit} className="space-y-4">

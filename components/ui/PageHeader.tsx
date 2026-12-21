@@ -41,23 +41,24 @@ export default function PageHeader({
               <React.Fragment key={`${crumb.label}-${idx}`}>
                 {idx > 0 && (
                   <ChevronRight
-                    className="w-3.5 h-3.5 text-slate-300 shrink-0"
+                    className="w-3.5 h-3.5 text-slate-500 shrink-0"
                     aria-hidden="true"
                   />
                 )}
                 {crumb.href && !isLast ? (
                   <Link
                     href={crumb.href}
-                    className="hover:text-slate-800 transition-colors font-medium"
+                    className="inline-flex items-center min-h-[36px] sm:min-h-[28px] px-1 -mx-1 rounded hover:text-slate-900 transition-colors font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     {crumb.label}
                   </Link>
                 ) : (
                   <span
+                    aria-current={isLast ? 'page' : undefined}
                     className={
                       isLast
-                        ? 'text-slate-700 font-semibold'
-                        : 'text-slate-500 font-medium'
+                        ? 'text-slate-800 font-semibold'
+                        : 'text-slate-600 font-medium'
                     }
                   >
                     {crumb.label}

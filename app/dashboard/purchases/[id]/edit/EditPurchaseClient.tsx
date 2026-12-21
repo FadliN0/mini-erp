@@ -337,7 +337,7 @@ export default function EditPurchaseClient({
               </span>
               {purchase.customer_name && (
                 <>
-                  <span className="text-slate-400">·</span>
+                  <span className="text-slate-600">·</span>
                   <span className="font-bold text-slate-700">
                     {purchase.customer_name}
                   </span>
@@ -445,7 +445,7 @@ export default function EditPurchaseClient({
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[11px] font-black text-slate-400">
+                          <span className="text-[11px] font-black text-slate-600">
                             #{idx + 1}
                           </span>
                           {row.product_id ? (
@@ -492,11 +492,11 @@ export default function EditPurchaseClient({
                       {row.part_name && (
                         <div className="text-xs font-bold text-slate-800">
                           {row.part_name}{' '}
-                          <span className="font-normal text-slate-400">
+                          <span className="font-normal text-slate-600">
                             ({row.unit})
                           </span>
                           {row.remark && (
-                            <span className="font-normal text-slate-400 ml-1">
+                            <span className="font-normal text-slate-600 ml-1">
                               · {row.remark}
                             </span>
                           )}
@@ -515,7 +515,7 @@ export default function EditPurchaseClient({
                           />
                           <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200">
                             {filteredProducts.length === 0 ? (
-                              <div className="p-3 text-center text-xs text-slate-400">
+                              <div className="p-3 text-center text-xs text-slate-600">
                                 Produk tidak ditemukan.
                               </div>
                             ) : (
@@ -534,7 +534,7 @@ export default function EditPurchaseClient({
                                       {p.part_name}
                                     </span>
                                   </div>
-                                  <span className="text-[11px] text-slate-400 shrink-0">
+                                  <span className="text-[11px] text-slate-600 shrink-0">
                                     {p.unit}
                                   </span>
                                 </button>
@@ -547,7 +547,7 @@ export default function EditPurchaseClient({
 
                     <div className="grid grid-cols-3 gap-2 lg:w-[390px] shrink-0">
                       <div>
-                        <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                        <label className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                           Qty
                         </label>
                         <input
@@ -564,7 +564,7 @@ export default function EditPurchaseClient({
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                        <label className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                           Harga Beli (Rp)
                         </label>
                         <CurrencyInput
@@ -578,13 +578,13 @@ export default function EditPurchaseClient({
                             handleFieldChange(row.key, 'unit_price', digits)
                           }
                           onKeyDown={(e) => handlePriceKeyDown(e, idx)}
-                          prefixClassName="left-2 text-[10px] font-bold text-slate-400"
+                          prefixClassName="left-2 text-[10px] font-bold text-slate-600"
                           className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-white border border-slate-200 focus:border-purple-500 text-xs font-bold text-slate-800 text-right outline-none"
                         />
                       </div>
 
                       <div>
-                        <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                        <span className="text-[10px] font-bold uppercase text-slate-600 block mb-1">
                           Subtotal
                         </span>
                         <div className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-black text-slate-800 text-right tabular-nums truncate">
@@ -637,7 +637,7 @@ export default function EditPurchaseClient({
                     onChange={(e) => setPpnRateInput(e.target.value)}
                     className="w-12 text-right text-xs font-bold text-slate-800 tabular-nums outline-none"
                   />
-                  <span className="text-xs font-bold text-slate-400">%</span>
+                  <span className="text-xs font-bold text-slate-600">%</span>
                 </div>
               </div>
               <p className="text-xs text-slate-500 tabular-nums">
@@ -659,7 +659,7 @@ export default function EditPurchaseClient({
                 <span>PPN ({parsedPpnRate}%)</span>
                 <span
                   className={`font-bold tabular-nums ${
-                    ppnAmount > 0 ? 'text-amber-700' : 'text-slate-400'
+                    ppnAmount > 0 ? 'text-amber-700' : 'text-slate-600'
                   }`}
                 >
                   {fmtRp(ppnAmount)}

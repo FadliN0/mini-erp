@@ -326,7 +326,7 @@ export default function CreateQuotationClient({
                   className="input-modern font-mono font-bold text-blue-700 bg-slate-100 border-slate-200 cursor-not-allowed"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="label-modern">Berlaku Sampai (Valid)</label>
                   <input
@@ -393,7 +393,7 @@ export default function CreateQuotationClient({
                     const code = a.site_code?.trim();
                     const sName = a.site_name?.trim();
                     const label = code
-                      ? `${code}${sName ? ` — ${sName}` : ''} · [${a.address_type}] ${a.pic_name} - ${a.complete_address}`
+                      ? `${code}${sName ? ` - ${sName}` : ''} · [${a.address_type}] ${a.pic_name} - ${a.complete_address}`
                       : `[${a.address_type}] ${a.pic_name} - ${a.complete_address}${hasCodedSites ? ' (Tanpa Kode Site)' : ''}`;
                     return (
                       <option
@@ -425,8 +425,8 @@ export default function CreateQuotationClient({
           </div>
 
           <div className="space-y-4">
-            {/* Header Tabel Virtual (Hanya Desktop) */}
-            <div className="hidden md:grid grid-cols-12 gap-3 px-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+            {/* Header Tabel Virtual (Hanya Desktop XL) */}
+            <div className="hidden xl:grid grid-cols-12 gap-3 px-4 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
               <div className="col-span-2">Pilih Part Code</div>
               <div className="col-span-2">Deskripsi</div>
               <div className="col-span-1 text-center">Qty</div>
@@ -504,7 +504,7 @@ export default function CreateQuotationClient({
             <div>
               <label
                 htmlFor="create-qo-franco"
-                className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5"
+                className="block text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1.5"
               >
                 Delivery Term (Franco)
               </label>
@@ -528,7 +528,7 @@ export default function CreateQuotationClient({
             <div className="space-y-1.5">
               <label
                 htmlFor="create-qo-notes"
-                className="block text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                className="block text-[10px] font-black text-slate-600 uppercase tracking-widest"
               >
                 Catatan Penawaran (Notes)
               </label>
@@ -545,7 +545,7 @@ export default function CreateQuotationClient({
 
           <div className="flex-[0.7] flex flex-col justify-end items-start md:items-end gap-4 border-t md:border-t-0 md:border-l border-slate-700 pt-6 md:pt-0 md:pl-8">
             <div className="w-full flex justify-between items-center gap-4">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
                 Sub Total
               </span>
               <span className="text-sm font-bold text-slate-200">
@@ -554,7 +554,7 @@ export default function CreateQuotationClient({
             </div>
 
             <div className="w-full flex justify-between items-center gap-4">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
                 Diskon (Rp)
               </span>
               <div className="flex items-center gap-1">
@@ -580,7 +580,7 @@ export default function CreateQuotationClient({
             </div>
 
             <div className="w-full text-left md:text-right border-t border-slate-700 pt-3">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">
                 Grand Total
               </p>
               <p className="text-3xl md:text-4xl font-black text-emerald-400 tracking-tight">
@@ -592,7 +592,7 @@ export default function CreateQuotationClient({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-xl font-bold text-sm tracking-wide shadow-lg shadow-blue-900/50 disabled:bg-slate-700 disabled:text-slate-400 transition-all active:scale-95 flex justify-center items-center gap-2"
+              className="w-full bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-xl font-bold text-sm tracking-wide shadow-lg shadow-blue-900/50 disabled:bg-slate-700 disabled:text-slate-600 transition-all active:scale-95 flex justify-center items-center gap-2"
             >
               {isLoading ? (
                 <>

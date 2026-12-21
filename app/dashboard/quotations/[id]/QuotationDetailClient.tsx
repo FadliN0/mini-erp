@@ -373,7 +373,7 @@ export default function QuotationDetailClient({
     return (
       <div className="space-y-5 pb-10 print:m-0 print:p-0 print:space-y-0 text-black">
         <PrintPreviewToolbar
-          title={`Pratinjau Cetak — ${quotation.quotation_number}`}
+          title={`Pratinjau Cetak - ${quotation.quotation_number}`}
           subtitle={customer?.company_name || undefined}
           onExitPreview={exitPrintPreview}
           onPrint={handlePrint}
@@ -431,7 +431,7 @@ export default function QuotationDetailClient({
                   className="font-mono"
                   title={site.name}
                 >
-                  Site: {site.code} — {site.name}
+                  Site: {site.code} - {site.name}
                 </StatusBadge>
               )}
               {isLost && <QuotationLostBadge ageDays={lostInfo.ageDays} />}
@@ -639,7 +639,7 @@ export default function QuotationDetailClient({
                         </p>
                         <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
                           <div>
-                            <span className="text-slate-400 block">
+                            <span className="text-slate-600 block">
                               Attn / PIC
                             </span>
                             <span className="font-semibold text-slate-700">
@@ -647,7 +647,7 @@ export default function QuotationDetailClient({
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block">
+                            <span className="text-slate-600 block">
                               Telepon / Email
                             </span>
                             <span className="font-semibold text-slate-700">
@@ -664,13 +664,13 @@ export default function QuotationDetailClient({
                       </h3>
                       <div className="grid grid-cols-2 gap-2 text-xs pb-2 border-b border-slate-100">
                         <div>
-                          <span className="text-slate-400 block">MR No</span>
+                          <span className="text-slate-600 block">MR No</span>
                           <span className="font-semibold text-slate-800">
                             {quotation.mr_number || "-"}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Franco</span>
+                          <span className="text-slate-600 block">Franco</span>
                           <span className="font-semibold text-slate-800">
                             {francoClean || "-"}
                           </span>
@@ -711,7 +711,7 @@ export default function QuotationDetailClient({
                         <tbody className="tabular-nums">
                           {items.map((item, idx) => (
                             <tr key={item.id || idx}>
-                              <td className="text-center text-xs text-slate-400">
+                              <td className="text-center text-xs text-slate-600">
                                 {idx + 1}
                               </td>
                               <td className="font-mono text-xs font-semibold text-slate-800">
@@ -737,13 +737,13 @@ export default function QuotationDetailClient({
                                 {fmtRp(item.unit_price || 0)}
                               </td>
                               <td className="text-center text-xs text-slate-600">
-                                {item.discount ? `${item.discount}%` : "—"}
+                                {item.discount ? `${item.discount}%` : "-"}
                               </td>
                               <td className="text-right font-semibold text-slate-900 whitespace-nowrap">
                                 {fmtRp(item.total_price || 0)}
                               </td>
                               <td className="text-xs text-slate-500">
-                                {item.remark || item.products?.remark || "—"}
+                                {item.remark || item.products?.remark || "-"}
                               </td>
                             </tr>
                           ))}
@@ -830,9 +830,9 @@ export default function QuotationDetailClient({
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center p-0 sm:p-6 print:hidden items-end sm:items-center overflow-y-auto">
           <form
             onSubmit={handleCreateSO}
-            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] sm:my-auto"
+            className="bg-white rounded-t-3xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90dvh] sm:my-auto overflow-hidden"
           >
-            <div className="shrink-0 bg-blue-600 p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
+            <div className="shrink-0 bg-blue-600 p-4 sm:p-5 text-white flex justify-between items-center rounded-t-3xl sm:rounded-t-xl">
               <div>
                 <h2 className="text-lg font-bold">Convert ke Sales Order</h2>
                 <p className="text-blue-100 text-xs font-mono mt-0.5">
@@ -841,13 +841,14 @@ export default function QuotationDetailClient({
               </div>
               <button
                 type="button"
+                aria-label="Tutup modal Convert ke Sales Order"
                 onClick={() => setIsPOModalOpen(false)}
-                className="text-blue-100 hover:text-white bg-blue-700/50 hover:bg-blue-700 px-2.5 py-1.5 rounded-lg transition-colors text-xs"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 text-blue-100 hover:text-white bg-blue-700/50 hover:bg-blue-700 rounded-lg transition-colors text-sm"
               >
                 ✕
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
               <div className="bg-blue-50 text-blue-800 p-3.5 rounded-lg text-xs font-medium border border-blue-200">
                 Quotation ini akan diubah menjadi Dokumen Sales Order resmi.
               </div>
@@ -856,7 +857,7 @@ export default function QuotationDetailClient({
                   Nomor PO (Purchase Order) Klien *
                 </label>
                 <div className="mt-1 relative">
-                  <span className="absolute left-3 top-2.5 font-semibold text-slate-400 text-sm">
+                  <span className="absolute left-3 top-2.5 font-semibold text-slate-600 text-sm">
                     PO-
                   </span>
                   <input
@@ -1007,7 +1008,7 @@ export default function QuotationDetailClient({
             </div>
             <div>
               <label htmlFor="sa-qo-valid" className="label-modern">
-                Masa Berlaku (Valid Until — Opsional)
+                Masa Berlaku (Valid Until - Opsional)
               </label>
               <input
                 id="sa-qo-valid"

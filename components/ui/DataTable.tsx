@@ -76,6 +76,9 @@ export interface DataTableProps<TData extends RowData> {
   stickyHeader?: boolean;
   rowClassName?: (row: TData) => string;
   onRowClick?: (row: TData) => void;
+  renderMobileCard?: (row: TData) => React.ReactNode;
+  mobileCardMode?: 'auto' | 'none';
+  tableAriaLabel?: string;
   footer?: React.ReactNode;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -113,6 +116,9 @@ export default function DataTable<TData extends RowData>({
   stickyHeader = false,
   rowClassName,
   onRowClick,
+  renderMobileCard,
+  mobileCardMode = 'auto',
+  tableAriaLabel = 'Tabel data',
   footer,
   emptyTitle = 'Belum ada data',
   emptyDescription,
@@ -211,8 +217,148 @@ export default function DataTable<TData extends RowData>({
         />
       ) : (
         <>
+          {/* Tampilan Kartu Mobile Otomatis / Kustom (< md) */}
+          {mobileCardMode !== 'none' ? (
+            <div className="md:hidden divide-y divide-slate-200">
+              {rows.map((row) => {
+                const expanded =
+                  isRowExpanded && renderExpandedRow
+                    ? isRowExpanded(row.original)
+                    : false;
+                const customCls = rowClassName
+                  ? rowClassName(row.original)
+                  : '';
+
+                if (renderMobileCard) {
+                  return (
+                    <div
+                      key={row.id}
+                      onClick={
+                        onRowClick ? () => onRowClick(row.original) : undefined
+                      }
+                      className={`${onRowClick ? 'cursor-pointer' : ''} ${customCls}`}
+                    >
+                      {renderMobileCard(row.original)}
+                      {expanded && renderExpandedRow ? (
+                        <div className="border-t border-slate-200 bg-slate-50/90">
+                          {renderExpandedRow(row.original)}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                }
+
+                const cells = row.getAllCells();
+                const controlCells = cells.filter(
+                  (c) =>
+                    c.column.id === 'select' ||
+                    c.column.id === 'expand' ||
+                    c.column.id === 'actions' ||
+                    c.column.id === 'action',
+                );
+                const dataCells = cells.filter(
+                  (c) =>
+                    c.column.id !== 'select' &&
+                    c.column.id !== 'expand' &&
+                    c.column.id !== 'actions' &&
+                    c.column.id !== 'action',
+                );
+                const primaryCell = dataCells[0];
+                const secondaryCells = dataCells.slice(1);
+                const leadingControls = controlCells.filter(
+                  (c) => c.column.id === 'select' || c.column.id === 'expand',
+                );
+                const trailingActions = controlCells.filter(
+                  (c) => c.column.id === 'actions' || c.column.id === 'action',
+                );
+
+                return (
+                  <article
+                    key={row.id}
+                    onClick={
+                      onRowClick ? () => onRowClick(row.original) : undefined
+                    }
+                    className={`p-3.5 space-y-2.5 bg-white ${
+                      onRowClick ? 'cursor-pointer' : ''
+                    } ${customCls}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                        {leadingControls.map((cell) => (
+                          <div key={cell.id} className="shrink-0">
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )}
+                          </div>
+                        ))}
+                        {primaryCell ? (
+                          <div className="min-w-0 flex-1">
+                            {flexRender(
+                              primaryCell.column.columnDef.cell,
+                              primaryCell.getContext(),
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {secondaryCells.length > 0 ? (
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1 text-xs">
+                        {secondaryCells.map((cell) => {
+                          const rawHeader = cell.column.columnDef.header;
+                          const headerLabel =
+                            typeof rawHeader === 'string' ? rawHeader : '';
+                          return (
+                            <div key={cell.id} className="min-w-0 space-y-0.5">
+                              {headerLabel ? (
+                                <dt className="text-[11px] font-medium text-slate-600 truncate">
+                                  {headerLabel}
+                                </dt>
+                              ) : null}
+                              <dd className="text-slate-800 break-words">
+                                {flexRender(
+                                  cell.column.columnDef.cell,
+                                  cell.getContext(),
+                                )}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    ) : null}
+
+                    {trailingActions.length > 0 ? (
+                      <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+                        {trailingActions.map((cell) => (
+                          <div key={cell.id}>
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {expanded && renderExpandedRow ? (
+                      <div className="pt-2 border-t border-slate-200 -mx-3.5 -mb-3.5 bg-slate-50/90">
+                        {renderExpandedRow(row.original)}
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          ) : null}
+
           <div
-            className={`overflow-x-auto custom-scrollbar ${
+            tabIndex={0}
+            role="region"
+            aria-label={tableAriaLabel}
+            className={`${
+              mobileCardMode !== 'none' ? 'hidden md:block' : 'block'
+            } overflow-x-auto custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
               maxHeightClass ? `overflow-y-auto ${maxHeightClass}` : ''
             }`}
           >
@@ -249,11 +395,11 @@ export default function DataTable<TData extends RowData>({
                                 )}
                               </span>
                               {sortDir === 'asc' ? (
-                                <ArrowUp className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                <ArrowUp className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
                               ) : sortDir === 'desc' ? (
-                                <ArrowDown className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                <ArrowDown className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
                               ) : (
-                                <ArrowUpDown className="w-3 h-3 text-slate-300 shrink-0" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
                               )}
                             </button>
                           ) : (
@@ -340,8 +486,8 @@ export default function DataTable<TData extends RowData>({
                 data
               </div>
 
-              <div className="flex items-center gap-3">
-                <label className="inline-flex items-center gap-1.5 text-slate-500">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-slate-600">
                   <span>Baris:</span>
                   <select
                     aria-label="Jumlah baris per halaman"
@@ -353,7 +499,7 @@ export default function DataTable<TData extends RowData>({
                         pageSize: nextSize,
                       });
                     }}
-                    className="bg-white border border-slate-200 rounded-md px-2 py-1 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-500"
+                    className="min-h-[40px] sm:min-h-[34px] bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     {pageSizeOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -363,7 +509,7 @@ export default function DataTable<TData extends RowData>({
                   </select>
                 </label>
 
-                <div className="inline-flex items-center gap-1">
+                <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={!canPrev}
@@ -374,11 +520,11 @@ export default function DataTable<TData extends RowData>({
                       })
                     }
                     aria-label="Halaman sebelumnya"
-                    className="p-1.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
-                  <span className="px-2 font-semibold text-slate-700 tabular-nums">
+                  <span className="px-2 font-semibold text-slate-800 tabular-nums">
                     {currentPageIndex + 1} / {pageCount}
                   </span>
                   <button
@@ -391,9 +537,9 @@ export default function DataTable<TData extends RowData>({
                       })
                     }
                     aria-label="Halaman berikutnya"
-                    className="p-1.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>

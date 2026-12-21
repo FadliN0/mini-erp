@@ -65,7 +65,7 @@ export function PurchaseOrderPrintPreview({
   return (
     <div className="space-y-5 pb-10 print:m-0 print:p-0 print:space-y-0 text-black">
       <PrintPreviewToolbar
-        title={`Pratinjau Cetak PO — ${sheetProps.poNumber}`}
+        title={`Pratinjau Cetak PO - ${sheetProps.poNumber}`}
         subtitle={sheetProps.vendor?.name || undefined}
         onExitPreview={() => router.push(`/dashboard/purchases/${purchaseId}`)}
         onPrint={() => window.print()}

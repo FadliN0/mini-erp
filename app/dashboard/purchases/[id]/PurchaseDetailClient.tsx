@@ -105,7 +105,7 @@ export default function PurchaseDetailClient({
           {vendor.name}
         </Link>
       ) : (
-        '—'
+        '-'
       ),
       hint: vendor?.payment_terms
         ? `Termin: ${vendor.payment_terms}`
@@ -123,14 +123,14 @@ export default function PurchaseDetailClient({
           {salesOrder.so_number}
         </Link>
       ) : (
-        <span className="text-slate-400">Tanpa SO</span>
+        <span className="text-slate-600">Tanpa SO</span>
       ),
       hint: salesOrder?.customer_name || 'Pembelian umum (tidak terikat SO)',
     },
     {
       label: 'Tanggal & Nota Vendor',
       value: fmtDateID(purchase.purchase_date),
-      hint: `Inv. Vendor: ${purchase.vendor_invoice_no || '—'} · Oleh ${purchase.recorded_by || '—'}`,
+      hint: `Inv. Vendor: ${purchase.vendor_invoice_no || '-'} · Oleh ${purchase.recorded_by || '-'}`,
     },
   ];
 
@@ -157,7 +157,7 @@ export default function PurchaseDetailClient({
                       {vendor.name}
                     </Link>
                   ) : (
-                    '—'
+                    '-'
                   )}
                 </p>
                 {vendor?.address && (
@@ -169,13 +169,13 @@ export default function PurchaseDetailClient({
                   <span>
                     PIC:{' '}
                     <strong className="text-slate-700">
-                      {vendor?.contact_person || '—'}
+                      {vendor?.contact_person || '-'}
                     </strong>
                   </span>
                   <span>
                     Telp:{' '}
                     <strong className="text-slate-700">
-                      {vendor?.phone || '—'}
+                      {vendor?.phone || '-'}
                     </strong>
                   </span>
                   {vendor?.npwp && (
@@ -196,33 +196,33 @@ export default function PurchaseDetailClient({
               </h2>
               <dl className="grid grid-cols-2 gap-2.5 text-xs">
                 <div>
-                  <dt className="text-slate-400">No. PO</dt>
+                  <dt className="text-slate-600">No. PO</dt>
                   <dd className="font-mono font-semibold text-slate-800 mt-0.5">
                     {purchase.po_number || 'Belum dicetak'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">No. Invoice Vendor</dt>
+                  <dt className="text-slate-600">No. Invoice Vendor</dt>
                   <dd className="font-mono font-semibold text-slate-800 mt-0.5">
-                    {purchase.vendor_invoice_no || '—'}
+                    {purchase.vendor_invoice_no || '-'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Syarat Pembayaran</dt>
+                  <dt className="text-slate-600">Syarat Pembayaran</dt>
                   <dd className="font-semibold text-slate-800 mt-0.5">
-                    {vendor?.payment_terms || '—'}
+                    {vendor?.payment_terms || '-'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Dicatat Oleh</dt>
+                  <dt className="text-slate-600">Dicatat Oleh</dt>
                   <dd className="font-semibold text-slate-800 mt-0.5">
-                    {purchase.recorded_by || '—'}
+                    {purchase.recorded_by || '-'}
                   </dd>
                 </div>
               </dl>
               {purchase.notes && (
                 <div className="pt-2 border-t border-slate-100">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
                     Catatan
                   </span>
                   <p className="text-xs text-slate-700 mt-0.5 whitespace-pre-line leading-relaxed">
@@ -239,7 +239,7 @@ export default function PurchaseDetailClient({
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 Rincian Barang Dibeli ({items.length} Item)
               </h2>
-              <span className="text-xs text-slate-400 tabular-nums">
+              <span className="text-xs text-slate-600 tabular-nums">
                 Total Qty:{' '}
                 <strong className="text-slate-700">
                   {items
@@ -270,7 +270,7 @@ export default function PurchaseDetailClient({
                 <tbody className="tabular-nums">
                   {items.map((item, idx) => (
                     <tr key={item.id}>
-                      <td className="text-center text-xs text-slate-400">
+                      <td className="text-center text-xs text-slate-600">
                         {idx + 1}
                       </td>
                       <td className="font-mono text-xs font-semibold text-blue-700 whitespace-nowrap">
@@ -291,7 +291,7 @@ export default function PurchaseDetailClient({
                           {item.part_name}
                         </div>
                         {item.remark && (
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-slate-600">
                             {item.remark}
                           </div>
                         )}
@@ -330,7 +330,7 @@ export default function PurchaseDetailClient({
                     </td>
                     <td
                       className={`px-3.5 py-2 text-right text-xs font-bold whitespace-nowrap ${
-                        hasPpn ? 'text-amber-700' : 'text-slate-400'
+                        hasPpn ? 'text-amber-700' : 'text-slate-600'
                       }`}
                     >
                       {fmtRp(purchase.ppn_amount)}

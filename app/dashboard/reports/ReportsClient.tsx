@@ -331,8 +331,30 @@ export default function ReportsClient({
           subtitle="Katalog laporan penjualan, penerimaan kas, piutang per tanggal potong, pembelian & margin, pergerakan barang, dan kartu piutang pelanggan."
         />
 
-        {/* Katalog Laporan Bernama */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+        {/* Pemilih Laporan Ringkas untuk Mobile (< md) */}
+        <div className="md:hidden">
+          <label
+            htmlFor="mobile-report-select"
+            className="block text-xs font-semibold text-slate-700 mb-1"
+          >
+            Pilih Jenis Laporan
+          </label>
+          <select
+            id="mobile-report-select"
+            value={activeReport}
+            onChange={(e) => setActiveReport(e.target.value as ReportCatalogId)}
+            className="input-modern min-h-[44px] font-semibold text-slate-900"
+          >
+            {CATALOG_ITEMS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title} ({item.dateBasis})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Katalog Laporan Bernama (Tablet & Desktop >= md) */}
+        <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
           {CATALOG_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeReport === item.id;
@@ -340,8 +362,9 @@ export default function ReportsClient({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setActiveReport(item.id)}
-                className={`text-left p-3 rounded-xl border transition-all flex flex-col gap-1.5 ${
+                className={`text-left p-3 rounded-xl border transition-all flex flex-col gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                   isActive
                     ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-sm'
                     : 'bg-white border-slate-200 hover:border-slate-300'
@@ -355,7 +378,7 @@ export default function ReportsClient({
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                   </div>
                   <span
                     className={`text-xs font-bold truncate ${
@@ -365,7 +388,7 @@ export default function ReportsClient({
                     {item.title}
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-500 leading-tight">
+                <span className="text-[11px] text-slate-600 leading-tight">
                   {item.dateBasis}
                 </span>
               </button>
@@ -382,7 +405,7 @@ export default function ReportsClient({
             <span>
               <strong>Basis Tanggal:</strong> Tanggal Terbit Invoice (
               <code className="font-mono">invoices.created_at</code>), hanya
-              invoice aktif (non-Cancelled) — definisi seragam dengan Omset di
+              invoice aktif (non-Cancelled) - definisi seragam dengan Omset di
               Dashboard, Monitoring &amp; KPI.
             </span>
           </div>
@@ -507,7 +530,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel laporan" className="overflow-auto max-h-[60vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[820px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -585,7 +608,7 @@ export default function ReportsClient({
             <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
               <strong>Basis Tanggal:</strong> Tanggal Pembayaran Diterima (
-              <code className="font-mono">payments.payment_date</code>) — sesuai
+              <code className="font-mono">payments.payment_date</code>) - sesuai
               angka Uang Masuk di Dashboard &amp; Monitoring.
             </span>
           </div>
@@ -704,7 +727,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel laporan" className="overflow-auto max-h-[60vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[780px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -747,7 +770,7 @@ export default function ReportsClient({
                             </td>
                             <td className="text-slate-700">{r.payment_method}</td>
                             <td className="font-mono text-slate-500">
-                              {r.reference_number || '—'}
+                              {r.reference_number || '-'}
                             </td>
                             <td className="text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
                               {fmtRp(r.amount_paid)}
@@ -812,7 +835,7 @@ export default function ReportsClient({
                 <option value="">-- Semua Site --</option>
                 {visibleSites.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
+                    {s.code} - {s.name}
                     {!customerId && customerNameById.get(s.customer_id)
                       ? ` (${customerNameById.get(s.customer_id)})`
                       : ''}
@@ -894,7 +917,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[45vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel aging per site" className="overflow-auto max-h-[45vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[820px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -918,7 +941,7 @@ export default function ReportsClient({
                                   {s.site_code}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="font-medium text-slate-700">
@@ -928,16 +951,16 @@ export default function ReportsClient({
                               {s.customer_name}
                             </td>
                             <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
-                              {s.not_due > 0 ? fmtRp(s.not_due) : '—'}
+                              {s.not_due > 0 ? fmtRp(s.not_due) : '-'}
                             </td>
                             <td className="text-right font-semibold text-amber-700 tabular-nums whitespace-nowrap">
-                              {s.d1_30 > 0 ? fmtRp(s.d1_30) : '—'}
+                              {s.d1_30 > 0 ? fmtRp(s.d1_30) : '-'}
                             </td>
                             <td className="text-right font-semibold text-rose-600 tabular-nums whitespace-nowrap">
-                              {s.d31_60 > 0 ? fmtRp(s.d31_60) : '—'}
+                              {s.d31_60 > 0 ? fmtRp(s.d31_60) : '-'}
                             </td>
                             <td className="text-right font-bold text-rose-700 tabular-nums whitespace-nowrap">
-                              {s.d60_plus > 0 ? fmtRp(s.d60_plus) : '—'}
+                              {s.d60_plus > 0 ? fmtRp(s.d60_plus) : '-'}
                             </td>
                             <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                               {fmtRp(s.total)}
@@ -948,7 +971,7 @@ export default function ReportsClient({
                                   {s.overdue_invoice_count} inv
                                 </StatusBadge>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                           </tr>
@@ -1024,7 +1047,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[50vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel laporan ringkas" className="overflow-auto max-h-[50vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[820px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -1056,16 +1079,16 @@ export default function ReportsClient({
                               </div>
                             </td>
                             <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
-                              {c.not_due > 0 ? fmtRp(c.not_due) : '—'}
+                              {c.not_due > 0 ? fmtRp(c.not_due) : '-'}
                             </td>
                             <td className="text-right font-semibold text-amber-700 tabular-nums whitespace-nowrap">
-                              {c.d1_30 > 0 ? fmtRp(c.d1_30) : '—'}
+                              {c.d1_30 > 0 ? fmtRp(c.d1_30) : '-'}
                             </td>
                             <td className="text-right font-semibold text-rose-600 tabular-nums whitespace-nowrap">
-                              {c.d31_60 > 0 ? fmtRp(c.d31_60) : '—'}
+                              {c.d31_60 > 0 ? fmtRp(c.d31_60) : '-'}
                             </td>
                             <td className="text-right font-bold text-rose-700 tabular-nums whitespace-nowrap">
-                              {c.d60_plus > 0 ? fmtRp(c.d60_plus) : '—'}
+                              {c.d60_plus > 0 ? fmtRp(c.d60_plus) : '-'}
                             </td>
                             <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                               {fmtRp(c.total)}
@@ -1076,7 +1099,7 @@ export default function ReportsClient({
                                   {c.overdue_invoice_count} inv
                                 </StatusBadge>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                           </tr>
@@ -1187,7 +1210,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel laporan" className="overflow-auto max-h-[60vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[860px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -1237,7 +1260,7 @@ export default function ReportsClient({
                                   {inv.site_code}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="text-slate-600 whitespace-nowrap tabular-nums">
@@ -1292,7 +1315,7 @@ export default function ReportsClient({
             </span>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-end">
             <div>
               <label className="label-modern">Vendor</label>
               <select
@@ -1362,7 +1385,7 @@ export default function ReportsClient({
                   <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
                     {fmtRp(purMarginData.totalPurchaseSpend)}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 mt-0.5">
                     {purMarginData.purchases.length} nota pembelian
                   </p>
                 </div>
@@ -1373,7 +1396,7 @@ export default function ReportsClient({
                   <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
                     {fmtRp(purMarginData.completeMarginTotal)}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                  <p className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
                     {purMarginData.completeMarginPct !== null
                       ? `Rata-rata ${purMarginData.completeMarginPct.toFixed(1)}%`
                       : 'Belum ada SO lengkap'}
@@ -1386,7 +1409,7 @@ export default function ReportsClient({
                   <p className="text-xl font-bold text-amber-700 mt-1 tabular-nums">
                     {purMarginData.incompleteMarginCount} SO
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 mt-0.5">
                     Tidak dimasukkan ke total margin
                   </p>
                 </div>
@@ -1447,7 +1470,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[55vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel margin per pesanan" className="overflow-auto max-h-[55vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[780px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -1489,14 +1512,14 @@ export default function ReportsClient({
                               {m.has_invoice ? (
                                 fmtRp(m.sell_total)
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="text-right tabular-nums whitespace-nowrap">
                               {m.has_purchase ? (
                                 fmtRp(m.buy_total)
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="text-right whitespace-nowrap">
@@ -1547,7 +1570,7 @@ export default function ReportsClient({
                     />
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[50vh] custom-scrollbar">
+                  <div tabIndex={0} role="region" aria-label="Tabel laporan ringkas" className="overflow-auto max-h-[50vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                     <table className="erp-table min-w-[780px] text-xs">
                       <thead className="sticky top-0 z-10">
                         <tr>
@@ -1580,7 +1603,7 @@ export default function ReportsClient({
                               </Link>
                             </td>
                             <td className="font-mono text-slate-600">
-                              {p.vendor_invoice_no || '—'}
+                              {p.vendor_invoice_no || '-'}
                             </td>
                             <td className="font-mono">
                               {p.so_id && p.so_number ? (
@@ -1591,14 +1614,14 @@ export default function ReportsClient({
                                   {p.so_number}
                                 </Link>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="text-right tabular-nums whitespace-nowrap">
                               {fmtRp(p.subtotal)}
                             </td>
                             <td className="text-right text-slate-600 tabular-nums whitespace-nowrap">
-                              {p.ppn_amount > 0 ? fmtRp(p.ppn_amount) : '—'}
+                              {p.ppn_amount > 0 ? fmtRp(p.ppn_amount) : '-'}
                             </td>
                             <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                               {fmtRp(p.grand_total)}
@@ -1638,7 +1661,7 @@ export default function ReportsClient({
               </span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-end">
               <div>
                 <label className="label-modern">Pilih Pelanggan *</label>
                 <select
@@ -1665,7 +1688,7 @@ export default function ReportsClient({
                   <option value="">-- Semua Site --</option>
                   {visibleSites.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.code} — {s.name}
+                      {s.code} - {s.name}
                     </option>
                   ))}
                 </select>
@@ -1767,7 +1790,7 @@ export default function ReportsClient({
               <div className="p-5 sm:p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       CV. HARMONISINDO JAYA PERKASA
                     </p>
                     <h2 className="text-lg font-bold text-slate-900 mt-0.5">
@@ -1782,7 +1805,7 @@ export default function ReportsClient({
                         ? ` · NPWP: ${ledgerData.customer.tax_id}`
                         : ''}
                       {ledgerData.siteFilter
-                        ? ` · Site: ${ledgerData.siteFilter.code} — ${ledgerData.siteFilter.name}`
+                        ? ` · Site: ${ledgerData.siteFilter.code} - ${ledgerData.siteFilter.name}`
                         : ''}
                     </p>
                   </div>
@@ -1838,7 +1861,7 @@ export default function ReportsClient({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div tabIndex={0} role="region" aria-label="Tabel kartu piutang" className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                   <table className="erp-table min-w-[700px] text-xs">
                     <thead>
                       <tr>
@@ -1856,11 +1879,11 @@ export default function ReportsClient({
                         <td className="tabular-nums">
                           {fmtDateID(ledgerData.startDate)}
                         </td>
-                        <td>—</td>
-                        <td>—</td>
+                        <td>-</td>
+                        <td>-</td>
                         <td>Saldo Awal sebelum periode</td>
-                        <td className="text-right tabular-nums">—</td>
-                        <td className="text-right tabular-nums">—</td>
+                        <td className="text-right tabular-nums">-</td>
+                        <td className="text-right tabular-nums">-</td>
                         <td className="text-right tabular-nums">
                           {fmtRp(ledgerData.openingBalance)}
                         </td>
@@ -1869,7 +1892,7 @@ export default function ReportsClient({
                         <tr>
                           <td
                             colSpan={7}
-                            className="py-8 text-center text-slate-400"
+                            className="py-8 text-center text-slate-600"
                           >
                             Tidak ada mutasi invoice maupun pembayaran pada
                             periode ini.
@@ -1890,16 +1913,16 @@ export default function ReportsClient({
                               </Link>
                             </td>
                             <td className="font-mono text-[11px] font-semibold text-slate-600 whitespace-nowrap">
-                              {entry.site_code || '—'}
+                              {entry.site_code || '-'}
                             </td>
                             <td className="text-slate-700">
                               {entry.description}
                             </td>
                             <td className="text-right tabular-nums whitespace-nowrap">
-                              {entry.debit > 0 ? fmtRp(entry.debit) : '—'}
+                              {entry.debit > 0 ? fmtRp(entry.debit) : '-'}
                             </td>
                             <td className="text-right text-emerald-700 tabular-nums whitespace-nowrap">
-                              {entry.credit > 0 ? fmtRp(entry.credit) : '—'}
+                              {entry.credit > 0 ? fmtRp(entry.credit) : '-'}
                             </td>
                             <td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                               {fmtRp(entry.balance)}
@@ -1923,13 +1946,13 @@ export default function ReportsClient({
             <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
             <span>
               <strong>Basis Tanggal:</strong> Tanggal Pembuatan Sales Order (
-              <code className="font-mono">so_date</code>) — menampilkan rantai
+              <code className="font-mono">so_date</code>) - menampilkan rantai
               lengkap PO, SO, DO, Invoice, Terbayar, dan Sisa untuk ekspor CSV
               menyeluruh.
             </span>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <div>
               <label className="label-modern">Filter Kondisi</label>
               <select
@@ -1971,7 +1994,7 @@ export default function ReportsClient({
                 <option value="">-- Semua Site --</option>
                 {visibleSites.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
+                    {s.code} - {s.name}
                     {!customerId && customerNameById.get(s.customer_id)
                       ? ` (${customerNameById.get(s.customer_id)})`
                       : ''}
@@ -2094,7 +2117,7 @@ export default function ReportsClient({
                   />
                 </div>
               ) : (
-                <div className="overflow-auto max-h-[65vh] custom-scrollbar">
+                <div tabIndex={0} role="region" aria-label="Tabel rekap transaksi" className="overflow-auto max-h-[65vh] custom-scrollbar focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                   <table className="erp-table min-w-[960px] text-xs">
                     <thead className="sticky top-0 z-10">
                       <tr>
@@ -2161,7 +2184,7 @@ export default function ReportsClient({
                                   {item.site_code}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                             <td className="whitespace-nowrap">
@@ -2171,7 +2194,7 @@ export default function ReportsClient({
                               >
                                 {item.so_number}
                               </Link>
-                              <div className="text-[11px] text-slate-400">
+                              <div className="text-[11px] text-slate-600">
                                 PO: {item.po_number || '-'}
                               </div>
                               {item.is_delivery_only && (
@@ -2185,7 +2208,7 @@ export default function ReportsClient({
                                 {item.delivery_status || '-'}
                               </div>
                               {item.do_numbers && (
-                                <div className="text-[11px] font-mono text-slate-400 truncate max-w-[160px]">
+                                <div className="text-[11px] font-mono text-slate-600 truncate max-w-[160px]">
                                   {item.do_numbers}
                                 </div>
                               )}
@@ -2196,7 +2219,7 @@ export default function ReportsClient({
                                   ? 'Tidak Ditagih'
                                   : item.invoice_number || 'Belum terbit'}
                               </div>
-                              <div className="text-[11px] text-slate-400">
+                              <div className="text-[11px] text-slate-600">
                                 {item.payment_status || '-'}
                                 {item.invoice_created_at
                                   ? ` · ${fmtDateID(item.invoice_created_at)}`
@@ -2234,7 +2257,7 @@ export default function ReportsClient({
                                   {fmtRp(balance)}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-600">-</span>
                               )}
                             </td>
                           </tr>

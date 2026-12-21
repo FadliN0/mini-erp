@@ -4,8 +4,49 @@
 
 /* Kumpulan UI Standar "H!-Part ERP v2" (Corporate Trust, Netral Slate + Blue-600) */
 @layer base {
+  html,
+  body,
+  *,
+  .custom-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  @supports not (scrollbar-width: none) {
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar,
+    *::-webkit-scrollbar,
+    .custom-scrollbar::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+  }
+
   body {
     @apply font-sans text-slate-800 bg-slate-50 antialiased;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgb(15 23 42 / 0.45);
+    backdrop-filter: blur(2px);
+  }
+
+  /* Form-factor adaptation: target sentuh 44px pada perangkat layar sentuh */
+  @media (pointer: coarse) {
+    :where(
+      button,
+      select,
+      input:not([type='checkbox']):not([type='radio']):not([type='hidden'])
+    ) {
+      min-height: 44px;
+    }
   }
 }
 
@@ -120,9 +161,9 @@
     @apply hidden sm:inline;
   }
 
-  /* Tombol yang jadi kotak ikon di mobile lalu melebar di desktop */
+  /* Tombol yang jadi kotak ikon di mobile (44px) lalu melebar di desktop */
   .btn-icon-mobile {
-    @apply w-10 h-10 px-0 gap-0 shrink-0 sm:w-auto sm:h-[40px] sm:px-4 sm:gap-2;
+    @apply min-w-[44px] min-h-[44px] w-11 h-11 px-0 gap-0 shrink-0 sm:w-auto sm:min-h-[40px] sm:h-[40px] sm:px-4 sm:gap-2;
   }
 
   /* Baris header aksi dokumen: selalu 1 baris rapi di HP */
