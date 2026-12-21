@@ -69,7 +69,7 @@ export async function addCustomer(formData: CustomerFormPayload) {
   await requireAdmin();
   const supabase = await createClient();
 
-  const companyName = (formData.company_name ?? '').trim();
+  const companyName = (formData.company_name ?? '').trim().toUpperCase();
   if (!companyName) {
     throw new Error('Nama perusahaan wajib diisi.');
   }
@@ -123,7 +123,7 @@ export async function updateCustomer(
   await requireAdmin();
   const supabase = await createClient();
 
-  const companyName = (formData.company_name ?? '').trim();
+  const companyName = (formData.company_name ?? '').trim().toUpperCase();
   if (!companyName) {
     throw new Error('Nama perusahaan wajib diisi.');
   }

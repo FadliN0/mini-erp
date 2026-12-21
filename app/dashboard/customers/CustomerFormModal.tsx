@@ -348,7 +348,7 @@ export default function CustomerFormModal({
         }
 
         const payload = {
-          company_name: formData.company_name,
+          company_name: formData.company_name.trim().toUpperCase(),
           tax_id: formData.tax_id,
           email: formData.email,
           phone: formData.phone,
@@ -469,7 +469,10 @@ export default function CustomerFormModal({
               required
               value={formData.company_name}
               onChange={(e) =>
-                setFormData({ ...formData, company_name: e.target.value })
+                setFormData({
+                  ...formData,
+                  company_name: e.target.value.toUpperCase(),
+                })
               }
               className="input-modern uppercase font-semibold mt-1"
               placeholder="PT. ANCARA COAL TERMINAL"
