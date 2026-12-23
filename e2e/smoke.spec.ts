@@ -154,7 +154,7 @@ test.describe("Fase A2 (filter persisten)", () => {
       "/dashboard/invoices",
     ]) {
       await page.goto(path);
-      const searchInput = page.locator('input[type="text"]').first();
+      const searchInput = page.locator('input[type="search"]').first();
       await searchInput.fill("TEST-FILTER");
       await expect(page).toHaveURL(/q=TEST-FILTER/);
 
