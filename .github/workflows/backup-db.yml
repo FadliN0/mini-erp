@@ -1,0 +1,88 @@
+# Backup database Supabase harian ke Cloudflare R2
+# Taruh file ini di .github/workflows/backup-db.yml
+#
+# Kenapa: paket gratis Supabase tidak punya backup otomatis. Workflow ini
+# menjalankan pg_dump tiap malam dan mengunggah hasilnya ke bucket R2
+# (free tier 10 GB, egress gratis). Bucket WAJIB private — isi backup
+# adalah seluruh data perusahaan.
+#
+# Persiapan sekali saja:
+# 1. Cloudflare dashboard -> R2 -> Create bucket, nama mis. mini-erp-backup.
+#    Jangan aktifkan public access.
+# 2. R2 -> Manage R2 API Tokens -> Create API token, permission
+#    "Object Read & Write", batasi ke bucket backup itu saja.
+#    Catat Access Key ID, Secret Access Key, dan Account ID
+#    (Account ID terlihat di halaman R2 / URL endpoint).
+# 3. Di bucket -> Settings -> Object lifecycle rules, tambah aturan
+#    hapus objek lebih tua dari 90 hari, supaya retensi otomatis.
+# 4. GitHub repo -> Settings -> Secrets and variables -> Actions,
+#    tambahkan lima secret di bawah ini.
+#
+# Secret yang dibutuhkan:
+#   SUPABASE_DB_URL       connection string Postgres dari Supabase:
+#                         Dashboard -> Connect -> Session pooler (5432).
+#                         BUKAN transaction pooler (6543) — pg_dump
+#                         butuh sesi penuh.
+#   R2_ACCOUNT_ID         Account ID Cloudflare
+#   R2_ACCESS_KEY_ID      dari API token R2
+#   R2_SECRET_ACCESS_KEY  dari API token R2
+#   R2_BUCKET             nama bucket, mis. mini-erp-backup
+#
+# Catatan:
+# - File di Storage bucket Supabase (tanda tangan, logo pelanggan)
+#   TIDAK ikut ter-backup oleh pg_dump — salin terpisah sesekali.
+# - Backup yang belum pernah diuji restore = belum tentu backup.
+#   Uji restore ke project Supabase kosong sekali di awal:
+#     pg_restore --dbname "<connection string project kosong>" \
+#       --no-owner --no-privileges mini-erp-YYYYMMDD-HHMM.dump
+
+name: Backup database ke R2
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 01.00 WIB setiap hari
+  workflow_dispatch: {} # bisa dijalankan manual dari tab Actions
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client 17
+        run: |
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/postgresql.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: pg_dump (custom + plain)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          STAMP=$(date +%Y%m%d-%H%M)
+          # Format custom: restore paling terkendali lewat pg_restore.
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --format=custom \
+            --no-owner --no-privileges \
+            --file="mini-erp-$STAMP.dump"
+          # Format plain: teks SQL biasa, bisa dibaca manusia dan
+          # dikonversi ke database lain kelak. Restore lewat psql.
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --format=plain \
+            --no-owner --no-privileges \
+            | gzip > "mini-erp-$STAMP.sql.gz"
+          ls -lh mini-erp-*
+
+      - name: Upload ke R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          for f in mini-erp-*.dump mini-erp-*.sql.gz; do
+            aws s3 cp "$f" "s3://$R2_BUCKET/db/$f" \
+              --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          done
+          aws s3 ls "s3://$R2_BUCKET/db/" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" | tail -6

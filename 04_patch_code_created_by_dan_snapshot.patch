@@ -1,0 +1,447 @@
+diff --git a/app/dashboard/delivery-orders/[id]/DeliveryOrderDetailClient.tsx b/app/dashboard/delivery-orders/[id]/DeliveryOrderDetailClient.tsx
+index c757564..a7dee89 100644
+--- a/app/dashboard/delivery-orders/[id]/DeliveryOrderDetailClient.tsx
++++ b/app/dashboard/delivery-orders/[id]/DeliveryOrderDetailClient.tsx
+@@ -39,6 +39,10 @@ export type DeliveryOrderItemRow = {
+   qty_delivered: number;
+   so_item_id: string;
+   sales_order_items: {
++    part_code: string | null;
++    part_name: string | null;
++    unit: string | null;
++    remark: string | null;
+     products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
+   } | null;
+ };
+diff --git a/app/dashboard/delivery-orders/[id]/DeliveryOrderPrintSheet.tsx b/app/dashboard/delivery-orders/[id]/DeliveryOrderPrintSheet.tsx
+index 7f394e2..c456894 100644
+--- a/app/dashboard/delivery-orders/[id]/DeliveryOrderPrintSheet.tsx
++++ b/app/dashboard/delivery-orders/[id]/DeliveryOrderPrintSheet.tsx
+@@ -288,6 +288,7 @@ export default function DeliveryOrderPrintSheet({
+                 <tbody>
+                   {pageItems.map((item, index) => {
+                     const product = item.sales_order_items?.products;
++                    const soItem = item.sales_order_items;
+                     return (
+                       <tr key={item.id} style={{ pageBreakInside: "avoid" }}>
+                         <td style={{ ...tdItem, textAlign: "center" }}>
+@@ -297,13 +298,13 @@ export default function DeliveryOrderPrintSheet({
+                           style={{ ...tdItem, fontWeight: 700 }}
+                           className="whitespace-normal break-words"
+                         >
+-                          {product?.part_code || "-"}
++                          {soItem?.part_code || product?.part_code || "-"}
+                         </td>
+                         <td
+                           style={{ ...tdItem }}
+                           className="whitespace-normal break-words"
+                         >
+-                          {product?.part_name || "-"}
++                          {soItem?.part_name || product?.part_name || "-"}
+                         </td>
+                         <td
+                           style={{
+@@ -315,7 +316,7 @@ export default function DeliveryOrderPrintSheet({
+                           {item.qty_delivered}
+                         </td>
+                         <td style={{ ...tdItem, textAlign: "center" }}>
+-                          {product?.unit || "PCS"}
++                          {soItem?.unit || product?.unit || "PCS"}
+                         </td>
+                         <td
+                           style={{
+@@ -324,7 +325,7 @@ export default function DeliveryOrderPrintSheet({
+                             fontSize: 10,
+                           }}
+                         >
+-                          {product?.remark || "-"}
++                          {soItem?.remark || product?.remark || "-"}
+                         </td>
+                       </tr>
+                     );
+@@ -406,7 +407,7 @@ export default function DeliveryOrderPrintSheet({
+                         textDecoration: "underline",
+                       }}
+                     >
+-                      Fatin
++                      {deliveryOrder.created_by || "Fatin"}
+                     </p>
+                   </div>
+ 
+diff --git a/app/dashboard/invoices/[id]/InvoiceDetailClient.tsx b/app/dashboard/invoices/[id]/InvoiceDetailClient.tsx
+index b764d70..d64b1b3 100644
+--- a/app/dashboard/invoices/[id]/InvoiceDetailClient.tsx
++++ b/app/dashboard/invoices/[id]/InvoiceDetailClient.tsx
+@@ -20,6 +20,10 @@ import InvoicePrintSheets from "./InvoicePrintSheets";
+ export type InvoiceDetailItem = {
+   id: string;
+   product_id: string | null;
++  part_code: string | null;
++  part_name: string | null;
++  unit: string | null;
++  remark: string | null;
+   products: Pick<Tables<"products">, "part_code" | "part_name" | "unit" | "remark"> | null;
+   qty: number;
+   invoice_item_id: string;
+diff --git a/app/dashboard/invoices/[id]/InvoicePrintSheets.tsx b/app/dashboard/invoices/[id]/InvoicePrintSheets.tsx
+index 5b79d12..96a873c 100644
+--- a/app/dashboard/invoices/[id]/InvoicePrintSheets.tsx
++++ b/app/dashboard/invoices/[id]/InvoicePrintSheets.tsx
+@@ -490,9 +490,9 @@ export default function InvoicePrintSheets({
+                           <td style={ { ...tdItem, textAlign: "center" } }>
+                             {startNo + index + 1}
+                           </td>
+-                          <td style={ { ...tdItem, verticalAlign: "center"}}className="whitespace-normal break-words">{product?.part_code || "-"}</td>
++                          <td style={ { ...tdItem, verticalAlign: "center"}}className="whitespace-normal break-words">{item.part_code || product?.part_code || "-"}</td>
+                           <td style={ { ...tdItem, whiteSpace: "normal", wordBreak: "break-word",  } }>
+-                            {product?.part_name || "-"}
++                            {item.part_name || product?.part_name || "-"}
+                           </td>
+                           <td style={ { ...tdItem, textAlign: "center",  } }>{qty}</td>
+                           <td style={ { ...tdItem,  } }>
+diff --git a/app/dashboard/invoices/[id]/page.tsx b/app/dashboard/invoices/[id]/page.tsx
+index 0be7ed0..0e53fa4 100644
+--- a/app/dashboard/invoices/[id]/page.tsx
++++ b/app/dashboard/invoices/[id]/page.tsx
+@@ -49,6 +49,10 @@ export default async function InvoiceDetailPage({
+           id,
+           product_id,
+           qty,
++          part_code,
++          part_name,
++          unit,
++          remark,
+           products ( part_code, part_name, unit, remark )
+         )
+       `)
+@@ -67,6 +71,10 @@ export default async function InvoiceDetailPage({
+     return {
+       id: soItem.id || invItem.so_item_id,
+       product_id: soItem.product_id,
++      part_code: soItem.part_code ?? null,
++      part_name: soItem.part_name ?? null,
++      unit: soItem.unit ?? null,
++      remark: soItem.remark ?? null,
+       products: soItem.products,
+       qty: soItem.qty ?? invItem.qty_billed,
+       invoice_item_id: invItem.id,
+diff --git a/app/dashboard/quotations/[id]/QuotationPrintSheet.tsx b/app/dashboard/quotations/[id]/QuotationPrintSheet.tsx
+index e1911e2..265dc31 100644
+--- a/app/dashboard/quotations/[id]/QuotationPrintSheet.tsx
++++ b/app/dashboard/quotations/[id]/QuotationPrintSheet.tsx
+@@ -304,16 +304,16 @@ export default function QuotationPrintSheet({
+                         style={{ ...tdItem, fontWeight: 400 }}
+                         className="whitespace-normal break-words"
+                       >
+-                        {item.products?.part_code}
++                        {item.part_code || item.products?.part_code}
+                       </td>
+                       <td style={tdItem}>
+                         <div style={{ lineHeight: 1.35 }}>
+-                          {item.products?.part_name}
++                          {item.part_name || item.products?.part_name}
+                         </div>
+                       </td>
+                       <td style={{ ...tdItem, textAlign: "center" }}>{item.qty}</td>
+                       <td style={{ ...tdItem, textAlign: "left" }}>
+-                        {item.products?.unit}
++                        {item.unit || item.products?.unit}
+                       </td>
+                       <td style={{ ...tdItem, whiteSpace: "nowrap" }}>
+                         <div
+@@ -348,7 +348,7 @@ export default function QuotationPrintSheet({
+                         style={{ ...tdItem, textAlign: "center" }}
+                         className="whitespace-normal break-words"
+                       >
+-                        {item.products?.remark || ""}
++                        {item.remark || item.products?.remark || ""}
+                       </td>
+                     </tr>
+                   ))}
+@@ -523,7 +523,7 @@ export default function QuotationPrintSheet({
+                           textDecoration: "underline",
+                         }}
+                       >
+-                        Fatin
++                        {quotation.created_by || "Fatin"}
+                       </p>
+                     </div>
+                     <div style={{ textAlign: "right" }}>
+diff --git a/app/dashboard/sales-orders/[id]/SalesOrderPrintSheet.tsx b/app/dashboard/sales-orders/[id]/SalesOrderPrintSheet.tsx
+index e7ff577..b11b2a3 100644
+--- a/app/dashboard/sales-orders/[id]/SalesOrderPrintSheet.tsx
++++ b/app/dashboard/sales-orders/[id]/SalesOrderPrintSheet.tsx
+@@ -322,7 +322,7 @@ export default function SalesOrderPrintSheet({
+                     {index + 1}
+                   </td>
+                   <td style={{ ...tdRow, fontWeight: 700, fontSize: 10.5 }}>
+-                    {item.products?.part_code}
++                    {item.part_code || item.products?.part_code}
+                   </td>
+                   <td
+                     style={{
+@@ -331,9 +331,9 @@ export default function SalesOrderPrintSheet({
+                     className="whitespace-normal break-words"
+                   >
+                     <div style={{ lineHeight: 1.4, fontWeight: 700 }}>
+-                      {item.products?.part_name}
++                      {item.part_name || item.products?.part_name}
+                     </div>
+-                    {item.products?.remark && (
++                    {(item.remark || item.products?.remark) && (
+                       <div
+                         style={{
+                           fontSize: 9.5,
+@@ -342,7 +342,7 @@ export default function SalesOrderPrintSheet({
+                           marginTop: 2,
+                         }}
+                       >
+-                        ({item.products.remark})
++                        ({item.remark || item.products?.remark})
+                       </div>
+                     )}
+                   </td>
+@@ -364,7 +364,7 @@ export default function SalesOrderPrintSheet({
+                       fontSize: 10,
+                     }}
+                   >
+-                    {item.products?.unit}
++                    {item.unit || item.products?.unit}
+                   </td>
+                   <td
+                     style={{
+diff --git a/app/dashboard/users/UserClient.tsx b/app/dashboard/users/UserClient.tsx
+index 14a3149..5a2f3b0 100644
+--- a/app/dashboard/users/UserClient.tsx
++++ b/app/dashboard/users/UserClient.tsx
+@@ -7,6 +7,7 @@ import { getUsers, updateUserPassword } from './actions';
+ type UserProfile = {
+   id: string;
+   username: string | null;   // ← nullable (akun lama belum punya)
++  full_name: string | null;  // ← nama tanda tangan di dokumen
+   role: string | null;
+ };
+ 
+@@ -231,9 +232,12 @@ export default function UserClient({ initialUsers }: { initialUsers: UserProfile
+                                 {getInitial(u)}
+                               </div>
+                               <span className="text-sm font-semibold text-gray-800">
+-                                {u.username ?? (
++                                {u.full_name || u.username || (
+                                   <span className="text-gray-400 italic font-normal">belum diset</span>
+                                 )}
++                                {u.full_name && u.username && (
++                                  <span className="block text-[11px] font-normal text-gray-400">{u.username}</span>
++                                )}
+                               </span>
+                             </div>
+                           </td>
+diff --git a/app/dashboard/users/actions.ts b/app/dashboard/users/actions.ts
+index d947be1..276f2a5 100644
+--- a/app/dashboard/users/actions.ts
++++ b/app/dashboard/users/actions.ts
+@@ -9,7 +9,7 @@ export async function getUsers() {
+     const supabaseAdmin = createAdminClient()     // 🧹 helper (bukan inline)
+     const { data, error } = await supabaseAdmin
+       .from('profiles')
+-      .select('id, username, role')               // 📝 username, BUKAN email
++      .select('id, username, full_name, role')               // 📝 username, BUKAN email
+       .order('username', { ascending: true })
+     if (error) throw error
+     return { success: true, data }
+diff --git a/app/dashboard/users/tambah/AddUserClient.tsx b/app/dashboard/users/tambah/AddUserClient.tsx
+index 594e16c..9e6c462 100644
+--- a/app/dashboard/users/tambah/AddUserClient.tsx
++++ b/app/dashboard/users/tambah/AddUserClient.tsx
+@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Alert';
+ 
+ export default function AddUserClient() {
+   const [username, setUsername] = useState('');
++  const [fullName, setFullName] = useState('');
+   const [password, setPassword] = useState('');
+   const toast = useToast();
+   // Ubah default ke 'admin' huruf kecil
+@@ -17,7 +18,7 @@ export default function AddUserClient() {
+     setLoading(true);
+ 
+     // Memanggil fungsi dari server, PASTIKAN MENGIRIM ROLE JUGA
+-    const result = await createStaffAccount(username, password, role);
++    const result = await createStaffAccount(username, password, role, fullName);
+ 
+     if (result.success) {
+       toast.success(
+@@ -25,6 +26,7 @@ export default function AddUserClient() {
+         'Sukses'
+       );
+       setUsername('');
++      setFullName('');
+       setPassword('');
+     } else {
+       toast.error(`Gagal membuat akun: ${result.error}`, 'Error');
+@@ -64,6 +66,22 @@ export default function AddUserClient() {
+                 placeholder="contoh: Budi.admin"
+               />
+             </div>
++            <div>
++              <label className="text-xs font-bold text-gray-500 uppercase">
++                Nama Lengkap (Muncul di Tanda Tangan Dokumen)
++              </label>
++              <input
++                type="text"
++                required
++                value={fullName}
++                onChange={(e) => setFullName(e.target.value)}
++                className="w-full border-2 border-gray-200 p-3 rounded-xl mt-1 outline-none focus:border-blue-500 transition-colors font-medium text-gray-800"
++                placeholder="contoh: Fatin"
++              />
++              <p className="text-[11px] text-gray-400 mt-1">
++                Nama ini tersimpan sebagai Quote by di Quotation dan Dibuat oleh di Surat Jalan yang dibuat akun ini.
++              </p>
++            </div>
+             <div>
+               <label className="text-xs font-bold text-gray-500 uppercase">
+                 Kata Sandi (Password)
+diff --git a/app/dashboard/users/tambah/actions.ts b/app/dashboard/users/tambah/actions.ts
+index 1f81532..5c399d8 100644
+--- a/app/dashboard/users/tambah/actions.ts
++++ b/app/dashboard/users/tambah/actions.ts
+@@ -9,10 +9,13 @@ export async function createStaffAccount(
+   username: string,
+   password: string,
+   role: string,
++  fullName: string,
+ ) {
+   try {
+     await requireAtasan();
+     const cleanUsername = username.trim().toLowerCase();
++    const cleanFullName = fullName.trim();
++    if (!cleanFullName) throw new Error('Nama lengkap wajib diisi (dipakai untuk tanda tangan dokumen)');
+     const email = usernameToEmail(username);
+ 
+     const supabaseAdmin = createAdminClient();
+@@ -35,6 +38,7 @@ export async function createStaffAccount(
+       .upsert({
+         id: authData.user.id,
+         username: cleanUsername,
++        full_name: cleanFullName,
+         role,
+       });
+       if (profileError) 
+diff --git a/lib/database.types.ts b/lib/database.types.ts
+index 85b6afd..6993a3d 100644
+--- a/lib/database.types.ts
++++ b/lib/database.types.ts
+@@ -195,6 +195,7 @@ export type Database = {
+           delivery_date: string
+           status: string | null
+           created_at: string | null
++          created_by: string | null
+         }
+         Insert: {
+           id?: string
+@@ -204,6 +205,7 @@ export type Database = {
+           delivery_date: string
+           status?: string | null
+           created_at?: string | null
++          created_by?: string | null
+         }
+         Update: {
+           id?: string
+@@ -213,6 +215,7 @@ export type Database = {
+           delivery_date?: string
+           status?: string | null
+           created_at?: string | null
++          created_by?: string | null
+         }
+         Relationships: [
+           {
+@@ -467,6 +470,10 @@ export type Database = {
+           unit_price: number
+           discount: number | null
+           total_price: number
++          part_code: string | null
++          part_name: string | null
++          unit: string | null
++          remark: string | null
+         }
+         Insert: {
+           id?: string
+@@ -476,6 +483,10 @@ export type Database = {
+           unit_price?: number
+           discount?: number | null
+           total_price?: number
++          part_code?: string | null
++          part_name?: string | null
++          unit?: string | null
++          remark?: string | null
+         }
+         Update: {
+           id?: string
+@@ -485,6 +496,10 @@ export type Database = {
+           unit_price?: number
+           discount?: number | null
+           total_price?: number
++          part_code?: string | null
++          part_name?: string | null
++          unit?: string | null
++          remark?: string | null
+         }
+         Relationships: [
+           {
+@@ -515,6 +530,7 @@ export type Database = {
+           created_at: string | null
+           notes: string | null
+           mr_number: string | null
++          created_by: string | null
+         }
+         Insert: {
+           id?: string
+@@ -527,6 +543,7 @@ export type Database = {
+           created_at?: string | null
+           notes?: string | null
+           mr_number?: string | null
++          created_by?: string | null
+         }
+         Update: {
+           id?: string
+@@ -539,6 +556,7 @@ export type Database = {
+           created_at?: string | null
+           notes?: string | null
+           mr_number?: string | null
++          created_by?: string | null
+         }
+         Relationships: [
+           {
+@@ -566,6 +584,10 @@ export type Database = {
+           unit_price: number
+           discount: number | null
+           total_price: number
++          part_code: string | null
++          part_name: string | null
++          unit: string | null
++          remark: string | null
+         }
+         Insert: {
+           id?: string
+@@ -575,6 +597,10 @@ export type Database = {
+           unit_price: number
+           discount?: number | null
+           total_price: number
++          part_code?: string | null
++          part_name?: string | null
++          unit?: string | null
++          remark?: string | null
+         }
+         Update: {
+           id?: string
+@@ -584,6 +610,10 @@ export type Database = {
+           unit_price?: number
+           discount?: number | null
+           total_price?: number
++          part_code?: string | null
++          part_name?: string | null
++          unit?: string | null
++          remark?: string | null
+         }
+         Relationships: [
+           {
