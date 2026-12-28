@@ -30,6 +30,7 @@ import {
   unmarkSalesOrderDeliveryOnlyAction,
   updateSalesOrderDeliveryOnlyMetaAction,
   shortCloseSalesOrderAction,
+  closeSalesOrderPostInvoiceAction,
 } from "./actions";
 import {
   isSoNotBilled,
@@ -295,6 +296,11 @@ export default function SalesOrderDetailClient({
   const [shortCloseReason, setShortCloseReason] = useState("");
   const [isShortClosing, setIsShortClosing] = useState(false);
 
+  const [isPostInvoiceCloseModalOpen, setIsPostInvoiceCloseModalOpen] =
+    useState(false);
+  const [postInvoiceCloseReason, setPostInvoiceCloseReason] = useState("");
+  const [isPostInvoiceClosing, setIsPostInvoiceClosing] = useState(false);
+
   const [isEditDoMetaModalOpen, setIsEditDoMetaModalOpen] = useState(false);
   const [editMetaRefSoId, setEditMetaRefSoId] = useState(
     salesOrder.reference_so_id ?? "",
@@ -398,6 +404,48 @@ export default function SalesOrderDetailClient({
     !hasInvoice &&
     !salesOrder.short_closed_at &&
     salesOrder.status !== "Cancelled";
+
+  const canPostInvoiceClose =
+    isSuperAdmin &&
+    hasInvoice &&
+    hasDO &&
+    totalDeliveredQty > 0 &&
+    totalRemainingQty > 0 &&
+    !salesOrder.short_closed_at &&
+    salesOrder.status !== "Cancelled" &&
+    salesOrder.status !== "Completed";
+
+  const handlePostInvoiceCloseSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!postInvoiceCloseReason.trim()) {
+      toast.warning("Alasan penutupan sisa kirim wajib diisi.");
+      return;
+    }
+    setIsPostInvoiceClosing(true);
+    try {
+      const res = await closeSalesOrderPostInvoiceAction(salesOrder.id, {
+        reason: postInvoiceCloseReason.trim(),
+      });
+      if (!res.success) throw new Error(res.error);
+      setSalesOrder((prev) => ({
+        ...prev,
+        status: "Completed",
+        short_closed_at: res.short_closed_at,
+        short_closed_qty: res.short_closed_qty,
+        short_close_reason: postInvoiceCloseReason.trim(),
+      }));
+      toast.success(
+        `Sisa kirim (${res.short_closed_qty} unit) berhasil ditutup. Status SO menjadi Completed tanpa mengubah Invoice.`,
+      );
+      setIsPostInvoiceCloseModalOpen(false);
+      setPostInvoiceCloseReason("");
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), "Gagal Menutup Sisa Kirim");
+    } finally {
+      setIsPostInvoiceClosing(false);
+    }
+  };
 
   const shortClosePreviewItems = items
     .map((it) => {
@@ -720,6 +768,24 @@ export default function SalesOrderDetailClient({
 
                       {isSuperAdmin ? (
                         <div className="border-t border-slate-100 mt-1 pt-1">
+                          {canPostInvoiceClose ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsActionMenuOpen(false);
+                                setIsPostInvoiceCloseModalOpen(true);
+                              }}
+                              className="w-full min-h-[40px] flex items-center gap-2 px-3.5 py-2 font-semibold text-amber-800 hover:bg-amber-50 text-left"
+                            >
+                              <PackageCheck
+                                className="w-4 h-4 text-amber-700 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                Tutup Sisa Kirim ({totalRemainingQty})
+                              </span>
+                            </button>
+                          ) : null}
                           {itemsLockReason ? (
                             <div
                               title={itemsLockReason}
@@ -1532,6 +1598,121 @@ export default function SalesOrderDetailClient({
                 className="btn-primary"
               >
                 {isMarkingDo ? "Menyimpan..." : "Tandai Delivery-Only"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* MODAL TUTUP SISA KIRIM PASCA-INVOICE (KHUSUS SUPERADMIN) */}
+        <Modal
+          isOpen={isPostInvoiceCloseModalOpen && canPostInvoiceClose}
+          onClose={() => {
+            if (!isPostInvoiceClosing) setIsPostInvoiceCloseModalOpen(false);
+          }}
+          title={`Tutup Sisa Kirim (Pasca-Invoice) - ${salesOrder.so_number}`}
+          maxWidthClass="md:max-w-2xl"
+        >
+          <form onSubmit={handlePostInvoiceCloseSubmit} className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-950 leading-relaxed space-y-1">
+              <p>
+                Status SO akan diubah menjadi <strong>Completed</strong> dan
+                sisa kirim sebanyak <strong>{totalRemainingQty} unit</strong>{" "}
+                akan ditutup <strong>tanpa membuat DO baru</strong>.
+              </p>
+              <p>
+                Daftar item SO, nilai pesanan (
+                <strong>
+                  {fmtRp(Number(salesOrder.grand_total ?? soItemsSubTotal))}
+                </strong>
+                ), dan <strong>Invoice yang sudah terbit tidak diubah</strong>.
+              </p>
+            </div>
+
+            {shortClosePreviewItems.length > 0 ? (
+              <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                  Rincian Sisa Kirim yang Ditutup ({shortClosePreviewItems.length})
+                </div>
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Rincian sisa kirim yang ditutup"
+                  className="overflow-x-auto max-h-48 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                >
+                  <table className="erp-table text-xs">
+                    <thead>
+                      <tr>
+                        <th>Part</th>
+                        <th className="text-right">Qty SO</th>
+                        <th className="text-right">Terkirim DO</th>
+                        <th className="text-right">Sisa Ditutup</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {shortClosePreviewItems.map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="font-mono font-semibold text-slate-900">
+                              {row.part_code}
+                            </div>
+                            <div className="text-[11px] text-slate-600">
+                              {row.part_name}
+                            </div>
+                          </td>
+                          <td className="text-right text-slate-700">
+                            {row.ordered} {row.unit}
+                          </td>
+                          <td className="text-right font-semibold text-emerald-700">
+                            {row.delivered} {row.unit}
+                          </td>
+                          <td className="text-right font-semibold text-amber-800">
+                            {row.remaining} {row.unit}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <label
+                htmlFor="post-invoice-close-reason"
+                className="label-modern"
+              >
+                Alasan Penutupan Sisa Kirim *
+              </label>
+              <textarea
+                id="post-invoice-close-reason"
+                required
+                rows={3}
+                value={postInvoiceCloseReason}
+                onChange={(e) => setPostInvoiceCloseReason(e.target.value)}
+                placeholder="Misal: Sisa 1 item dikirim beda brand lewat SO pengganti (Delivery-Only), harga Invoice tetap sama."
+                className="input-modern mt-1 text-xs"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isPostInvoiceClosing}
+                onClick={() => setIsPostInvoiceCloseModalOpen(false)}
+                className="btn-secondary min-h-[44px] sm:min-h-[38px]"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  isPostInvoiceClosing || !postInvoiceCloseReason.trim()
+                }
+                className="btn-primary min-h-[44px] sm:min-h-[38px]"
+              >
+                {isPostInvoiceClosing
+                  ? "Menyimpan..."
+                  : "Tutup Sisa & Selesaikan SO"}
               </button>
             </div>
           </form>

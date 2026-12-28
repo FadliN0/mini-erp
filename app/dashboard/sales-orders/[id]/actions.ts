@@ -1052,6 +1052,147 @@ export async function shortCloseSalesOrderAction(
 }
 
 /**
+ * Khusus Superadmin: Tutup sisa kirim (backorder) pada SO yang SUDAH memiliki Invoice aktif
+ * tanpa membuat DO baru dan tanpa mengubah qty item, grand_total, maupun Invoice.
+ * Cocok untuk kasus barang sisa sudah dikirim lewat SO pengganti (beda brand/Delivery-Only)
+ * sementara Invoice di SO lama tetap berlaku penuh.
+ */
+export async function closeSalesOrderPostInvoiceAction(
+  soId: string,
+  payload: { reason: string },
+): Promise<
+  | {
+      success: true;
+      short_closed_qty: number;
+      short_closed_at: string;
+    }
+  | { success: false; error: string }
+> {
+  const supabase = await createClient();
+  try {
+    await requireSuperAdmin();
+
+    const cleanReason = (payload.reason ?? '').trim();
+    if (!cleanReason) {
+      throw new Error('Alasan penutupan sisa kirim wajib diisi.');
+    }
+
+    const [
+      { data: so, error: soErr },
+      { data: soItems, error: itemsErr },
+      { data: doRows, error: doErr },
+      { data: invRows, error: invErr },
+    ] = await Promise.all([
+      supabase
+        .from('sales_orders')
+        .select('id, status, short_closed_at')
+        .eq('id', soId)
+        .single(),
+      supabase
+        .from('sales_order_items')
+        .select('id, qty')
+        .eq('so_id', soId),
+      supabase.from('delivery_orders').select('id').eq('so_id', soId),
+      supabase
+        .from('invoices')
+        .select('id, status, canceled_at')
+        .eq('so_id', soId),
+    ]);
+
+    if (soErr || !so) throw new Error('Sales Order tidak ditemukan.');
+    const statusLower = (so.status ?? '').toLowerCase();
+    if (statusLower === 'cancelled' || statusLower === 'canceled') {
+      throw new Error('Sales Order berstatus Cancelled tidak dapat ditutup.');
+    }
+    if (statusLower === 'completed') {
+      throw new Error('Sales Order ini sudah berstatus Completed.');
+    }
+    if (so.short_closed_at) {
+      throw new Error('Sisa kirim pada Sales Order ini sudah ditutup sebelumnya.');
+    }
+    if (itemsErr) throw itemsErr;
+    if (doErr) throw doErr;
+    if (invErr) throw invErr;
+
+    const hasActiveInvoice = (invRows ?? []).some((inv) => {
+      const st = (inv.status ?? '').toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled' && !inv.canceled_at;
+    });
+    if (!hasActiveInvoice) {
+      throw new Error(
+        'SO ini belum memiliki Invoice aktif. Gunakan fitur Short-Close Sisa (pra-invoice).',
+      );
+    }
+
+    const doIds = (doRows ?? []).map((d) => d.id);
+    if (doIds.length === 0) {
+      throw new Error(
+        'Penutupan pasca-invoice memerlukan minimal 1 Surat Jalan (DO) yang sudah terkirim.',
+      );
+    }
+
+    const { data: doItems, error: doItemsErr } = await supabase
+      .from('delivery_order_items')
+      .select('so_item_id, qty_delivered')
+      .in('do_id', doIds);
+    if (doItemsErr) throw doItemsErr;
+
+    const deliveredByItem = new Map<string, number>();
+    for (const di of doItems ?? []) {
+      if (!di.so_item_id) continue;
+      deliveredByItem.set(
+        di.so_item_id,
+        (deliveredByItem.get(di.so_item_id) ?? 0) + Number(di.qty_delivered ?? 0),
+      );
+    }
+
+    let totalDelivered = 0;
+    let totalClosedQty = 0;
+    for (const item of soItems ?? []) {
+      const orderedQty = Number(item.qty ?? 0);
+      const deliveredQty = deliveredByItem.get(item.id) ?? 0;
+      totalDelivered += deliveredQty;
+      totalClosedQty += Math.max(0, orderedQty - deliveredQty);
+    }
+
+    if (totalDelivered <= 0) {
+      throw new Error('Belum ada barang yang terkirim pada Surat Jalan (DO).');
+    }
+    if (totalClosedQty <= 0) {
+      throw new Error('Tidak ada sisa kirim untuk ditutup pada Sales Order ini.');
+    }
+
+    const shortClosedAt = new Date().toISOString();
+    const { error: soUpdErr } = await supabase
+      .from('sales_orders')
+      .update({
+        status: 'Completed',
+        short_closed_at: shortClosedAt,
+        short_closed_qty: totalClosedQty,
+        short_close_reason: cleanReason,
+      })
+      .eq('id', soId);
+    if (soUpdErr) throw soUpdErr;
+
+    revalidatePath(`/dashboard/sales-orders/${soId}`);
+    revalidatePath('/dashboard/sales-orders');
+    revalidatePath('/dashboard/delivery-orders');
+    revalidatePath('/dashboard/delivery-orders/create');
+    revalidatePath('/dashboard/monitoring');
+    revalidatePath('/dashboard/reports');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      short_closed_qty: totalClosedQty,
+      short_closed_at: shortClosedAt,
+    };
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
+/**
  * Khusus Superadmin: Ubah SO referensi dan/atau alasan pada SO Delivery-Only.
  * Perubahan otomatis tercatat di document_audit_log lewat trigger tabel sales_orders.
  */

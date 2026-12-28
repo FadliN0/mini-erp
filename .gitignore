@@ -51,3 +51,8 @@ playwright-report/
 # agent skills
 /.agents/
 skills-lock.json
+
+
+anti-slop/
+*.patch
+audit-*.md
