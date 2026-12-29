@@ -32,6 +32,11 @@ const tdRow: React.CSSProperties = {
   fontSize: 11,
   verticalAlign: "middle",
 };
+const wrapCell: React.CSSProperties = {
+  overflowWrap: "anywhere",
+  wordBreak: "break-word",
+  minWidth: 0,
+};
 const sigLabel: React.CSSProperties = {
   fontSize: 9,
   fontWeight: 700,
@@ -60,6 +65,8 @@ export default function SalesOrderPrintSheet({
   address,
   items,
 }: SalesOrderPrintSheetProps) {
+  const hasSubcode = items.some((item) => Boolean(item.sub_code?.trim()));
+
   return (
     <>
       {/* WRAPPER PDF (KERTAS A4) */}
@@ -287,18 +294,36 @@ export default function SalesOrderPrintSheet({
             }}
           >
             <colgroup>
-              <col style={{ width: 32 }} />
-              <col style={{ width: 105 }} />
-              <col />
-              <col style={{ width: 42 }} />
-              <col style={{ width: 46 }} />
-              <col style={{ width: 96 }} />
-              <col style={{ width: 148 }} />
+              {hasSubcode ? (
+                <>
+                  <col style={{ width: 26 }} />
+                  <col style={{ width: 92 }} />
+                  <col style={{ width: 70 }} />
+                  <col />
+                  <col style={{ width: 38 }} />
+                  <col style={{ width: 42 }} />
+                  <col style={{ width: 92 }} />
+                  <col style={{ width: 135 }} />
+                </>
+              ) : (
+                <>
+                  <col style={{ width: 32 }} />
+                  <col style={{ width: 105 }} />
+                  <col />
+                  <col style={{ width: 42 }} />
+                  <col style={{ width: 46 }} />
+                  <col style={{ width: 96 }} />
+                  <col style={{ width: 148 }} />
+                </>
+              )}
             </colgroup>
             <thead>
               <tr>
                 <th style={{ ...thCol, textAlign: "center" }}>No</th>
                 <th style={thCol}>Part Number</th>
+                {hasSubcode ? (
+                  <th style={{ ...thCol, ...wrapCell }}>Subcode</th>
+                ) : null}
                 <th style={thCol}>Description</th>
                 <th style={{ ...thCol, textAlign: "center" }}>Qty</th>
                 <th style={{ ...thCol, textAlign: "center" }}>Unit</th>
@@ -318,24 +343,34 @@ export default function SalesOrderPrintSheet({
                   >
                     {index + 1}
                   </td>
-                  <td style={{ ...tdRow, fontWeight: 700, fontSize: 10.5 }}>
-                    <div>{item.part_code || item.products?.part_code}</div>
-                    {item.sub_code && (
-                      <div
-                        style={{
-                          fontSize: 9,
-                          fontWeight: 400,
-                          color: "#52525b",
-                          marginTop: 1,
-                        }}
-                      >
-                        {item.sub_code}
-                      </div>
-                    )}
-                  </td>
                   <td
                     style={{
-                      ...tdRow
+                      ...tdRow,
+                      ...wrapCell,
+                      fontWeight: 700,
+                      fontSize: 10.5,
+                    }}
+                    className="whitespace-normal break-words"
+                  >
+                    <div>{item.part_code || item.products?.part_code}</div>
+                  </td>
+                  {hasSubcode ? (
+                    <td
+                      style={{
+                        ...tdRow,
+                        ...wrapCell,
+                        fontSize: 10.5,
+                        color: "#3f3f46",
+                      }}
+                      className="whitespace-normal break-words"
+                    >
+                      {item.sub_code?.trim() || "-"}
+                    </td>
+                  ) : null}
+                  <td
+                    style={{
+                      ...tdRow,
+                      ...wrapCell,
                     }}
                     className="whitespace-normal break-words"
                   >
@@ -349,6 +384,7 @@ export default function SalesOrderPrintSheet({
                           color: "#7D7A75",
                           fontStyle: "italic",
                           marginTop: 2,
+                          ...wrapCell,
                         }}
                       >
                         ({item.remark || item.products?.remark})
@@ -361,6 +397,7 @@ export default function SalesOrderPrintSheet({
                       textAlign: "center",
                       fontWeight: 800,
                       fontSize: 12,
+                      whiteSpace: "nowrap",
                     }}
                   >
                     {item.qty}

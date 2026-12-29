@@ -18,6 +18,11 @@ const tdItem: React.CSSProperties = {
   verticalAlign: "middle",
   color: "#000",
 };
+const wrapCell: React.CSSProperties = {
+  overflowWrap: "anywhere",
+  wordBreak: "break-word",
+  minWidth: 0,
+};
 
 type DeliveryOrderPrintSheetProps = {
   deliveryOrder: Tables<"delivery_orders">;
@@ -46,6 +51,10 @@ export default function DeliveryOrderPrintSheet({
   invoiceNumber,
   deliveryOnlyRefInvoiceNumber = null,
 }: DeliveryOrderPrintSheetProps) {
+  const hasSubcode = pages.some((page) =>
+    page.some((item) => Boolean(item.sub_code?.trim())),
+  );
+
   return (
     <>
       {/* ── WRAPPER PDF (KERTAS A4 MULTI-PAGE) ── */}
@@ -266,17 +275,34 @@ export default function DeliveryOrderPrintSheet({
                 }}
               >
                 <colgroup>
-                  <col style={{ width: 45 }} />
-                  <col style={{ width: 130 }} />
-                  <col />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 100 }} />
+                  {hasSubcode ? (
+                    <>
+                      <col style={{ width: 34 }} />
+                      <col style={{ width: 110 }} />
+                      <col style={{ width: 65 }} />
+                      <col />
+                      <col style={{ width: 52 }} />
+                      <col style={{ width: 54 }} />
+                      <col style={{ width: 90 }} />
+                    </>
+                  ) : (
+                    <>
+                      <col style={{ width: 45 }} />
+                      <col style={{ width: 130 }} />
+                      <col />
+                      <col style={{ width: 60 }} />
+                      <col style={{ width: 60 }} />
+                      <col style={{ width: 100 }} />
+                    </>
+                  )}
                 </colgroup>
                 <thead>
                   <tr>
                     <th style={thStyle}>No.</th>
                     <th style={thStyle}>Part No</th>
+                    {hasSubcode ? (
+                      <th style={{ ...thStyle, ...wrapCell }}>Subcode</th>
+                    ) : null}
                     <th style={thStyle}>Description</th>
                     <th style={thStyle}>Qty</th>
                     <th style={thStyle}>Uom</th>
@@ -293,25 +319,27 @@ export default function DeliveryOrderPrintSheet({
                           {startNo + index + 1}
                         </td>
                         <td
-                          style={{ ...tdItem, fontWeight: 700 }}
+                          style={{ ...tdItem, ...wrapCell, fontWeight: 700 }}
                           className="whitespace-normal break-words"
                         >
-                          <div>{soItem?.part_code || product?.part_code || "-"}</div>
-                          {item.sub_code && (
-                            <div
-                              style={{
-                                fontSize: 9,
-                                fontWeight: 400,
-                                color: "#475569",
-                                marginTop: 1,
-                              }}
-                            >
-                              {item.sub_code}
-                            </div>
-                          )}
+                          <div>
+                            {soItem?.part_code || product?.part_code || "-"}
+                          </div>
                         </td>
+                        {hasSubcode ? (
+                          <td
+                            style={{
+                              ...tdItem,
+                              ...wrapCell,
+                              textAlign: "center",
+                            }}
+                            className="whitespace-normal break-words"
+                          >
+                            {item.sub_code?.trim() || "-"}
+                          </td>
+                        ) : null}
                         <td
-                          style={{ ...tdItem }}
+                          style={{ ...tdItem, ...wrapCell }}
                           className="whitespace-normal break-words"
                         >
                           {soItem?.part_name || product?.part_name || "-"}
@@ -321,6 +349,7 @@ export default function DeliveryOrderPrintSheet({
                             ...tdItem,
                             textAlign: "center",
                             fontWeight: 800,
+                            whiteSpace: "nowrap",
                           }}
                         >
                           {item.qty_delivered}
@@ -331,9 +360,11 @@ export default function DeliveryOrderPrintSheet({
                         <td
                           style={{
                             ...tdItem,
+                            ...wrapCell,
                             textAlign: "center",
                             fontSize: 10,
                           }}
+                          className="whitespace-normal break-words"
                         >
                           {soItem?.remark || product?.remark || "-"}
                         </td>
@@ -345,7 +376,7 @@ export default function DeliveryOrderPrintSheet({
                   {isLastPage && (
                     <tr style={{ pageBreakInside: "avoid" }}>
                       <td
-                        colSpan={3}
+                        colSpan={hasSubcode ? 4 : 3}
                         style={{
                           ...tdItem,
                           textAlign: "right",

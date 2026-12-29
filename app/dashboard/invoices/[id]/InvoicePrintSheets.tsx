@@ -48,6 +48,11 @@ const tdItem: React.CSSProperties = {
   verticalAlign: "middle",
   color: "#000",
 };
+const wrapCell: React.CSSProperties = {
+  overflowWrap: "anywhere",
+  wordBreak: "break-word",
+  minWidth: 0,
+};
 
 type InvoicePrintSheetsProps = {
   printMode: "invoice" | "non_pkp" | "both";
@@ -91,6 +96,11 @@ export default function InvoicePrintSheets({
   const borderCell = "1px solid #000";
   const font = "Arial, Helvetica, sans-serif";
   const baseSize = 11;
+  const hasSubcode = pages.some((page) =>
+    page.some((item) => Boolean(item.sub_code?.trim())),
+  );
+  const colCount = hasSubcode ? 8 : 7;
+  const notesColSpan = hasSubcode ? 5 : 4;
 
   const paymentTermsLabel = invoice?.payment_category?.trim() || "Cash";
   const deliveryTermsLabel =
@@ -459,18 +469,36 @@ export default function InvoicePrintSheets({
                 {/* ===== TABEL ITEM ===== */}
                 <table style={ { width: "100%", borderCollapse: "collapse", marginBottom: 0, tableLayout: "fixed", fontSize: baseSize } }>
                   <colgroup>
-                    <col style={ { width: 30 } } />
-                    <col style={ { width: 100 } } />
-                    <col />
-                    <col style={ { width: 38 } } />
-                    <col style={ { width: 100 } } />
-                    <col style={ { width: 110 } } />
-                    <col style={ { width: 60 } } />
+                    {hasSubcode ? (
+                      <>
+                        <col style={{ width: 26 }} />
+                        <col style={{ width: 84 }} />
+                        <col style={{ width: 68 }} />
+                        <col />
+                        <col style={{ width: 38 }} />
+                        <col style={{ width: 100 }} />
+                        <col style={{ width: 110 }} />
+                        <col style={{ width: 56 }} />
+                      </>
+                    ) : (
+                      <>
+                        <col style={{ width: 30 }} />
+                        <col style={{ width: 100 }} />
+                        <col />
+                        <col style={{ width: 38 }} />
+                        <col style={{ width: 100 }} />
+                        <col style={{ width: 110 }} />
+                        <col style={{ width: 60 }} />
+                      </>
+                    )}
                   </colgroup>
                   <thead>
                     <tr>
                       <th style={thStyle}>NO</th>
                       <th style={thStyle}>PART NUMBER</th>
+                      {hasSubcode ? (
+                        <th style={{ ...thStyle, ...wrapCell }}>SUBCODE</th>
+                      ) : null}
                       <th style={thStyle}>DESCRIPTION</th>
                       <th style={thStyle}>QTY</th>
                       <th style={thStyle}>PRICE</th>
@@ -486,35 +514,85 @@ export default function InvoicePrintSheets({
                       const amount = item.total_price ?? qty * price;
                       const noteTargetId = item.invoice_item_id || item.id;
                       return (
-                        <tr key={item.id || `${pageIndex}-${index}`}>
-                          <td style={ { ...tdItem, textAlign: "center" } }>
+                        <tr
+                          key={item.id || `${pageIndex}-${index}`}
+                          style={{ pageBreakInside: "avoid" }}
+                        >
+                          <td style={{ ...tdItem, textAlign: "center" }}>
                             {startNo + index + 1}
                           </td>
-                          <td style={ { ...tdItem, verticalAlign: "center"}}className="whitespace-normal break-words">
-                            <div>{item.part_code || product?.part_code || "-"}</div>
-                            {item.sub_code && (
-                              <div style={{ fontSize: 9, color: "#475569", marginTop: 1 }}>
-                                {item.sub_code}
-                              </div>
-                            )}
+                          <td
+                            style={{ ...tdItem, ...wrapCell }}
+                            className="whitespace-normal break-words"
+                          >
+                            <div>
+                              {item.part_code || product?.part_code || "-"}
+                            </div>
                           </td>
-                          <td style={ { ...tdItem, whiteSpace: "normal", wordBreak: "break-word",  } }>
+                          {hasSubcode ? (
+                            <td
+                              style={{
+                                ...tdItem,
+                                ...wrapCell,
+                                textAlign: "center",
+                              }}
+                              className="whitespace-normal break-words"
+                            >
+                              {item.sub_code?.trim() || "-"}
+                            </td>
+                          ) : null}
+                          <td
+                            style={{
+                              ...tdItem,
+                              ...wrapCell,
+                              whiteSpace: "normal",
+                            }}
+                          >
                             {item.part_name || product?.part_name || "-"}
                           </td>
-                          <td style={ { ...tdItem, textAlign: "center",  } }>{qty}</td>
-                          <td style={ { ...tdItem,  } }>
-                            <div style={ { display: "flex", justifyContent: "space-between" } }>
+                          <td
+                            style={{
+                              ...tdItem,
+                              padding: hasSubcode ? "8px 3px" : tdItem.padding,
+                              textAlign: "center",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {qty}
+                          </td>
+                          <td style={{ ...tdItem, whiteSpace: "nowrap" }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                              }}
+                            >
                               <span>Rp</span>
                               <span>{price.toLocaleString("id-ID")}</span>
                             </div>
                           </td>
-                          <td style={ { ...tdItem,  } }>
-                            <div style={ { display: "flex", justifyContent: "space-between" } }>
+                          <td style={{ ...tdItem, whiteSpace: "nowrap" }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                              }}
+                            >
                               <span>Rp</span>
                               <span>{amount.toLocaleString("id-ID")}</span>
                             </div>
                           </td>
-                          <td style={ { ...tdItem, padding: "4px 6px", verticalAlign: "middle", textAlign: "center", fontSize: 10, whiteSpace: "pre-wrap", wordBreak: "break-word" } }>
+                          <td
+                            style={{
+                              ...tdItem,
+                              ...wrapCell,
+                              padding: "4px 6px",
+                              verticalAlign: "middle",
+                              textAlign: "center",
+                              fontSize: 10,
+                              whiteSpace: "pre-wrap",
+                            }}
+                          >
                             {itemNotes[noteTargetId] || ""}
                           </td>
                         </tr>
@@ -523,24 +601,28 @@ export default function InvoicePrintSheets({
 
                     {Array.from({ length: emptyRowsCount }).map((_, i) => (
                       <tr key={`empty-${pageIndex}-${i}`}>
-                        <td style={ { ...tdItem, height: 26 } }></td>
-                        <td style={tdItem}></td>
-                        <td style={tdItem}></td>
-                        <td style={tdItem}></td>
-                        <td style={tdItem}></td>
-                        <td style={tdItem}></td>
-                        <td style={tdItem}></td>
+                        {Array.from({ length: colCount }).map((_, j) => (
+                          <td
+                            key={j}
+                            style={j === 0 ? { ...tdItem, height: 26 } : tdItem}
+                          />
+                        ))}
                       </tr>
                     ))}
 
                     {/* FOOTER TOTAL → HANYA di halaman terakhir */}
                     {isLastPage && (
                       <>
-                        <tr>
+                        <tr style={{ pageBreakInside: "avoid" }}>
                           <td
-                            colSpan={4}
+                            colSpan={notesColSpan}
                             rowSpan={3}
-                            style={ { border: borderCell, borderTop: "3px double #000", padding: "1px 14px", verticalAlign: "middle"} }
+                            style={{
+                              border: borderCell,
+                              borderTop: "3px double #000",
+                              padding: "1px 14px",
+                              verticalAlign: "middle",
+                            }}
                           >
                             <p style={ { margin: "0 0 6px", fontWeight: 900, fontSize: "13px", textDecoration: "underline" } }>
                               PAYMENT INSTRUCTION / NOTES :

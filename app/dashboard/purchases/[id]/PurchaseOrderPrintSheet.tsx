@@ -64,6 +64,11 @@ const tdItem: React.CSSProperties = {
   fontSize: 11,
   verticalAlign: 'middle',
 };
+const wrapCell: React.CSSProperties = {
+  overflowWrap: 'anywhere',
+  wordBreak: 'break-word',
+  minWidth: 0,
+};
 
 function fmtIdrNumber(n: number): string {
   return Math.round(n || 0).toLocaleString('id-ID');
@@ -83,6 +88,8 @@ export default function PurchaseOrderPrintSheet({
   items,
 }: PurchaseOrderPrintSheetProps) {
   const hasPpn = ppnAmount > 0;
+  const hasSubcode = items.some((item) => Boolean(item.sub_code?.trim()));
+  const totalColSpan = hasSubcode ? 7 : 6;
 
   return (
     <div
@@ -244,18 +251,46 @@ export default function PurchaseOrderPrintSheet({
           width: '100%',
           borderCollapse: 'collapse',
           marginBottom: 10,
+          tableLayout: 'fixed',
         }}
       >
+        <colgroup>
+          {hasSubcode ? (
+            <>
+              <col style={{ width: 26 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 68 }} />
+              <col />
+              <col style={{ width: 36 }} />
+              <col style={{ width: 34 }} />
+              <col style={{ width: 110 }} />
+              <col style={{ width: 120 }} />
+            </>
+          ) : (
+            <>
+              <col style={{ width: 32 }} />
+              <col style={{ width: 120 }} />
+              <col />
+              <col style={{ width: 34 }} />
+              <col style={{ width: 36 }} />
+              <col style={{ width: 110 }} />
+              <col style={{ width: 120 }} />
+            </>
+          )}
+        </colgroup>
         <thead>
           <tr>
-            <th style={{ ...thStyle, width: 32 }}>No</th>
-            <th style={{ ...thStyle, width: 120 }}>Part Code</th>
+            <th style={thStyle}>No</th>
+            <th style={thStyle}>Part Code</th>
+            {hasSubcode ? (
+              <th style={{ ...thStyle, ...wrapCell }}>Subcode</th>
+            ) : null}
             <th style={thStyle}>Description</th>
-            <th style={{ ...thStyle, width: 70 }} colSpan={2}>
+            <th style={thStyle} colSpan={2}>
               Qty
             </th>
-            <th style={{ ...thStyle, width: 110 }}>Unit Price (IDR)</th>
-            <th style={{ ...thStyle, width: 120 }}>Amount (IDR)</th>
+            <th style={thStyle}>Unit Price (IDR)</th>
+            <th style={thStyle}>Amount (IDR)</th>
           </tr>
         </thead>
         <tbody>
@@ -263,30 +298,40 @@ export default function PurchaseOrderPrintSheet({
             <tr key={item.id} style={{ pageBreakInside: 'avoid' }}>
               <td style={{ ...tdItem, textAlign: 'center' }}>{idx + 1}</td>
               <td
-                style={{ ...tdItem, fontWeight: 600 }}
+                style={{ ...tdItem, ...wrapCell, fontWeight: 600 }}
                 className="whitespace-normal break-words"
               >
                 <div>{item.part_code}</div>
-                {item.sub_code && (
-                  <div
-                    style={{
-                      fontSize: 9.5,
-                      fontWeight: 400,
-                      color: '#475569',
-                      marginTop: 1,
-                    }}
-                  >
-                    {item.sub_code}
-                  </div>
-                )}
               </td>
-              <td style={tdItem}>
+              {hasSubcode ? (
+                <td
+                  style={{ ...tdItem, ...wrapCell, textAlign: 'center' }}
+                  className="whitespace-normal break-words"
+                >
+                  {item.sub_code?.trim() || '-'}
+                </td>
+              ) : null}
+              <td style={{ ...tdItem, ...wrapCell }}>
                 <div style={{ lineHeight: 1.35 }}>{item.part_name}</div>
               </td>
-              <td style={{ ...tdItem, textAlign: 'center', width: 34 }}>
+              <td
+                style={{
+                  ...tdItem,
+                  padding: hasSubcode ? '5px 3px' : tdItem.padding,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {item.qty}
               </td>
-              <td style={{ ...tdItem, textAlign: 'left', width: 36 }}>
+              <td
+                style={{
+                  ...tdItem,
+                  padding: hasSubcode ? '5px 3px' : tdItem.padding,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {item.unit}
               </td>
               <td style={{ ...tdItem, whiteSpace: 'nowrap' }}>
@@ -311,9 +356,9 @@ export default function PurchaseOrderPrintSheet({
         <tfoot>
           {hasPpn && (
             <>
-              <tr>
+              <tr style={{ pageBreakInside: 'avoid' }}>
                 <td
-                  colSpan={6}
+                  colSpan={totalColSpan}
                   style={{
                     ...tdItem,
                     textAlign: 'right',
@@ -331,9 +376,9 @@ export default function PurchaseOrderPrintSheet({
                   </div>
                 </td>
               </tr>
-              <tr>
+              <tr style={{ pageBreakInside: 'avoid' }}>
                 <td
-                  colSpan={6}
+                  colSpan={totalColSpan}
                   style={{
                     ...tdItem,
                     textAlign: 'right',
@@ -353,9 +398,9 @@ export default function PurchaseOrderPrintSheet({
               </tr>
             </>
           )}
-          <tr>
+          <tr style={{ pageBreakInside: 'avoid' }}>
             <td
-              colSpan={6}
+              colSpan={totalColSpan}
               style={{
                 ...tdItem,
                 textAlign: 'right',

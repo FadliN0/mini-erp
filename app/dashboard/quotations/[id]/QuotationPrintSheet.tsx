@@ -32,6 +32,11 @@ const tdItem: React.CSSProperties = {
   fontSize: 11,
   verticalAlign: "middle",
 };
+const wrapCell: React.CSSProperties = {
+  overflowWrap: "anywhere",
+  wordBreak: "break-word",
+  minWidth: 0,
+};
 
 type QuotationPrintSheetProps = {
   quotation: Tables<"quotations">;
@@ -63,6 +68,25 @@ export default function QuotationPrintSheet({
     const diffDays = Math.ceil((end - start) / (1000 * 3600 * 24));
     return diffDays > 0 ? diffDays : 0;
   };
+
+  const hasSubcode = pages.some((page) =>
+    page.some((item) => Boolean(item.sub_code?.trim())),
+  );
+  const colCount = hasSubcode ? 10 : 9;
+  const totalLabelColSpan = hasSubcode ? 8 : 7;
+
+  // Saat 10 kolom (bersubcode), gunakan font 10px & padding horizontal lebih ringkas
+  // agar angka Qty ribuan (1000), Uom (Pcs), Subcode (ban000001), dan Remark (Mitshubisi)
+  // tidak keluar garis atau terpotong aneh di tengah kata.
+  const activeThStyle: React.CSSProperties = hasSubcode
+    ? { ...thStyle, fontSize: 10, padding: "6px 3px" }
+    : thStyle;
+  const activeTdItem: React.CSSProperties = hasSubcode
+    ? { ...tdItem, fontSize: 10, padding: "5px 4px" }
+    : tdItem;
+  const activeTdTight: React.CSSProperties = hasSubcode
+    ? { ...tdItem, fontSize: 10, padding: "5px 2px" }
+    : tdItem;
 
   const francoClean = quotation.franco?.trim() || "";
   const baseNotes = quotation.notes
@@ -285,63 +309,101 @@ export default function QuotationPrintSheet({
                 }}
               >
                 <colgroup>
-                  <col style={{ width: 30 }} />
-                  <col style={{ width: 95 }} />
-                  <col style={{ width: 150 }} />
-                  <col style={{ width: 32 }} />
-                  <col style={{ width: 32 }} />
-                  <col style={{ width: 93 }} />
-                  <col style={{ width: 35 }} />
-                  <col />
-                  <col style={{ width: 73 }} />
+                  {hasSubcode ? (
+                    <>
+                      <col style={{ width: 24 }} />
+                      <col style={{ width: 78 }} />
+                      <col style={{ width: 68 }} />
+                      <col style={{ width: 120 }} />
+                      <col style={{ width: 34 }} />
+                      <col style={{ width: 32 }} />
+                      <col style={{ width: 88 }} />
+                      <col style={{ width: 32 }} />
+                      <col />
+                      <col style={{ width: 66 }} />
+                    </>
+                  ) : (
+                    <>
+                      <col style={{ width: 30 }} />
+                      <col style={{ width: 95 }} />
+                      <col style={{ width: 150 }} />
+                      <col style={{ width: 32 }} />
+                      <col style={{ width: 32 }} />
+                      <col style={{ width: 93 }} />
+                      <col style={{ width: 35 }} />
+                      <col />
+                      <col style={{ width: 73 }} />
+                    </>
+                  )}
                 </colgroup>
                 <thead>
                   <tr>
-                    <th style={thStyle}>No</th>
-                    <th style={thStyle}>Part Number</th>
-                    <th style={thStyle}>Description</th>
-                    <th style={thStyle} colSpan={2}>
+                    <th style={activeThStyle}>No</th>
+                    <th style={activeThStyle}>Part Number</th>
+                    {hasSubcode ? (
+                      <th style={{ ...activeThStyle, ...wrapCell }}>Subcode</th>
+                    ) : null}
+                    <th style={activeThStyle}>Description</th>
+                    <th style={activeThStyle} colSpan={2}>
                       Qty
                     </th>
-                    <th style={thStyle}>Unit Price</th>
-                    <th style={thStyle}>Disc</th>
-                    <th style={thStyle}>Amount (IDR)</th>
-                    <th style={thStyle}>Remark</th>
+                    <th style={activeThStyle}>Unit Price</th>
+                    <th style={activeThStyle}>Disc</th>
+                    <th style={activeThStyle}>Amount (IDR)</th>
+                    <th style={activeThStyle}>Remark</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageItems.map((item, index) => (
-                    <tr key={item.id || `${pageIndex}-${index}`} style={{ pageBreakInside: "avoid" }}>
-                      <td style={{ ...tdItem, textAlign: "center" }}>
+                    <tr
+                      key={item.id || `${pageIndex}-${index}`}
+                      style={{ pageBreakInside: "avoid" }}
+                    >
+                      <td style={{ ...activeTdTight, textAlign: "center" }}>
                         {startNo + index + 1}
                       </td>
                       <td
-                        style={{ ...tdItem, fontWeight: 400 }}
+                        style={{ ...activeTdItem, ...wrapCell, fontWeight: 400 }}
                         className="whitespace-normal break-words"
                       >
                         <div>{item.part_code || item.products?.part_code}</div>
-                        {item.sub_code && (
-                          <div
-                            style={{
-                              fontSize: 9.5,
-                              color: "#475569",
-                              marginTop: 1,
-                            }}
-                          >
-                            {item.sub_code}
-                          </div>
-                        )}
                       </td>
-                      <td style={tdItem}>
+                      {hasSubcode ? (
+                        <td
+                          style={{
+                            ...activeTdItem,
+                            ...wrapCell,
+                            textAlign: "center",
+                          }}
+                          className="whitespace-normal break-words"
+                        >
+                          {item.sub_code?.trim() || "-"}
+                        </td>
+                      ) : null}
+                      <td style={activeTdItem}>
                         <div style={{ lineHeight: 1.35 }}>
                           {item.part_name || item.products?.part_name}
                         </div>
                       </td>
-                      <td style={{ ...tdItem, textAlign: "center" }}>{item.qty}</td>
-                      <td style={{ ...tdItem, textAlign: "left" }}>
+                      <td
+                        style={{
+                          ...activeTdTight,
+                          textAlign: "center",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {item.qty}
+                      </td>
+                      <td
+                        style={{
+                          ...activeTdTight,
+                          textAlign: "center",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {item.unit || item.products?.unit}
                       </td>
-                      <td style={{ ...tdItem, whiteSpace: "nowrap" }}>
+                      <td style={{ ...activeTdItem, whiteSpace: "nowrap" }}>
                         <div
                           style={{
                             display: "flex",
@@ -352,13 +414,23 @@ export default function QuotationPrintSheet({
                           <span>{item.unit_price?.toLocaleString("id-ID")}</span>
                         </div>
                       </td>
-                      <td style={{ ...tdItem, textAlign: "center" }}>
+                      <td
+                        style={{
+                          ...activeTdTight,
+                          textAlign: "center",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {item.discount
                           ? `${String(item.discount).replace(".", ",")}%`
                           : ""}
                       </td>
                       <td
-                        style={{ ...tdItem, whiteSpace: "nowrap", fontWeight: 400 }}
+                        style={{
+                          ...activeTdItem,
+                          whiteSpace: "nowrap",
+                          fontWeight: 400,
+                        }}
                       >
                         <div
                           style={{
@@ -371,7 +443,11 @@ export default function QuotationPrintSheet({
                         </div>
                       </td>
                       <td
-                        style={{ ...tdItem, textAlign: "center" }}
+                        style={{
+                          ...activeTdItem,
+                          ...wrapCell,
+                          textAlign: "center",
+                        }}
                         className="whitespace-normal break-words"
                       >
                         {item.remark || item.products?.remark || ""}
@@ -382,8 +458,8 @@ export default function QuotationPrintSheet({
                   {/* Baris kosong pengisi agar tabel terlihat proporsional */}
                   {Array.from({ length: emptyRowsCount }).map((_, i) => (
                     <tr key={`empty-${pageIndex}-${i}`}>
-                      {[...Array(9)].map((_, j) => (
-                        <td key={j} style={{ ...tdItem, height: 22 }} />
+                      {Array.from({ length: colCount }).map((_, j) => (
+                        <td key={j} style={{ ...activeTdItem, height: 22 }} />
                       ))}
                     </tr>
                   ))}
@@ -395,9 +471,9 @@ export default function QuotationPrintSheet({
                         <>
                           <tr style={{ pageBreakInside: "avoid" }}>
                             <td
-                              colSpan={7}
+                              colSpan={totalLabelColSpan}
                               style={{
-                                ...tdItem,
+                                ...activeTdItem,
                                 textAlign: "right",
                                 fontWeight: 700,
                                 border: "none",
@@ -408,7 +484,7 @@ export default function QuotationPrintSheet({
                             </td>
                             <td
                               style={{
-                                ...tdItem,
+                                ...activeTdItem,
                                 fontWeight: 700,
                                 whiteSpace: "nowrap",
                                 borderTop: "1px solid #bbb",
@@ -430,9 +506,9 @@ export default function QuotationPrintSheet({
                           </tr>
                           <tr style={{ pageBreakInside: "avoid" }}>
                             <td
-                              colSpan={7}
+                              colSpan={totalLabelColSpan}
                               style={{
-                                ...tdItem,
+                                ...activeTdItem,
                                 textAlign: "right",
                                 fontWeight: 700,
                                 border: "none",
@@ -442,7 +518,7 @@ export default function QuotationPrintSheet({
                             </td>
                             <td
                               style={{
-                                ...tdItem,
+                                ...activeTdItem,
                                 fontWeight: 700,
                                 whiteSpace: "nowrap",
                               }}
@@ -463,9 +539,9 @@ export default function QuotationPrintSheet({
                       )}
                       <tr style={{ pageBreakInside: "avoid" }}>
                         <td
-                          colSpan={7}
+                          colSpan={totalLabelColSpan}
                           style={{
-                            ...tdItem,
+                            ...activeTdItem,
                             textAlign: "right",
                             fontWeight: 700,
                             border: "none",
@@ -474,7 +550,11 @@ export default function QuotationPrintSheet({
                           Total
                         </td>
                         <td
-                          style={{ ...tdItem, fontWeight: 700, whiteSpace: "nowrap" }}
+                          style={{
+                            ...activeTdItem,
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                          }}
                         >
                           <div
                             style={{ display: "flex", justifyContent: "space-between" }}
