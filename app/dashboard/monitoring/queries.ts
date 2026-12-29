@@ -9,6 +9,7 @@ import {
   computeMonthlyCashIn,
   computeMonthlyOmset,
   computeReceivablesAsOf,
+  computeYearlyOmset,
   toJakartaDateKey,
   unwrapOne,
 } from '@/lib/reporting';
@@ -163,8 +164,12 @@ export type MonitoringData = {
   todayISO: string;
   currentMonthKey: string;
   kpi: {
+    currentYear: number;
+    currentMonth: number;
     omsetBulanIni: number;
     targetBulanIni: number;
+    omsetTahunIni: number;
+    targetTahunIni: number;
     cashInBulanIni: number;
     totalPiutang: number;
     totalOverdue: number;
@@ -260,10 +265,8 @@ export async function fetchMonitoringData(
       .limit(1000),
     supabase
       .from('company_targets')
-      .select('target_amount')
-      .eq('month', currentMonth)
-      .eq('year', currentYear)
-      .maybeSingle(),
+      .select('month, target_amount')
+      .eq('year', currentYear),
   ]);
 
   const salesOrders = soRes.data ?? [];
@@ -272,7 +275,14 @@ export async function fetchMonitoringData(
   const payments = payRes.data ?? [];
   const purchases = purRes.data ?? [];
   const sentQuotations = qoRes.data ?? [];
-  const targetBulanIni = Number(targetRes.data?.target_amount ?? 0);
+  const targetRows = targetRes.data ?? [];
+  const targetBulanIni = Number(
+    targetRows.find((r) => r.month === currentMonth)?.target_amount ?? 0,
+  );
+  const targetTahunIni = Number(
+    targetRows.find((r) => r.month === 0)?.target_amount ?? 0,
+  );
+  const omsetTahunIni = computeYearlyOmset(invoices, currentYear);
 
   // Deteksi eksplisit bila data melampaui batas muat agar tidak terjadi pemotongan senyap
   const truncationWarnings: string[] = [];
@@ -801,8 +811,12 @@ export async function fetchMonitoringData(
     todayISO,
     currentMonthKey,
     kpi: {
+      currentYear,
+      currentMonth,
       omsetBulanIni,
       targetBulanIni,
+      omsetTahunIni,
+      targetTahunIni,
       cashInBulanIni,
       totalPiutang,
       totalOverdue,

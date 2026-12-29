@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { fmtDateID, fmtRpCompact } from '@/lib/format';
 import PageHeader from '@/components/ui/PageHeader';
+import AnnualTargetBanner from '@/components/AnnualTargetBanner';
 import { StatusBadge } from '@/components/ui/status-badges';
 import type { MonitoringData } from './queries';
 import type { MonitoringTab, OrderAlertFilter } from './tabs/shared';
@@ -246,6 +247,15 @@ export default function MonitoringClient({
           </div>
         </div>
       ) : null}
+
+      {/* BANNER TARGET TAHUNAN PERUSAHAAN (DEPAN MATA) */}
+      <AnnualTargetBanner
+        year={data.kpi.currentYear}
+        currentMonth={data.kpi.currentMonth}
+        annualTarget={data.kpi.targetTahunIni}
+        annualActual={data.kpi.omsetTahunIni}
+        canEdit
+      />
 
       {/* STRIP RINGKASAN KPI BULAN INI (1 WADAH TERPADU) */}
       <section

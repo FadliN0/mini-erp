@@ -20,6 +20,7 @@ import { fmtDateID, fmtRp, fmtRpCompact } from '@/lib/format';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import CustomerAvatar from '@/components/ui/CustomerAvatar';
+import AnnualTargetBanner from '@/components/AnnualTargetBanner';
 import { StatusBadge } from '@/components/ui/status-badges';
 import {
   AgingStackedBar,
@@ -38,6 +39,11 @@ interface Props {
   monitoringAlerts?: MonitoringSummaryAlerts | null;
   kpi: {
     omsetBulanIni: number;
+    targetBulanIni: number;
+    omsetTahunIni: number;
+    targetTahunIni: number;
+    currentYear: number;
+    currentMonth: number;
     uangMasukBulanIni: number;
     piutangBeredar: number;
     pesananAktif: number;
@@ -128,6 +134,15 @@ export default function DashboardClient({
         }
       />
 
+      {/* ─── BANNER TARGET TAHUNAN PERUSAHAAN (DEPAN MATA) ─── */}
+      <AnnualTargetBanner
+        year={kpi.currentYear}
+        currentMonth={kpi.currentMonth}
+        annualTarget={kpi.targetTahunIni}
+        annualActual={kpi.omsetTahunIni}
+        canEdit={userRole === 'atasan' || userRole === 'superadmin'}
+      />
+
       {/* ─── LANTAI 1: 4 KARTU KPI FLAT ERP + SPARKLINE ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Omset Bulan Ini */}
@@ -147,9 +162,23 @@ export default function DashboardClient({
           </div>
           <div className="space-y-1">
             <KpiSparkline values={omsetSpark} color="#2563eb" />
-            <p className="text-[11px] text-slate-600">
-              Total invoice aktif diterbitkan bulan berjalan
-            </p>
+            {kpi.targetBulanIni > 0 ? (
+              <p className="text-[11px] text-slate-600 tabular-nums">
+                Target bulan ini:{' '}
+                <strong className="text-slate-800">
+                  {fmtRpCompact(kpi.targetBulanIni)}
+                </strong>{' '}
+                (
+                <span className="font-bold text-blue-700">
+                  {Math.round((kpi.omsetBulanIni / kpi.targetBulanIni) * 100)}%
+                </span>
+                )
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-600">
+                Total invoice aktif diterbitkan bulan berjalan
+              </p>
+            )}
           </div>
         </div>
 

@@ -1,7 +1,11 @@
 // app/dashboard/customer-targets/page.tsx
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabaseServer';
-import { computeOmsetByCustomer, toMonthKey } from '@/lib/reporting';
+import {
+  computeOmsetByCustomer,
+  computeYearlyOmset,
+  toMonthKey,
+} from '@/lib/reporting';
 import TargetManagementClient from './TargetClient';
 
 export const dynamic = 'force-dynamic';
@@ -43,15 +47,13 @@ export default async function TargetManagementPage({
       ? parsedYear
       : now.getFullYear();
 
-  // 4 query mandiri → jalankan bersamaan (omset memakai tabel invoices via lib/reporting.ts)
-  const [compTargetRes, customersRes, custTargetsRes, invoicesRes] =
+  // 4 query mandiri -> jalankan bersamaan (omset memakai tabel invoices via lib/reporting.ts)
+  const [compTargetsYearRes, customersRes, custTargetsRes, invoicesRes] =
     await Promise.all([
       supabase
         .from('company_targets')
         .select('*')
-        .eq('month', currentMonth)
-        .eq('year', currentYear)
-        .maybeSingle(),
+        .eq('year', currentYear),
       supabase
         .from('customers')
         .select('id, company_name, is_active')
@@ -68,13 +70,28 @@ export default async function TargetManagementPage({
         .limit(5000),
     ]);
 
-  const compTarget = compTargetRes.data;
+  const compTargetsYear = compTargetsYearRes.data ?? [];
+  const compTarget = compTargetsYear.find((t) => t.month === currentMonth);
+  const annualTargetRow = compTargetsYear.find((t) => t.month === 0);
+  const monthlyRows = compTargetsYear.filter(
+    (t) => t.month >= 1 && t.month <= 12 && Number(t.target_amount || 0) > 0,
+  );
+  const totalMonthlyTargetsInYear = monthlyRows.reduce(
+    (sum, t) => sum + Number(t.target_amount || 0),
+    0,
+  );
+  const filledMonthsCount = monthlyRows.length;
+
   const customers = customersRes.data;
   const custTargets = custTargetsRes.data;
   const monthKey = toMonthKey(currentYear, currentMonth);
   const omsetByCustomer = computeOmsetByCustomer(
     invoicesRes.data ?? [],
     monthKey,
+  );
+  const companyActualYear = computeYearlyOmset(
+    invoicesRes.data ?? [],
+    currentYear,
   );
 
   const initialCustomerData =
@@ -103,6 +120,10 @@ export default async function TargetManagementPage({
       initialMonth={currentMonth}
       initialYear={currentYear}
       initialCompanyTarget={Number(compTarget?.target_amount || 0)}
+      initialAnnualTarget={Number(annualTargetRow?.target_amount || 0)}
+      initialAnnualActual={companyActualYear}
+      totalMonthlyTargetsInYear={totalMonthlyTargetsInYear}
+      filledMonthsCount={filledMonthsCount}
       initialCustomerData={initialCustomerData}
     />
   );

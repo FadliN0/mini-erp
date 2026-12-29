@@ -103,6 +103,16 @@ export function computeMonthlyOmset(
 }
 
 /**
+ * Omset tahunan (YTD / satu tahun kalender YYYY) berdasarkan tanggal terbit invoice.
+ */
+export function computeYearlyOmset(
+  invoices: ReportingInvoiceLike[],
+  year: number,
+): number {
+  return computeMonthlyOmset(invoices, `${year}-`);
+}
+
+/**
  * Omset per pelanggan untuk bulan tertentu (YYYY-MM) — dipakai Target & KPI.
  */
 export function computeOmsetByCustomer(

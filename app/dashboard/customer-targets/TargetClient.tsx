@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   getCustomerHistoryAction,
+  saveCompanyAnnualTargetAction,
   saveCompanyTargetAction,
   saveCustomerTargetAction,
 } from './actions';
@@ -39,6 +40,10 @@ interface Props {
   initialMonth: number;
   initialYear: number;
   initialCompanyTarget: number;
+  initialAnnualTarget: number;
+  initialAnnualActual: number;
+  totalMonthlyTargetsInYear: number;
+  filledMonthsCount: number;
   initialCustomerData: CustomerTargetData[];
 }
 
@@ -428,18 +433,26 @@ export default function TargetManagementClient({
   initialMonth,
   initialYear,
   initialCompanyTarget,
+  initialAnnualTarget,
+  initialAnnualActual,
+  totalMonthlyTargetsInYear,
+  filledMonthsCount,
   initialCustomerData,
 }: Props) {
   const router = useRouter();
   const toast = useToast();
 
   const [savingCompany, setSavingCompany] = useState(false);
+  const [savingAnnual, setSavingAnnual] = useState(false);
   const [savingCustId, setSavingCustId] = useState<string | null>(null);
   const [isChangingPeriod, startPeriodTransition] = useTransition();
 
-  // Input target perusahaan
+  // Input target perusahaan (bulanan & tahunan)
   const [compInputVal, setCompInputVal] = useState(
     initialCompanyTarget > 0 ? String(initialCompanyTarget) : '',
+  );
+  const [annualInputVal, setAnnualInputVal] = useState(
+    initialAnnualTarget > 0 ? String(initialAnnualTarget) : '',
   );
   const [yearInputVal, setYearInputVal] = useState(String(initialYear));
 
@@ -448,6 +461,12 @@ export default function TargetManagementClient({
       initialCompanyTarget > 0 ? String(initialCompanyTarget) : '',
     );
   }, [initialCompanyTarget, initialMonth, initialYear]);
+
+  useEffect(() => {
+    setAnnualInputVal(
+      initialAnnualTarget > 0 ? String(initialAnnualTarget) : '',
+    );
+  }, [initialAnnualTarget, initialYear]);
 
   useEffect(() => {
     setYearInputVal(String(initialYear));
@@ -529,6 +548,12 @@ export default function TargetManagementClient({
   );
   const gap = initialCompanyTarget - companyActual;
 
+  const annualPercent =
+    initialAnnualTarget > 0
+      ? (initialAnnualActual / initialAnnualTarget) * 100
+      : 0;
+  const annualGap = initialAnnualTarget - initialAnnualActual;
+
   const counts = useMemo(() => {
     let achieved = 0;
     let on_track = 0;
@@ -607,6 +632,33 @@ export default function TargetManagementClient({
   const compDirty =
     Number.isFinite(compNumericVal) && compNumericVal !== initialCompanyTarget;
 
+  const annualNumericVal =
+    annualInputVal.trim() === '' ? 0 : Number(annualInputVal);
+  const annualDirty =
+    Number.isFinite(annualNumericVal) &&
+    annualNumericVal !== initialAnnualTarget;
+
+  const saveAnnualTarget = async (val: string) => {
+    const num = val.trim() === '' ? 0 : Number(val.trim());
+    if (!Number.isFinite(num) || num < 0) {
+      toast.error('Nilai target tahunan perusahaan tidak valid.', 'Validasi');
+      return;
+    }
+    setSavingAnnual(true);
+    try {
+      await saveCompanyAnnualTargetAction(initialYear, num);
+      toast.success(
+        `Target tahunan perusahaan ${initialYear} disimpan (${fmtRp(num)}).`,
+        'Target Tahunan Tersimpan',
+      );
+      router.refresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err), 'Gagal Menyimpan Target Tahunan');
+    } finally {
+      setSavingAnnual(false);
+    }
+  };
+
   const saveCompTarget = async (val: string) => {
     const num = val.trim() === '' ? 0 : Number(val.trim());
     if (!Number.isFinite(num) || num < 0) {
@@ -652,6 +704,51 @@ export default function TargetManagementClient({
   };
 
   const periodLabel = `${MONTH_NAMES[initialMonth - 1]} ${initialYear}`;
+  const annualClampedMonth = Math.min(Math.max(initialMonth, 1), 12);
+  const annualTimeElapsedPct = Math.round((annualClampedMonth / 12) * 100);
+  const annualMonthsRemaining = Math.max(1, 12 - annualClampedMonth + 1);
+  const annualAvgNeeded =
+    annualGap > 0 ? Math.ceil(annualGap / annualMonthsRemaining) : 0;
+  const annualAccentBorder =
+    initialAnnualTarget <= 0
+      ? 'border-l-slate-400'
+      : annualPercent >= 100
+        ? 'border-l-emerald-600'
+        : annualPercent >= 75
+          ? 'border-l-amber-500'
+          : 'border-l-blue-600';
+  const annualBarClass =
+    initialAnnualTarget <= 0
+      ? 'bg-slate-300'
+      : annualPercent >= 100
+        ? 'bg-emerald-500'
+        : annualPercent >= 75
+          ? 'bg-amber-500'
+          : 'bg-blue-600';
+  const annualPctClass =
+    initialAnnualTarget <= 0
+      ? 'text-slate-500'
+      : annualPercent >= 100
+        ? 'text-emerald-700'
+        : annualPercent >= 75
+          ? 'text-amber-700'
+          : 'text-blue-700';
+  const annualBadgeClass =
+    initialAnnualTarget <= 0
+      ? 'bg-slate-100 text-slate-700 ring-slate-500/20'
+      : annualPercent >= 100
+        ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+        : annualPercent >= 75
+          ? 'bg-amber-50 text-amber-800 ring-amber-600/20'
+          : 'bg-blue-50 text-blue-700 ring-blue-600/20';
+  const annualBadgeLabel =
+    initialAnnualTarget <= 0
+      ? 'Belum Diatur'
+      : annualPercent >= 100
+        ? 'Target Tercapai'
+        : annualPercent >= 75
+          ? 'Mendekati Target'
+          : 'Perlu Dorongan';
 
   return (
     <div className="space-y-6 max-w-[1500px] mx-auto pb-12 animate-in fade-in duration-500">
@@ -661,10 +758,10 @@ export default function TargetManagementClient({
           <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
             Target &amp; KPI
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Kelola target omzet bulanan perusahaan &amp; pelanggan serta pantau
-            pencapaian periode{' '}
-            <strong className="text-slate-700">{periodLabel}</strong> (
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+            Kelola target omzet bulanan &amp; tahunan perusahaan serta pelanggan
+            untuk periode{' '}
+            <strong className="text-slate-800">{periodLabel}</strong> (
             {customerData.length} pelanggan).
           </p>
         </div>
@@ -768,12 +865,209 @@ export default function TargetManagementClient({
         </div>
       </div>
 
-      {/* ── STRIP 4 KARTU KPI UTAMA ── */}
+      {/* ── PANEL UTAMA TARGET TAHUNAN PERUSAHAAN (DEPAN MATA) ── */}
+      <section
+        aria-label={`Target Tahunan Perusahaan ${initialYear}`}
+        className={`bg-white rounded-2xl border border-slate-200 border-l-4 ${annualAccentBorder} p-5 sm:p-6 shadow-sm space-y-4`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900">
+                Target Tahunan Perusahaan {initialYear}
+              </h2>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ring-1 ring-inset ${annualBadgeClass}`}
+              >
+                {annualBadgeLabel}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Realisasi omzet kumulatif Jan - Des {initialYear} (YTD). Target
+              ini juga langsung tampil di Dashboard Utama dan Monitoring
+              Eksekutif.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[420px]">
+            <div className="flex-1">
+              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/15 px-3.5 py-2 transition-all">
+                <span className="text-xs font-bold text-slate-600 mr-2 select-none">
+                  Rp
+                </span>
+                <CurrencyInput
+                  hidePrefix
+                  aria-label={`Target tahunan perusahaan ${initialYear}`}
+                  value={annualInputVal}
+                  placeholder="Masukkan target tahunan..."
+                  onValueChange={(_num, digits) => setAnnualInputVal(digits)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      e.keyCode !== 229
+                    ) {
+                      e.preventDefault();
+                      void saveAnnualTarget(annualInputVal);
+                    }
+                  }}
+                  className="w-full bg-transparent text-sm sm:text-base font-extrabold text-slate-900 placeholder:text-slate-400 outline-none"
+                />
+              </div>
+              {annualDirty &&
+              Number.isFinite(annualNumericVal) &&
+              annualNumericVal >= 0 ? (
+                <div className="text-[11px] font-semibold text-blue-700 mt-1 px-1 tabular-nums">
+                  Pratinjau: {fmtRp(annualNumericVal)}
+                </div>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void saveAnnualTarget(annualInputVal)}
+              disabled={savingAnnual || !annualDirty}
+              className="btn-primary min-h-[44px] sm:min-h-[42px] text-sm py-2.5 px-5 shrink-0"
+            >
+              {savingAnnual ? 'Menyimpan...' : 'Simpan Target Tahunan'}
+            </button>
+          </div>
+        </div>
+
+        {/* Angka Realisasi YTD vs Target + Persentase Besar */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-3 border-t border-slate-100">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <span
+              className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 tabular-nums"
+              title={fmtRp(initialAnnualActual)}
+            >
+              {fmtRp(initialAnnualActual)}
+            </span>
+            <span
+              className="text-xs sm:text-sm font-semibold text-slate-600 tabular-nums"
+              title={
+                initialAnnualTarget > 0 ? fmtRp(initialAnnualTarget) : undefined
+              }
+            >
+              {initialAnnualTarget > 0
+                ? `/ target ${fmtRp(initialAnnualTarget)}`
+                : '(Target tahunan belum diatur)'}
+            </span>
+          </div>
+
+          <div
+            className={`text-2xl sm:text-3xl font-black tabular-nums leading-none ${annualPctClass}`}
+          >
+            {initialAnnualTarget > 0 ? `${annualPercent.toFixed(1)}%` : '-'}
+          </div>
+        </div>
+
+        {/* Progress Bar Tahunan + Penanda Kuartal & Bulan */}
+        <div className="space-y-2.5">
+          <div className="relative">
+            <div
+              role="progressbar"
+              aria-label={`Pencapaian target tahunan ${initialYear}`}
+              aria-valuenow={
+                initialAnnualTarget > 0 ? Math.round(annualPercent) : 0
+              }
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-3 w-full rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/80 overflow-hidden"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${annualBarClass}`}
+                style={{
+                  width: `${
+                    initialAnnualTarget > 0
+                      ? Math.min(Math.max(annualPercent, 0), 100)
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <div
+              aria-hidden="true"
+              className="absolute inset-y-0 left-1/4 w-px bg-white/80 pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-y-0 left-1/2 w-px bg-white/80 pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-y-0 left-3/4 w-px bg-white/80 pointer-events-none"
+            />
+            {initialAnnualTarget > 0 &&
+            annualTimeElapsedPct > 0 &&
+            annualTimeElapsedPct < 100 ? (
+              <div
+                title={`Posisi bulan dipilih: Bulan ${annualClampedMonth}/12 (${annualTimeElapsedPct}%)`}
+                className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-slate-800 rounded-full pointer-events-none"
+                style={{ left: `${annualTimeElapsedPct}%` }}
+              />
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 pt-2 border-t border-slate-100 text-xs tabular-nums">
+            <div>
+              <span className="text-slate-500 font-medium">Sisa Target: </span>
+              {initialAnnualTarget <= 0 ? (
+                <span className="text-slate-600 font-semibold">
+                  Belum diatur
+                </span>
+              ) : annualGap > 0 ? (
+                <strong className="text-slate-900">
+                  {fmtRpCompact(annualGap)}
+                </strong>
+              ) : (
+                <strong className="text-emerald-700">
+                  Terlampaui +{fmtRpCompact(Math.abs(annualGap))}
+                </strong>
+              )}
+            </div>
+
+            <div className="sm:text-center">
+              {initialAnnualTarget > 0 && annualGap > 0 ? (
+                <>
+                  <span className="text-slate-500 font-medium">
+                    Butuh rata-rata:{' '}
+                  </span>
+                  <strong className="text-slate-900">
+                    {fmtRpCompact(annualAvgNeeded)}/bln
+                  </strong>
+                  <span className="text-slate-500">
+                    {' '}
+                    ({annualMonthsRemaining} bln tersisa)
+                  </span>
+                </>
+              ) : initialAnnualTarget > 0 ? (
+                <span className="text-emerald-700 font-semibold">
+                  Target tahunan sudah terpenuhi
+                </span>
+              ) : (
+                <span className="text-slate-500">
+                  Isi nominal di atas lalu klik Simpan
+                </span>
+              )}
+            </div>
+
+            <div className="sm:text-right text-slate-600">
+              Akumulasi target bulanan ({filledMonthsCount}/12 bln):{' '}
+              <strong className="text-slate-900">
+                {fmtRpCompact(totalMonthlyTargetsInYear)}
+              </strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── STRIP 4 KARTU KPI BULANAN ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* 1. Target Perusahaan */}
+        {/* 1. Target Perusahaan Bulanan */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Target Perusahaan
+            Target Bulanan ({MONTH_SHORT[initialMonth - 1]})
           </div>
           <div
             className="text-2xl font-black text-slate-900 tabular-nums"
@@ -968,7 +1262,7 @@ export default function TargetManagementClient({
             type="button"
             onClick={() => void saveCompTarget(compInputVal)}
             disabled={savingCompany || !compDirty}
-            className="btn-primary text-sm py-2.5 px-5 shrink-0"
+            className="btn-primary min-h-[44px] sm:min-h-[40px] text-sm py-2.5 px-5 shrink-0"
           >
             {savingCompany ? 'Menyimpan...' : 'Simpan Target'}
           </button>

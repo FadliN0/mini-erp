@@ -5,6 +5,7 @@ import {
   computeMonthlyCashIn,
   computeMonthlyOmset,
   computeReceivablesAsOf,
+  computeYearlyOmset,
   isActiveInvoiceStatus,
   toJakartaDateKey,
   toMonthKey,
@@ -63,6 +64,7 @@ export default async function DashboardHome() {
     { data: custLogoRows },
     { data: invoiceRows },
     { data: paymentRows },
+    { data: companyTargetRows },
   ] = await Promise.all([
     supabase
       .from('v_transaction_lifecycle')
@@ -85,6 +87,10 @@ export default async function DashboardHome() {
       .from('payments')
       .select('id, invoice_id, amount_paid, payment_date')
       .limit(10000),
+    supabase
+      .from('company_targets')
+      .select('month, target_amount')
+      .eq('year', currentYear),
   ]);
 
   if (error) console.error('Error fetching dashboard data:', error);
@@ -109,8 +115,17 @@ export default async function DashboardHome() {
 
   // Definisi angka bersama dari lib/reporting.ts (sama persis dengan Monitoring & KPI)
   const omsetBulanIni = computeMonthlyOmset(invoices, currentMonthKey);
+  const omsetTahunIni = computeYearlyOmset(invoices, currentYear);
   const uangMasukBulanIni = computeMonthlyCashIn(payments, currentMonthKey);
   const receivables = computeReceivablesAsOf(invoices, payments, todayISO);
+
+  const targetRows = companyTargetRows ?? [];
+  const targetBulanIni = Number(
+    targetRows.find((r) => r.month === currentMonth)?.target_amount ?? 0,
+  );
+  const targetTahunIni = Number(
+    targetRows.find((r) => r.month === 0)?.target_amount ?? 0,
+  );
 
   // Bangun 6 bulan terakhir untuk grafik tren & sparkline
   const monthNames = [
@@ -226,6 +241,11 @@ export default async function DashboardHome() {
 
   const kpi = {
     omsetBulanIni,
+    targetBulanIni,
+    omsetTahunIni,
+    targetTahunIni,
+    currentYear,
+    currentMonth,
     uangMasukBulanIni,
     piutangBeredar: receivables.totals.total,
     pesananAktif: pesanan,

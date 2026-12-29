@@ -525,12 +525,18 @@ export default function EditQuotationClient({
         </div>
 
         {/* SECTION 3: FOOTER (Catatan & Grand Total) */}
-        <div className="card-modern p-6 md:p-8 flex flex-col md:flex-row gap-8 bg-slate-900 text-white">
+        <div className="card-modern p-6 md:p-8 flex flex-col md:flex-row gap-8">
           <div className="flex-1 space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
+                3. Ketentuan Pengiriman &amp; Catatan
+              </h2>
+            </div>
+
             <div>
               <label
                 htmlFor="edit-qo-franco"
-                className="block text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1.5"
+                className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5"
               >
                 Delivery Term (Franco)
               </label>
@@ -542,7 +548,7 @@ export default function EditQuotationClient({
                 value={franco}
                 onChange={(e) => setFranco(e.target.value)}
                 placeholder="Pilih atau ketik Franco (mis. Franco Site)"
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-200"
+                className="input-modern"
               />
               <datalist id="edit-qo-franco-options">
                 {FRANCO_SUGGESTIONS.map((opt) => (
@@ -554,7 +560,7 @@ export default function EditQuotationClient({
             <div className="space-y-1.5">
               <label
                 htmlFor="edit-qo-notes"
-                className="block text-[10px] font-black text-slate-600 uppercase tracking-widest"
+                className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider"
               >
                 Catatan Penawaran (Notes)
               </label>
@@ -563,60 +569,68 @@ export default function EditQuotationClient({
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-200 resize-none"
+                className="input-modern resize-none"
                 placeholder="Tuliskan Term of Payment, waktu pengiriman, dll..."
               />
             </div>
           </div>
-          <div className="flex-[0.7] flex flex-col justify-end items-start md:items-end gap-4 border-t md:border-t-0 md:border-l border-slate-700 pt-6 md:pt-0 md:pl-8">
-            <div className="w-full flex justify-between items-center gap-4">
-              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
-                Sub Total
-              </span>
-              <span className="text-sm font-bold text-slate-200">
-                Rp {subTotal.toLocaleString("id-ID")}
-              </span>
-            </div>
 
-            <div className="w-full flex justify-between items-center gap-4">
-              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
-                Diskon (Rp)
-              </span>
-              <div className="flex items-center gap-1">
-                <span className="text-sm font-bold text-rose-300">Rp</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={
-                    discountNominal
-                      ? discountNominal.toLocaleString("id-ID")
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, "");
-                    let num = digits ? parseInt(digits, 10) : 0;
-                    if (num > subTotal) num = subTotal; // tidak boleh melebihi sub total
-                    setDiscountNominal(num);
-                  }}
-                  className="w-32 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-right font-bold text-rose-300 focus:ring-2 focus:ring-rose-500 outline-none"
-                />
+          <div className="flex-[0.75] flex flex-col justify-between gap-4 border-t md:border-t-0 md:border-l border-slate-200 pt-6 md:pt-0 md:pl-8">
+            <div className="space-y-3">
+              <div className="w-full flex justify-between items-center gap-4">
+                <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  Sub Total
+                </span>
+                <span className="text-sm font-bold text-slate-800 tabular-nums">
+                  Rp {subTotal.toLocaleString("id-ID")}
+                </span>
+              </div>
+
+              <div className="w-full flex justify-between items-center gap-4">
+                <label
+                  htmlFor="edit-qo-discount"
+                  className="text-xs font-bold text-slate-600 uppercase tracking-wider"
+                >
+                  Diskon (Rp)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-bold text-rose-600">Rp</span>
+                  <input
+                    id="edit-qo-discount"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={
+                      discountNominal
+                        ? discountNominal.toLocaleString("id-ID")
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "");
+                      let num = digits ? parseInt(digits, 10) : 0;
+                      if (num > subTotal) num = subTotal; // tidak boleh melebihi sub total
+                      setDiscountNominal(num);
+                    }}
+                    className="w-36 bg-slate-50 border border-slate-200 focus:bg-white focus:border-rose-400 focus:ring-2 focus:ring-rose-500/20 rounded-xl px-3 py-2 text-sm text-right font-bold text-rose-600 tabular-nums outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="w-full text-left md:text-right border-t border-slate-200 pt-4">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Grand Total
+                </p>
+                <p className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight tabular-nums">
+                  <span className="text-blue-600 mr-1.5">Rp</span>
+                  {grandTotal.toLocaleString("id-ID")}
+                </p>
               </div>
             </div>
 
-            <div className="w-full text-left md:text-right border-t border-slate-700 pt-3">
-              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">
-                Grand Total
-              </p>
-              <p className="text-3xl md:text-4xl font-black text-emerald-400 tracking-tight">
-                <span className="text-emerald-600 mr-1">Rp</span>
-                {grandTotal.toLocaleString("id-ID")}
-              </p>
-            </div>
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-xl font-bold text-sm tracking-wide shadow-lg shadow-blue-900/50 disabled:bg-slate-700 disabled:text-slate-600 transition-all active:scale-95 flex justify-center items-center gap-2"
+              className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white px-8 py-3.5 rounded-xl font-bold text-sm tracking-wide shadow-sm disabled:bg-slate-200 disabled:text-slate-500 transition-colors flex justify-center items-center gap-2"
             >
               {isSaving ? (
                 <>
