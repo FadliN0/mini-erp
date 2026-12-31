@@ -96,6 +96,31 @@ export default async function CustomerDetailPage({
 
   const allSOs = soRes.data ?? [];
   const allInvoices = invRes.data ?? [];
+
+  // Ambil pembayaran aktual dari tabel payments (source of truth konsisten dengan Dashboard & Laporan)
+  const invoiceIds = allInvoices.map((inv) => inv.id);
+  const paidByInvoice = new Map<string, number>();
+  if (invoiceIds.length > 0) {
+    const { data: payRows } = await supabase
+      .from('payments')
+      .select('invoice_id, amount_paid')
+      .in('invoice_id', invoiceIds);
+    for (const p of payRows ?? []) {
+      paidByInvoice.set(
+        p.invoice_id,
+        (paidByInvoice.get(p.invoice_id) ?? 0) + Number(p.amount_paid ?? 0),
+      );
+    }
+  }
+
+  const getEffectivePaid = (inv: (typeof allInvoices)[number]): number => {
+    const st = (inv.status ?? '').toLowerCase();
+    const total = Number(inv.grand_total ?? 0);
+    const fromPayments = paidByInvoice.get(inv.id) ?? 0;
+    const fromColumn = Number(inv.amount_paid ?? 0);
+    const basePaid = Math.max(fromPayments, fromColumn);
+    return st === 'paid' ? Math.max(basePaid, total) : basePaid;
+  };
   const recentQuotations: CustomerDocQuotation[] = (qoRes.data ?? []).map((q) => ({
     id: q.id,
     quotation_number: q.quotation_number,
@@ -140,7 +165,7 @@ export default async function CustomerDetailPage({
     const st = (inv.status ?? '').toLowerCase();
     if (st === 'cancelled' || st === 'canceled') continue;
     const total = Number(inv.grand_total ?? 0);
-    const paid = Number(inv.amount_paid ?? 0);
+    const paid = getEffectivePaid(inv);
     totalBilled += total;
     const balance = Math.max(0, total - paid);
     if (balance > 0) {
@@ -167,7 +192,7 @@ export default async function CustomerDetailPage({
     invoice_number: inv.invoice_number,
     status: inv.status,
     grand_total: Number(inv.grand_total ?? 0),
-    amount_paid: Number(inv.amount_paid ?? 0),
+    amount_paid: getEffectivePaid(inv),
     due_date: inv.due_date,
     created_at: inv.created_at,
     payment_category: inv.payment_category,

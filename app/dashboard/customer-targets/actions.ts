@@ -86,12 +86,26 @@ export async function getCustomerHistoryAction(custId: string) {
   await requireAtasan();
   const supabase = await createClient()
 
+  // Gunakan tabel invoices non-Cancelled agar 100% konsisten dengan Realisasi Bulan Ini & Laporan Penjualan
   const { data, error } = await supabase
-    .from('v_transaction_lifecycle')
-    .select('invoice_date, payment_status, total_order_value')
+    .from('invoices')
+    .select('created_at, status, grand_total')
     .eq('customer_id', custId)
-    .order('invoice_date', { ascending: false })
+    .neq('status', 'Cancelled')
+    .order('created_at', { ascending: false })
 
   if (error) return { success: false, data: [] }
-  return { success: true, data: data ?? [] }
+
+  const rows = (data ?? [])
+    .filter((inv) => {
+      const st = (inv.status ?? '').toLowerCase()
+      return st !== 'cancelled' && st !== 'canceled'
+    })
+    .map((inv) => ({
+      invoice_date: inv.created_at,
+      payment_status: inv.status,
+      total_order_value: Number(inv.grand_total ?? 0),
+    }))
+
+  return { success: true, data: rows }
 }

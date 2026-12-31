@@ -342,6 +342,7 @@ export default function QuotationDetailClient({
           `Sukses! Dokumen Sales Order ${rpcResult.so_number} berhasil diterbitkan.`,
         );
         setExistingSO({ id: rpcResult.so_id, so_number: rpcResult.so_number });
+        setQuotation((prev) => ({ ...prev, status: "Processed" }));
         setIsPOModalOpen(false);
         router.refresh();
       } else {

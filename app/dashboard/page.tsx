@@ -40,6 +40,8 @@ export default async function DashboardHome() {
     userRole = profile?.role?.toLowerCase() ?? null;
   }
 
+  const canViewTargets = userRole === 'atasan' || userRole === 'superadmin';
+
   let monitoringAlerts: MonitoringSummaryAlerts | null = null;
   if (
     userRole === 'admin' ||
@@ -87,10 +89,12 @@ export default async function DashboardHome() {
       .from('payments')
       .select('id, invoice_id, amount_paid, payment_date')
       .limit(10000),
-    supabase
-      .from('company_targets')
-      .select('month, target_amount')
-      .eq('year', currentYear),
+    canViewTargets
+      ? supabase
+          .from('company_targets')
+          .select('month, target_amount')
+          .eq('year', currentYear)
+      : Promise.resolve({ data: [] as Array<{ month: number; target_amount: number | null }> }),
   ]);
 
   if (error) console.error('Error fetching dashboard data:', error);
@@ -119,13 +123,13 @@ export default async function DashboardHome() {
   const uangMasukBulanIni = computeMonthlyCashIn(payments, currentMonthKey);
   const receivables = computeReceivablesAsOf(invoices, payments, todayISO);
 
-  const targetRows = companyTargetRows ?? [];
-  const targetBulanIni = Number(
-    targetRows.find((r) => r.month === currentMonth)?.target_amount ?? 0,
-  );
-  const targetTahunIni = Number(
-    targetRows.find((r) => r.month === 0)?.target_amount ?? 0,
-  );
+  const targetRows = canViewTargets ? (companyTargetRows ?? []) : [];
+  const targetBulanIni = canViewTargets
+    ? Number(targetRows.find((r) => r.month === currentMonth)?.target_amount ?? 0)
+    : 0;
+  const targetTahunIni = canViewTargets
+    ? Number(targetRows.find((r) => r.month === 0)?.target_amount ?? 0)
+    : 0;
 
   // Bangun 6 bulan terakhir untuk grafik tren & sparkline
   const monthNames = [
@@ -242,7 +246,7 @@ export default async function DashboardHome() {
   const kpi = {
     omsetBulanIni,
     targetBulanIni,
-    omsetTahunIni,
+    omsetTahunIni: canViewTargets ? omsetTahunIni : 0,
     targetTahunIni,
     currentYear,
     currentMonth,

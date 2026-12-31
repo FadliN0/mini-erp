@@ -1,7 +1,7 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Alert';
@@ -247,11 +247,18 @@ export default function ProfileClient({
           </span>
           <div className="h-32 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center p-4">
             {signatureUrl ? (
-              <img
+              <Image
                 src={signatureUrl}
                 alt="Tanda tangan saat ini"
-                className="max-h-24 max-w-full object-contain"
+                width={240}
+                height={96}
+                unoptimized
+                className="h-24 w-auto max-w-full object-contain"
               />
+            ) : signaturePath ? (
+              <p className="text-sm text-amber-700 italic text-center">
+                File tanda tangan tersimpan tidak dapat dimuat. Silakan hapus atau unggah ulang.
+              </p>
             ) : (
               <p className="text-sm text-slate-600 italic">
                 Belum ada tanda tangan yang diunggah.
@@ -305,10 +312,13 @@ export default function ProfileClient({
                 Pratinjau File Baru (Belum Disimpan)
               </span>
               <div className="h-28 rounded-xl border border-blue-200 bg-blue-50/40 flex items-center justify-center p-3">
-                <img
+                <Image
                   src={localPreviewUrl}
                   alt="Pratinjau tanda tangan baru"
-                  className="max-h-20 max-w-full object-contain"
+                  width={200}
+                  height={80}
+                  unoptimized
+                  className="h-20 w-auto max-w-full object-contain"
                 />
               </div>
             </div>

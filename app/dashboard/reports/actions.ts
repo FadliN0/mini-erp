@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireUser } from '@/lib/auth-guards';
+import { requireAtasan, requireUser } from '@/lib/auth-guards';
 import { getErrorMessage } from '@/lib/errors';
 import { todayJakartaISO } from '@/lib/invoice-terms';
 import { diffCalendarDays } from '@/lib/quotation-status';
@@ -348,7 +348,7 @@ export async function fetchPurchasingMarginReportAction(filter: {
 }): Promise<ActionResult<PurchasingMarginReportResult>> {
   const supabase = await createClient();
   try {
-    await requireUser();
+    await requireAtasan();
 
     let purQuery = supabase
       .from('purchases')

@@ -78,7 +78,7 @@ export function KpiSparkline({
 
   return (
     <div className="h-9 w-full" aria-hidden="true">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <AreaChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
           <Area
             type="monotone"
@@ -189,7 +189,7 @@ export function RevenueCashTrendChart({
       ) : (
         <>
           <div className="w-full h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <ComposedChart
                 data={data}
                 margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
@@ -341,7 +341,7 @@ export function CashInByCustomerChart({
             className="w-full"
             style={{ height: Math.max(170, data.length * 28 + 20) }}
           >
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart
                 data={data}
                 layout="vertical"
@@ -540,7 +540,7 @@ export function AgingStackedBar({
       ) : (
         <>
           <div className="w-full h-[46px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart
                 data={chartRows}
                 layout="vertical"

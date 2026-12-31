@@ -144,14 +144,17 @@ export default function InvoicePrintSheets({
                 }}
               >
                 {/* Pastikan src="/logo.png" sesuai dengan path logo di Kop Invoice Anda */}
-                <img
+                <Image
                   src="/logo1.png"
-                  alt="Watermark HJP"
+                  alt=""
+                  aria-hidden="true"
+                  width={550}
+                  height={300}
+                  loading="eager"
                   style={{
                     width: "550px",
                     height: "auto",
                     opacity: 0.2, // Tingkat transparansi watermark (0.08 = 8%)
-
                   }}
                 />
               </div>
@@ -181,9 +184,12 @@ export default function InvoicePrintSheets({
                       <strong>Telp: 0877-4266-1813</strong>
                     </p>
                   </div>
-                  <img
+                  <Image
                     src="/logo1.png"
                     alt="Logo HJP"
+                    width={150}
+                    height={82}
+                    loading="eager"
                     style={{ width: "150px", height: "auto", objectFit: "contain" }}
                   />
                 </div>
@@ -358,6 +364,7 @@ export default function InvoicePrintSheets({
                       alt="Logo"
                       width={100}
                       height={65}
+                      loading="eager"
                       style={ { width: "100%", height: "100%", objectFit: "contain" } }
                     />
                   </div>

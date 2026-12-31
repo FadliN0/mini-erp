@@ -8,13 +8,31 @@ export default async function ReportsPage() {
   const supabase = await createClient();
   const todayISO = todayJakartaISO();
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let userRole: string | null = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+    userRole = profile?.role?.toLowerCase() ?? null;
+  }
+
+  const canViewMargin = userRole === 'atasan' || userRole === 'superadmin';
+
   const [{ data: customers }, { data: vendors }, { data: siteAddrs }] =
     await Promise.all([
       supabase
         .from('customers')
         .select('id, company_name, logo_path')
         .order('company_name'),
-      supabase.from('vendors').select('id, name').order('name'),
+      canViewMargin
+        ? supabase.from('vendors').select('id, name').order('name')
+        : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
       supabase
         .from('customer_addresses')
         .select('id, customer_id, site_code, site_name, complete_address, is_active')
@@ -74,6 +92,7 @@ export default async function ReportsPage() {
       initialVendors={vendors || []}
       initialSites={initialSites}
       todayISO={todayISO}
+      userRole={userRole}
     />
   );
 }

@@ -146,7 +146,12 @@ export default function SalesOrderClient({
       setDeletingId(id);
       startTransition(async () => {
         try {
-          await deleteSalesOrderAction(id);
+          const res = await deleteSalesOrderAction(id);
+          if (res && !res.success) {
+            toast.error(res.error, 'Tidak Dapat Dihapus');
+            return;
+          }
+          toast.success(`Sales Order ${soNumber} berhasil dihapus.`, 'Sukses');
         } catch (err) {
           toast.error(`Gagal menghapus: ${getErrorMessage(err)}`, 'Error');
         } finally {

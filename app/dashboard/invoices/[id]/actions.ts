@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabaseServer';
-import { requireUser, requireAtasan, requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
+import { requireRole, requireAtasan, requireAdmin, requireSuperAdmin } from '@/lib/auth-guards';
 import { revalidatePath } from 'next/cache';
 import { getErrorMessage } from '@/lib/errors';
 import {
@@ -208,9 +208,33 @@ export async function cancelInvoiceAction(
 ): Promise<ActionResult> {
   const supabase = await createClient();
   try {
-    await requireUser();
+    await requireRole(['admin', 'atasan', 'superadmin']);
     if (!reason || !reason.trim()) {
       throw new Error('Alasan pembatalan wajib diisi.');
+    }
+
+    const [{ data: inv, error: invErr }, { count: paymentCount, error: payErr }] =
+      await Promise.all([
+        supabase
+          .from('invoices')
+          .select('id, status, amount_paid')
+          .eq('id', invoiceId)
+          .single(),
+        supabase
+          .from('payments')
+          .select('id', { count: 'exact', head: true })
+          .eq('invoice_id', invoiceId),
+      ]);
+
+    if (invErr || !inv) {
+      throw new Error('Invoice tidak ditemukan.');
+    }
+    if (payErr) throw payErr;
+
+    if ((paymentCount ?? 0) > 0 || Number(inv.amount_paid ?? 0) > 0) {
+      throw new Error(
+        'Invoice yang sudah memiliki catatan pembayaran tidak dapat dibatalkan. Hapus seluruh pembayaran terlebih dahulu.',
+      );
     }
 
     const { error } = await supabase.rpc('cancel_invoice', {
@@ -231,7 +255,7 @@ export async function updateInvoiceAddressAction(
   newAddressID: string,
 ) {
   try {
-    await requireUser();
+    await requireAdmin();
     const supabase = await createClient();
     // Update address_id di table invoices
     const { error } = await supabase

@@ -62,7 +62,8 @@ export default async function QuotationDetailPage({
     supabase
       .from('quotation_items')
       .select('*, products(*)')
-      .eq('quotation_id', id),
+      .eq('quotation_id', id)
+      .order('id', { ascending: true }),
     supabase.auth.getUser(),
     fetchDocumentChain(supabase, { quotationId: id }),
     fetchDocumentAuditHistory(supabase, id),

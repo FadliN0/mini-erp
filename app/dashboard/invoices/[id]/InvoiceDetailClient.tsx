@@ -209,6 +209,15 @@ export default function InvoiceDetailClient({
 
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!isActionMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsActionMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isActionMenuOpen]);
+
   const [discountInput, setDiscountInput] = useState<number>(
     invoice.discount_amount || 0,
   );
@@ -279,6 +288,7 @@ export default function InvoiceDetailClient({
   const balanceDue = grandTotal - totalPaid;
 
   const isPaid = invoice?.status?.toLowerCase() === "paid";
+  const hasPayments = paymentsHistory.length > 0 || totalPaid > 0;
   const isCancelled =
     invoice?.status?.toLowerCase() === "cancelled" ||
     invoice?.status?.toLowerCase() === "canceled";
@@ -742,7 +752,7 @@ export default function InvoiceDetailClient({
                         onClick={() => setIsActionMenuOpen(false)}
                       />
                       <div className="absolute left-0 sm:left-auto sm:right-0 top-[calc(100%+6px)] z-50 w-56 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 text-xs">
-                        {!isCancelled && (
+                        {canEditDiscount && !isCancelled && (
                           <button
                             type="button"
                             onClick={() => {
@@ -751,7 +761,7 @@ export default function InvoiceDetailClient({
                             }}
                             className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <MapPin className="w-3.5 h-3.5 text-slate-600" />
+                            <MapPin className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                             Ubah Alamat Tagihan
                           </button>
                         )}
@@ -800,14 +810,32 @@ export default function InvoiceDetailClient({
                             <div className="my-1 border-t border-slate-100" />
                             <button
                               type="button"
+                              disabled={hasPayments}
+                              title={
+                                hasPayments
+                                  ? "Hapus seluruh pembayaran terlebih dahulu sebelum membatalkan invoice"
+                                  : undefined
+                              }
                               onClick={() => {
+                                if (hasPayments) return;
                                 setIsActionMenuOpen(false);
                                 setIsCancelModalOpen(true);
                               }}
-                              className="w-full flex items-center gap-2 px-3.5 py-2 font-semibold text-rose-600 hover:bg-rose-50"
+                              className={`w-full flex flex-col items-start gap-0.5 px-3.5 py-2 font-semibold text-left ${
+                                hasPayments
+                                  ? "text-slate-600 bg-slate-50/80 cursor-not-allowed"
+                                  : "text-rose-600 hover:bg-rose-50"
+                              }`}
                             >
-                              <Ban className="w-3.5 h-3.5" />
-                              Batalkan Invoice
+                              <span className="inline-flex items-center gap-2">
+                                <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                                Batalkan Invoice
+                              </span>
+                              {hasPayments && (
+                                <span className="text-[11px] font-normal text-slate-600 pl-5">
+                                  Hapus pembayaran dulu
+                                </span>
+                              )}
                             </button>
                           </>
                         )}
@@ -897,7 +925,7 @@ export default function InvoiceDetailClient({
                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                           Tagihan Kepada (Alamat Billing)
                         </h3>
-                        {!isCancelled && (
+                        {canEditDiscount && !isCancelled && (
                           <button
                             type="button"
                             onClick={() => setIsAddressModalOpen(true)}

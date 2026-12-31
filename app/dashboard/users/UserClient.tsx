@@ -526,50 +526,57 @@ export default function UserClient({
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-2">
-                          {(isSuperAdmin ||
-                            u.role?.toLowerCase() !== 'superadmin') && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditModal(u)}
-                              className="text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                              {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
-                            </button>
-                          )}
+                          {isSuperAdmin ||
+                          u.role?.toLowerCase() !== 'superadmin' ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(u)}
+                                className="text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPasswordModal(u)}
-                            className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-                          >
-                            <svg
-                              className="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                              />
-                            </svg>
-                            Ubah Sandi
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenPasswordModal(u)}
+                                className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                              >
+                                <svg
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                                  />
+                                </svg>
+                                Ubah Sandi
+                              </button>
 
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => setStatusTarget(u)}
-                              className={`text-xs font-bold px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
-                                u.is_banned
-                                  ? 'text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100'
-                                  : 'text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100'
-                              }`}
-                            >
-                              {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
-                            </button>
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() => setStatusTarget(u)}
+                                  className={`text-xs font-bold px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                                    u.is_banned
+                                      ? 'text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100'
+                                      : 'text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100'
+                                  }`}
+                                >
+                                  {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-xs font-semibold text-slate-600 italic">
+                              Khusus Superadmin
+                            </span>
                           )}
                         </div>
                       </td>
@@ -666,50 +673,57 @@ export default function UserClient({
                   </div>
 
                   <div className="flex flex-wrap justify-end items-center gap-2 pt-3 border-t border-slate-100 mt-auto">
-                    {(isSuperAdmin ||
-                      u.role?.toLowerCase() !== 'superadmin') && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(u)}
-                        className="min-h-[44px] sm:min-h-[38px] text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition-colors"
-                      >
-                        {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
-                      </button>
-                    )}
+                    {isSuperAdmin ||
+                    u.role?.toLowerCase() !== 'superadmin' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(u)}
+                          className="min-h-[44px] sm:min-h-[38px] text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition-colors"
+                        >
+                          {isSuperAdmin ? 'Edit Profil' : 'Edit Nama'}
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleOpenPasswordModal(u)}
-                      className="min-h-[44px] sm:min-h-[38px] text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                        />
-                      </svg>
-                      Ubah Sandi
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPasswordModal(u)}
+                          className="min-h-[44px] sm:min-h-[38px] text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5"
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            aria-hidden="true"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                            />
+                          </svg>
+                          Ubah Sandi
+                        </button>
 
-                    {!isSelf && (
-                      <button
-                        type="button"
-                        onClick={() => setStatusTarget(u)}
-                        className={`text-xs font-bold px-3.5 py-2 rounded-lg transition-colors ${
-                          u.is_banned
-                            ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                            : 'text-rose-600 bg-rose-50 hover:bg-rose-100'
-                        }`}
-                      >
-                        {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
-                      </button>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => setStatusTarget(u)}
+                            className={`min-h-[44px] sm:min-h-[38px] text-xs font-bold px-3.5 py-2 rounded-lg transition-colors ${
+                              u.is_banned
+                                ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                : 'text-rose-600 bg-rose-50 hover:bg-rose-100'
+                            }`}
+                          >
+                            {u.is_banned ? 'Aktifkan' : 'Nonaktifkan'}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-600 italic">
+                        Khusus Superadmin
+                      </span>
                     )}
                   </div>
                 </div>

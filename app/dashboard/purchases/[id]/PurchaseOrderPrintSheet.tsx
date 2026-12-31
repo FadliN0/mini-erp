@@ -118,7 +118,8 @@ export default function PurchaseOrderPrintSheet({
             alt="CV. HJP Logo"
             width={110}
             height={60}
-            style={{ height: 'auto', objectFit: 'contain' }}
+            priority
+            style={{ width: '110px', height: 'auto', objectFit: 'contain' }}
           />
         </div>
         <div>

@@ -98,6 +98,7 @@ export default function SalesOrderPrintSheet({
                 alt="CV. HJP Logo"
                 width={120}
                 height={40}
+                priority
                 style={{
                   width: 120,
                   height: "auto",

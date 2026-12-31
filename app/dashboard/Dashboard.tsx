@@ -99,6 +99,7 @@ export default function DashboardClient({
   cashInByCustomer,
   agingTotals,
 }: Props) {
+  const canViewTargets = userRole === 'atasan' || userRole === 'superadmin';
   const omsetSpark = trendData.map((d) => d.omset);
   const cashSpark = trendData.map((d) => d.uangMasuk);
   const piutangSpark = trendData.map((d) => d.piutang);
@@ -134,14 +135,16 @@ export default function DashboardClient({
         }
       />
 
-      {/* ─── BANNER TARGET TAHUNAN PERUSAHAAN (DEPAN MATA) ─── */}
-      <AnnualTargetBanner
-        year={kpi.currentYear}
-        currentMonth={kpi.currentMonth}
-        annualTarget={kpi.targetTahunIni}
-        annualActual={kpi.omsetTahunIni}
-        canEdit={userRole === 'atasan' || userRole === 'superadmin'}
-      />
+      {/* ─── BANNER TARGET TAHUNAN PERUSAHAAN (KHUSUS ATASAN & SUPERADMIN) ─── */}
+      {canViewTargets && (
+        <AnnualTargetBanner
+          year={kpi.currentYear}
+          currentMonth={kpi.currentMonth}
+          annualTarget={kpi.targetTahunIni}
+          annualActual={kpi.omsetTahunIni}
+          canEdit={canViewTargets}
+        />
+      )}
 
       {/* ─── LANTAI 1: 4 KARTU KPI FLAT ERP + SPARKLINE ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -162,7 +165,7 @@ export default function DashboardClient({
           </div>
           <div className="space-y-1">
             <KpiSparkline values={omsetSpark} color="#2563eb" />
-            {kpi.targetBulanIni > 0 ? (
+            {canViewTargets && kpi.targetBulanIni > 0 ? (
               <p className="text-[11px] text-slate-600 tabular-nums">
                 Target bulan ini:{' '}
                 <strong className="text-slate-800">

@@ -131,6 +131,7 @@ export default function ReportsClient({
   initialVendors,
   initialSites = [],
   todayISO,
+  userRole = null,
 }: {
   initialCustomers: Pick<
     Tables<'customers'>,
@@ -139,9 +140,18 @@ export default function ReportsClient({
   initialVendors: Pick<Tables<'vendors'>, 'id' | 'name'>[];
   initialSites?: ReportSiteOption[];
   todayISO: string;
+  userRole?: string | null;
 }) {
   const toast = useToast();
   const monthStart = `${todayISO.slice(0, 7)}-01`;
+  const canViewMargin = userRole === 'atasan' || userRole === 'superadmin';
+  const visibleCatalogItems = useMemo(
+    () =>
+      canViewMargin
+        ? CATALOG_ITEMS
+        : CATALOG_ITEMS.filter((item) => item.id !== 'purchasing-margin'),
+    [canViewMargin],
+  );
 
   const [activeReport, setActiveReport] = useState<ReportCatalogId>('sales');
   const [loading, setLoading] = useState(false);
@@ -345,7 +355,7 @@ export default function ReportsClient({
             onChange={(e) => setActiveReport(e.target.value as ReportCatalogId)}
             className="input-modern min-h-[44px] font-semibold text-slate-900"
           >
-            {CATALOG_ITEMS.map((item) => (
+            {visibleCatalogItems.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title} ({item.dateBasis})
               </option>
@@ -354,8 +364,12 @@ export default function ReportsClient({
         </div>
 
         {/* Katalog Laporan Bernama (Tablet & Desktop >= md) */}
-        <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-          {CATALOG_ITEMS.map((item) => {
+        <div
+          className={`hidden md:grid md:grid-cols-3 lg:grid-cols-4 ${
+            canViewMargin ? 'xl:grid-cols-7' : 'xl:grid-cols-6'
+          } gap-2.5`}
+        >
+          {visibleCatalogItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeReport === item.id;
             return (
@@ -412,8 +426,9 @@ export default function ReportsClient({
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="label-modern">Pelanggan</label>
+              <label htmlFor="sales-customer" className="label-modern">Pelanggan</label>
               <select
+                id="sales-customer"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="input-modern mt-1"
@@ -427,8 +442,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Dari Tgl Invoice</label>
+              <label htmlFor="sales-start-date" className="label-modern">Dari Tgl Invoice</label>
               <input
+                id="sales-start-date"
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -436,8 +452,9 @@ export default function ReportsClient({
               />
             </div>
             <div>
-              <label className="label-modern">Sampai Tgl Invoice</label>
+              <label htmlFor="sales-end-date" className="label-modern">Sampai Tgl Invoice</label>
               <input
+                id="sales-end-date"
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -615,8 +632,9 @@ export default function ReportsClient({
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="label-modern">Pelanggan</label>
+              <label htmlFor="receipts-customer" className="label-modern">Pelanggan</label>
               <select
+                id="receipts-customer"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="input-modern mt-1"
@@ -630,8 +648,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Dari Tgl Bayar</label>
+              <label htmlFor="receipts-start-date" className="label-modern">Dari Tgl Bayar</label>
               <input
+                id="receipts-start-date"
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -639,8 +658,9 @@ export default function ReportsClient({
               />
             </div>
             <div>
-              <label className="label-modern">Sampai Tgl Bayar</label>
+              <label htmlFor="receipts-end-date" className="label-modern">Sampai Tgl Bayar</label>
               <input
+                id="receipts-end-date"
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -802,8 +822,9 @@ export default function ReportsClient({
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="label-modern">Tanggal Potong (As-Of)</label>
+              <label htmlFor="receivables-as-of" className="label-modern">Tanggal Potong (As-Of)</label>
               <input
+                id="receivables-as-of"
                 type="date"
                 value={asOfDate}
                 onChange={(e) => setAsOfDate(e.target.value)}
@@ -811,8 +832,9 @@ export default function ReportsClient({
               />
             </div>
             <div>
-              <label className="label-modern">Pelanggan</label>
+              <label htmlFor="receivables-customer" className="label-modern">Pelanggan</label>
               <select
+                id="receivables-customer"
                 value={customerId}
                 onChange={(e) => handleSelectCustomer(e.target.value)}
                 className="input-modern mt-1"
@@ -826,8 +848,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Site Customer</label>
+              <label htmlFor="receivables-site" className="label-modern">Site Customer</label>
               <select
+                id="receivables-site"
                 value={siteId}
                 onChange={(e) => setSiteId(e.target.value)}
                 className="input-modern mt-1"
@@ -1301,8 +1324,8 @@ export default function ReportsClient({
         </div>
       )}
 
-      {/* ─── 4. PEMBELIAN & MARGIN ─── */}
-      {activeReport === 'purchasing-margin' && (
+      {/* ─── 4. PEMBELIAN & MARGIN (KHUSUS ATASAN & SUPERADMIN) ─── */}
+      {canViewMargin && activeReport === 'purchasing-margin' && (
         <div className="space-y-4">
           <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-blue-900">
             <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
@@ -1317,8 +1340,9 @@ export default function ReportsClient({
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-end">
             <div>
-              <label className="label-modern">Vendor</label>
+              <label htmlFor="margin-vendor" className="label-modern">Vendor</label>
               <select
+                id="margin-vendor"
                 value={vendorId}
                 onChange={(e) => setVendorId(e.target.value)}
                 className="input-modern mt-1"
@@ -1332,8 +1356,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Pelanggan</label>
+              <label htmlFor="margin-customer" className="label-modern">Pelanggan</label>
               <select
+                id="margin-customer"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="input-modern mt-1"
@@ -1347,8 +1372,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Dari Tanggal</label>
+              <label htmlFor="margin-start-date" className="label-modern">Dari Tanggal</label>
               <input
+                id="margin-start-date"
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -1356,8 +1382,9 @@ export default function ReportsClient({
               />
             </div>
             <div>
-              <label className="label-modern">Sampai Tanggal</label>
+              <label htmlFor="margin-end-date" className="label-modern">Sampai Tanggal</label>
               <input
+                id="margin-end-date"
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -1663,8 +1690,9 @@ export default function ReportsClient({
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-end">
               <div>
-                <label className="label-modern">Pilih Pelanggan *</label>
+                <label htmlFor="ledger-customer" className="label-modern">Pilih Pelanggan *</label>
                 <select
+                  id="ledger-customer"
                   value={customerId}
                   onChange={(e) => handleSelectCustomer(e.target.value)}
                   className="input-modern mt-1 font-semibold"
@@ -1678,8 +1706,9 @@ export default function ReportsClient({
                 </select>
               </div>
               <div>
-                <label className="label-modern">Site Customer</label>
+                <label htmlFor="ledger-site" className="label-modern">Site Customer</label>
                 <select
+                  id="ledger-site"
                   value={siteId}
                   onChange={(e) => setSiteId(e.target.value)}
                   disabled={!customerId}
@@ -1694,8 +1723,9 @@ export default function ReportsClient({
                 </select>
               </div>
               <div>
-                <label className="label-modern">Dari Tanggal</label>
+                <label htmlFor="ledger-start-date" className="label-modern">Dari Tanggal</label>
                 <input
+                  id="ledger-start-date"
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -1703,8 +1733,9 @@ export default function ReportsClient({
                 />
               </div>
               <div>
-                <label className="label-modern">Sampai Tanggal</label>
+                <label htmlFor="ledger-end-date" className="label-modern">Sampai Tanggal</label>
                 <input
+                  id="ledger-end-date"
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
@@ -1791,7 +1822,7 @@ export default function ReportsClient({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                      CV. HARMONISINDO JAYA PERKASA
+                      CV HARMONISINDO JAYA PART
                     </p>
                     <h2 className="text-lg font-bold text-slate-900 mt-0.5">
                       Kartu Piutang Pelanggan (Statement of Account)
@@ -1954,8 +1985,9 @@ export default function ReportsClient({
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <div>
-              <label className="label-modern">Filter Kondisi</label>
+              <label htmlFor="trx-condition" className="label-modern">Filter Kondisi</label>
               <select
+                id="trx-condition"
                 value={trxSubType}
                 onChange={(e) =>
                   setTrxSubType(
@@ -1970,8 +2002,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Pelanggan</label>
+              <label htmlFor="trx-customer" className="label-modern">Pelanggan</label>
               <select
+                id="trx-customer"
                 value={customerId}
                 onChange={(e) => handleSelectCustomer(e.target.value)}
                 className="input-modern mt-1"
@@ -1985,8 +2018,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Site Customer</label>
+              <label htmlFor="trx-site" className="label-modern">Site Customer</label>
               <select
+                id="trx-site"
                 value={siteId}
                 onChange={(e) => setSiteId(e.target.value)}
                 className="input-modern mt-1"
@@ -2003,8 +2037,9 @@ export default function ReportsClient({
               </select>
             </div>
             <div>
-              <label className="label-modern">Dari Tgl SO</label>
+              <label htmlFor="trx-start-date" className="label-modern">Dari Tgl SO</label>
               <input
+                id="trx-start-date"
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -2012,8 +2047,9 @@ export default function ReportsClient({
               />
             </div>
             <div>
-              <label className="label-modern">Sampai Tgl SO</label>
+              <label htmlFor="trx-end-date" className="label-modern">Sampai Tgl SO</label>
               <input
+                id="trx-end-date"
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}

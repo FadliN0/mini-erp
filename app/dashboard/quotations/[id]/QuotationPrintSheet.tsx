@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import Image from "next/image";
 import type { Tables } from "@/lib/database.types";
 import type { QuotationItemWithProduct } from "./QuotationDetailClient";
@@ -144,7 +143,8 @@ export default function QuotationPrintSheet({
                     alt="CV. HJP Logo"
                     width={110}
                     height={60}
-                    style={{ height: "auto", objectFit: "contain" }}
+                    loading="eager"
+                    style={{ width: "110px", height: "auto", objectFit: "contain" }}
                   />
                 </div>
                 <div>
@@ -630,20 +630,28 @@ export default function QuotationPrintSheet({
                         }}
                       >
                         {signatureUrl && (
-                          <img
+                          <Image
                             src={signatureUrl}
                             alt="Tanda tangan"
+                            width={140}
+                            height={50}
+                            unoptimized
+                            loading="eager"
                             style={{
                               height: 50,
+                              width: "auto",
                               maxWidth: 140,
                               objectFit: "contain",
                               display: "block",
                             }}
                           />
                         )}
-                        <img
+                        <Image
                           src="/stempel.png"
                           alt="Stempel CV Harmonisindo Jaya Part"
+                          width={120}
+                          height={120}
+                          loading="eager"
                           style={{
                             width: 120,
                             height: "auto",
